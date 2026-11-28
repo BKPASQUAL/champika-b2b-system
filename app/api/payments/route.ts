@@ -4,6 +4,7 @@ import { z } from "zod";
 import { BUSINESS_NAMES, BUSINESS_IDS } from "@/app/config/business-constants";
 import { checkAndAutoUnblockCustomer } from "@/lib/customer-overdue";
 import { triggerAgencyBillsForInvoice } from "@/app/lib/inter-branch-billing";
+import { splitReturnedChequePayment, addReturnedChequeRecovery } from "@/lib/returned-cheques";
 
 const goodsItemSchema = z.object({
   id: z.string().optional(),
@@ -57,7 +58,156 @@ const paymentSchema = z.object({
   performedById: z.string().optional().nullable(),
   performedByName: z.string().optional().nullable(),
   performedByEmail: z.string().optional().nullable(),
+  // Paying back a returned cheque (payment id of the returned cheque)
+  returnedChequeId: z.string().optional().nullable(),
 });
+
+type PaymentInput = z.infer<typeof paymentSchema>;
+
+/**
+ * Bank fee part of a returned-cheque payback. It is NOT added to the invoice
+ * (the fee was never on the bill) — it only lowers the customer's balance and
+ * goes into the cash/bank account.
+ */
+async function recordReturnFeePayment(opts: {
+  val: PaymentInput;
+  returnedPaymentId: string;
+  feeAmount: number;
+  invoice: { id: string; invoice_no: string };
+  customer: { id: string; shop_name: string };
+  paymentDate: string;
+  paymentMethod: string;
+}) {
+  const { val, returnedPaymentId, feeAmount, invoice, customer, paymentDate, paymentMethod } = opts;
+  const { data: feePayment, error } = await supabaseAdmin
+    .from("payments")
+    .insert({
+      invoice_id: invoice.id,
+      customer_id: customer.id,
+      amount: feeAmount,
+      payment_date: paymentDate,
+      method: paymentMethod,
+      cheque_no: paymentMethod === "cheque"
+        ? (val.branchCode ? `${val.chequeNo} (Branch: ${val.branchCode})` : val.chequeNo)
+        : paymentMethod === "goods"
+        ? (val.goodsSummary ? `Goods: ${val.goodsSummary}` : "Goods Settlement")
+        : null,
+      cheque_date: paymentMethod === "cheque" ? val.chequeDate : null,
+      cheque_status: paymentMethod === "cheque" ? "Pending" : null,
+      bank_id: paymentMethod === "cheque" ? val.bankId : null,
+      deposit_account_id: paymentMethod === "cash" || paymentMethod === "bank" ? val.depositAccountId : null,
+      receipt_number: val.receiptNumber || null,
+      receipt_book_id: val.receiptBookId || null,
+      is_return_fee: true,
+      recovers_payment_id: returnedPaymentId,
+    })
+    .select()
+    .single();
+  if (error) throw error;
+
+  const { data: cust } = await supabaseAdmin
+    .from("customers")
+    .select("outstanding_balance")
+    .eq("id", customer.id)
+    .single();
+  if (cust) {
+    await supabaseAdmin
+      .from("customers")
+      .update({ outstanding_balance: Number(cust.outstanding_balance || 0) - feeAmount })
+      .eq("id", customer.id);
+  }
+
+  if ((paymentMethod === "cash" || paymentMethod === "bank") && val.depositAccountId) {
+    await supabaseAdmin.from("account_transactions").insert({
+      transaction_no: `TXN-RTNFEE-${Date.now()}-${Math.floor(Math.random() * 1000)}`,
+      transaction_type: "Deposit",
+      to_account_id: val.depositAccountId,
+      from_account_id: null,
+      amount: feeAmount,
+      description: `Returned cheque fee from ${customer.shop_name} - ${invoice.invoice_no}`,
+      transaction_date: paymentDate,
+      reference_no: invoice.invoice_no,
+      payment_id: feePayment.id,
+    });
+    const { data: acc } = await supabaseAdmin
+      .from("bank_accounts")
+      .select("current_balance")
+      .eq("id", val.depositAccountId)
+      .single();
+    if (acc) {
+      await supabaseAdmin
+        .from("bank_accounts")
+        .update({ current_balance: Number(acc.current_balance || 0) + feeAmount, updated_at: new Date().toISOString() })
+        .eq("id", val.depositAccountId);
+    }
+  }
+  return feePayment;
+}
+
+/** Advance the receipt book's current number and log the receipt in its audit trail. */
+async function advanceReceiptBook(val: PaymentInput, auditNote: string) {
+  const receiptNumber = val.receiptNumber;
+  if (!receiptNumber) return;
+  try {
+    let bookIdToUpdate = val.receiptBookId;
+
+    if (!bookIdToUpdate) {
+      const numericReceipt = parseInt(receiptNumber, 10);
+      if (!isNaN(numericReceipt)) {
+        const { data: foundBooks } = await supabaseAdmin
+          .from("receipt_books")
+          .select("id, book_number, current_number, end_number, assigned_to_user_name")
+          .eq("status", "Active")
+          .lte("start_number", numericReceipt)
+          .gte("end_number", numericReceipt)
+          .limit(1);
+        if (foundBooks && foundBooks.length > 0) {
+          bookIdToUpdate = foundBooks[0].id;
+        }
+      }
+    }
+
+    if (bookIdToUpdate) {
+      const { data: rbData } = await supabaseAdmin
+        .from("receipt_books")
+        .select("id, book_number, current_number, start_number, end_number, assigned_to_user_id, assigned_to_user_name")
+        .eq("id", bookIdToUpdate)
+        .single();
+
+      if (rbData) {
+        const numericReceipt = parseInt(receiptNumber, 10);
+        let nextNum = rbData.current_number + 1;
+        if (!isNaN(numericReceipt) && numericReceipt >= rbData.start_number && numericReceipt <= rbData.end_number) {
+          nextNum = Math.max(rbData.current_number, numericReceipt + 1);
+        }
+        const isCompleted = nextNum > rbData.end_number;
+
+        await supabaseAdmin
+          .from("receipt_books")
+          .update({
+            current_number: Math.min(nextNum, rbData.end_number + 1),
+            status: isCompleted ? "Completed" : "Active",
+            updated_at: new Date().toISOString(),
+          })
+          .eq("id", rbData.id);
+
+        await supabaseAdmin.from("receipt_book_audits").insert({
+          receipt_book_id: rbData.id,
+          action_type: "RECEIPT_ISSUED",
+          book_number: rbData.book_number,
+          receipt_number: receiptNumber,
+          assigned_to_new_id: rbData.assigned_to_user_id,
+          assigned_to_new_name: rbData.assigned_to_user_name,
+          performed_by_name: val.performedByName || null,
+          performed_by_email: val.performedByEmail || null,
+          notes: auditNote,
+        });
+      }
+    }
+  } catch (rbErr) {
+    console.error("Receipt book update warning:", rbErr);
+  }
+}
 
 export async function GET(request: NextRequest) {
   try {
@@ -199,6 +349,12 @@ export async function GET(request: NextRequest) {
         is_cancelled: Boolean(p.is_cancelled),
         cancelled_at: p.cancelled_at || null,
         cancelled_reason: p.cancelled_reason || null,
+        return_fee: Number(p.return_fee || 0),
+        return_fee_paid: Number(p.return_fee_paid || 0),
+        return_recovered: Number(p.return_recovered || 0),
+        return_settled_at: p.return_settled_at || null,
+        recovers_payment_id: p.recovers_payment_id || null,
+        is_return_fee: Boolean(p.is_return_fee),
         customers: {
           name: customerObj?.shop_name || "Unknown",
         },
@@ -368,6 +524,31 @@ export async function POST(request: NextRequest) {
     const paymentDate = val.date || val.payment_date || new Date().toISOString().split("T")[0];
     const paymentMethod = (val.method || val.payment_method || "cash") as any;
 
+    // Paying back a returned cheque: cheque part goes on the invoice, bank fee part is separate
+    let rtnSplit: Awaited<ReturnType<typeof splitReturnedChequePayment>> | null = null;
+    if (val.returnedChequeId) {
+      try {
+        rtnSplit = await splitReturnedChequePayment(val.returnedChequeId, val.amount);
+      } catch (e: any) {
+        return NextResponse.json({ error: e.message }, { status: 400 });
+      }
+      if (rtnSplit.returned.invoice_id !== invoice.id) {
+        return NextResponse.json({ error: "Returned cheque does not belong to this invoice" }, { status: 400 });
+      }
+
+      // Only the fee is left: no invoice payment, just the fee
+      if (rtnSplit.invoicePart <= 0) {
+        const feePayment = await recordReturnFeePayment({
+          val, returnedPaymentId: val.returnedChequeId, feeAmount: rtnSplit.feePart,
+          invoice, customer, paymentDate, paymentMethod,
+        });
+        await addReturnedChequeRecovery(val.returnedChequeId, 0, rtnSplit.feePart);
+        if (val.receiptNumber) await advanceReceiptBook(val, `Returned cheque fee - ${invoice.invoice_no} (${customer.shop_name})`);
+        return NextResponse.json({ message: "Returned cheque fee recorded", data: feePayment }, { status: 201 });
+      }
+      val.amount = rtnSplit.invoicePart;
+    }
+
     // Insert into Payments Table
     const { data: payment, error: paymentError } = await supabaseAdmin
       .from("payments")
@@ -391,6 +572,9 @@ export async function POST(request: NextRequest) {
             : null,
         receipt_number: val.receiptNumber || null,
         receipt_book_id: val.receiptBookId || null,
+        ...(rtnSplit
+          ? { recovers_payment_id: val.returnedChequeId }
+          : {}),
       })
       .select()
       .single();
@@ -399,65 +583,7 @@ export async function POST(request: NextRequest) {
 
     // Advance Receipt Book current_number & Audit Log if receipt book is assigned
     if (val.receiptNumber) {
-      try {
-        let bookIdToUpdate = val.receiptBookId;
-        
-        if (!bookIdToUpdate) {
-          const numericReceipt = parseInt(val.receiptNumber, 10);
-          if (!isNaN(numericReceipt)) {
-            const { data: foundBooks } = await supabaseAdmin
-              .from("receipt_books")
-              .select("id, book_number, current_number, end_number, assigned_to_user_name")
-              .eq("status", "Active")
-              .lte("start_number", numericReceipt)
-              .gte("end_number", numericReceipt)
-              .limit(1);
-            if (foundBooks && foundBooks.length > 0) {
-              bookIdToUpdate = foundBooks[0].id;
-            }
-          }
-        }
-
-        if (bookIdToUpdate) {
-          const { data: rbData } = await supabaseAdmin
-            .from("receipt_books")
-            .select("id, book_number, current_number, start_number, end_number, assigned_to_user_id, assigned_to_user_name")
-            .eq("id", bookIdToUpdate)
-            .single();
-
-          if (rbData) {
-            const numericReceipt = parseInt(val.receiptNumber, 10);
-            let nextNum = rbData.current_number + 1;
-            if (!isNaN(numericReceipt) && numericReceipt >= rbData.start_number && numericReceipt <= rbData.end_number) {
-              nextNum = Math.max(rbData.current_number, numericReceipt + 1);
-            }
-            const isCompleted = nextNum > rbData.end_number;
-
-            await supabaseAdmin
-              .from("receipt_books")
-              .update({
-                current_number: Math.min(nextNum, rbData.end_number + 1),
-                status: isCompleted ? "Completed" : "Active",
-                updated_at: new Date().toISOString(),
-              })
-              .eq("id", rbData.id);
-
-            await supabaseAdmin.from("receipt_book_audits").insert({
-              receipt_book_id: rbData.id,
-              action_type: "RECEIPT_ISSUED",
-              book_number: rbData.book_number,
-              receipt_number: val.receiptNumber,
-              assigned_to_new_id: rbData.assigned_to_user_id,
-              assigned_to_new_name: rbData.assigned_to_user_name,
-              performed_by_name: val.performedByName || null,
-              performed_by_email: val.performedByEmail || null,
-              notes: `Issued Receipt #${val.receiptNumber} for Invoice ${invoice.invoice_no} (${customer.shop_name})`,
-            });
-          }
-        }
-      } catch (rbErr) {
-        console.error("Receipt book update warning:", rbErr);
-      }
+      await advanceReceiptBook(val, `Issued Receipt #${val.receiptNumber} for Invoice ${invoice.invoice_no} (${customer.shop_name})`);
     }
 
     // Update Invoice status & paid_amount
@@ -727,6 +853,21 @@ export async function POST(request: NextRequest) {
             console.error("[InterBranch] Payment goods return trigger error:", err)
           );
         }
+      }
+    }
+
+    // Returned cheque payback: bank fee part + mark how much is paid back
+    if (rtnSplit && val.returnedChequeId) {
+      try {
+        if (rtnSplit.feePart > 0) {
+          await recordReturnFeePayment({
+            val, returnedPaymentId: val.returnedChequeId, feeAmount: rtnSplit.feePart,
+            invoice, customer, paymentDate, paymentMethod,
+          });
+        }
+        await addReturnedChequeRecovery(val.returnedChequeId, rtnSplit.chequePart, rtnSplit.feePart);
+      } catch (rtnErr) {
+        console.error("Returned cheque payback warning:", rtnErr);
       }
     }
 

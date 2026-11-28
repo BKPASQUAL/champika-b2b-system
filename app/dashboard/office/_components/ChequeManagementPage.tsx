@@ -73,6 +73,8 @@ interface ChequeRecord {
   chequeStatus: ChequeStatus;
   depositAccountName: string | null;
   depositAccountId: string | null;
+  /** Returned cheque that the customer has fully paid back (cheque + bank fee) */
+  returnPaid?: boolean;
 }
 
 interface ActionDialog {
@@ -99,9 +101,17 @@ const STATUS_CONFIG: Record<ChequeStatus, {
   Returned:  { label: "Returned",  bg: "bg-gray-100",  text: "text-gray-600",   border: "border-gray-300",   icon: AlertTriangle },
 };
 
-function StatusBadge({ status }: { status: ChequeStatus }) {
+function StatusBadge({ status, returnPaid }: { status: ChequeStatus; returnPaid?: boolean }) {
   const cfg = STATUS_CONFIG[status] ?? STATUS_CONFIG.Pending;
   const Icon = cfg.icon;
+  if (status === "Returned" && returnPaid) {
+    return (
+      <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-xs font-medium border bg-emerald-50 text-emerald-700 border-emerald-200">
+        <CheckCircle className="w-3 h-3" />
+        Returned - Paid
+      </span>
+    );
+  }
   return (
     <span className={cn("inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-xs font-medium border", cfg.bg, cfg.text, cfg.border)}>
       <Icon className="w-3 h-3" />
@@ -747,6 +757,7 @@ export function ChequeManagementPage({
         chequeStatus: (first.cheque_status as ChequeStatus) || "Pending",
         depositAccountName: first.company_accounts?.account_name ?? null,
         depositAccountId: first.deposit_account_id ?? null,
+        returnPaid: items.every((p) => Boolean(p.return_settled_at)),
       };
     };
 
@@ -1444,7 +1455,7 @@ export function ChequeManagementPage({
               <div key={c.ids[0]} className="rounded-lg border bg-white p-3 space-y-1.5">
                 <div className="flex items-center justify-between gap-2">
                   <span className="font-mono text-sm font-bold text-gray-800">#{c.chequeNo || "—"}</span>
-                  <StatusBadge status={c.chequeStatus} />
+                  <StatusBadge status={c.chequeStatus} returnPaid={c.returnPaid} />
                 </div>
                 <p className="text-sm font-medium text-gray-700">{c.customerName}</p>
                 <div className="flex justify-between text-xs text-muted-foreground">

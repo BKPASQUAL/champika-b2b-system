@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { supabaseAdmin } from "@/lib/supabase-admin";
 import { BUSINESS_NAMES } from "@/app/config/business-constants";
+import { addReturnedChequeRecovery } from "@/lib/returned-cheques";
 
 export async function POST(
   request: NextRequest,
@@ -15,7 +16,7 @@ export async function POST(
     const { data: payment, error: fetchError } = await supabaseAdmin
       .from("payments")
       .select(
-        "id, amount, method, cheque_status, invoice_id, customer_id, deposit_account_id, is_cancelled"
+        "id, amount, method, cheque_status, invoice_id, customer_id, deposit_account_id, is_cancelled, is_return_fee, recovers_payment_id"
       )
       .eq("id", id)
       .single();
@@ -71,7 +72,8 @@ export async function POST(
     let businessId: string | null = null;
     let customerName: string | null = null;
 
-    if (payment.invoice_id) {
+    // A returned-cheque bank fee was never on the invoice — only balance/account are reversed
+    if (payment.invoice_id && !payment.is_return_fee) {
       const { data: invoice } = await supabaseAdmin
         .from("invoices")
         .select(
@@ -171,6 +173,19 @@ export async function POST(
         .from("payments")
         .update({ cheque_status: "Returned" })
         .eq("id", id);
+    }
+
+    // 6b. This payment paid back a returned cheque — that cheque is owed again
+    if (payment.recovers_payment_id) {
+      try {
+        await addReturnedChequeRecovery(
+          payment.recovers_payment_id,
+          payment.is_return_fee ? 0 : -amount,
+          payment.is_return_fee ? -amount : 0
+        );
+      } catch (e) {
+        console.error("Returned cheque payback reverse warning:", e);
+      }
     }
 
     // 7. Activity record for audit trail

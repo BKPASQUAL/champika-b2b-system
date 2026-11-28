@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { supabaseAdmin } from "@/lib/supabase-admin";
+import { addReturnedChequeRecovery, chargeReturnChequeFee } from "@/lib/returned-cheques";
 
 export async function PATCH(
   request: NextRequest,
@@ -22,7 +23,7 @@ export async function PATCH(
     // Fetch current payment with all fields needed for reversal
     const { data: existing, error: fetchError } = await supabaseAdmin
       .from("payments")
-      .select("amount, deposit_account_id, cheque_status, invoice_id, customer_id")
+      .select("amount, deposit_account_id, cheque_status, invoice_id, customer_id, is_return_fee, recovers_payment_id")
       .eq("id", id)
       .single();
 
@@ -119,8 +120,23 @@ export async function PATCH(
         }
       }
 
+      // 1a. Standard bank charge for a returned cheque (once per cheque)
+      if (existing.cheque_status !== "Returned") {
+        await chargeReturnChequeFee(id);
+      }
+
+      // 1b. This cheque was paying back an earlier returned cheque — that one is owed again
+      if (existing.recovers_payment_id && existing.cheque_status !== "Returned") {
+        await addReturnedChequeRecovery(
+          existing.recovers_payment_id,
+          existing.is_return_fee ? 0 : -amount,
+          existing.is_return_fee ? -amount : 0
+        );
+      }
+
       // 2. Reverse invoice paid_amount and recalculate status
-      if (existing.invoice_id) {
+      //    (a returned-cheque bank fee was never on the invoice)
+      if (existing.invoice_id && !existing.is_return_fee) {
         const { data: invoice } = await supabaseAdmin
           .from("invoices")
           .select("paid_amount, total_amount")

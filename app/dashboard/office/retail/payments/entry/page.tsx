@@ -2,6 +2,15 @@
 
 import React, { useState, useEffect, useCallback } from "react";
 import {
+  fetchOpenReturnedCheques,
+  mergeReturnedCheques,
+  settlementTarget,
+  isReturnedChequeRow,
+  ReturnedChequeCell,
+  RETURNED_ROW_CLASS,
+} from "@/components/payments/ReturnedChequeRows";
+import { returnedChequeFields } from "@/lib/customer-statement-report";
+import {
   Check,
   ChevronsUpDown,
   Loader2,
@@ -215,9 +224,10 @@ export default function RetailPaymentEntryPage() {
     if (!customerId || !businessId) return;
     setLoadingInvoices(true); setPendingInvoices([]); setSettlements({});
     try {
-      const [invRes, payRes] = await Promise.all([
+      const [invRes, payRes, returnedCheques] = await Promise.all([
         fetch(`/api/invoices?businessId=${businessId}`),
         fetch(`/api/payments?businessId=${businessId}`),
+        fetchOpenReturnedCheques(customerId, businessId),
       ]);
 
       if (invRes.ok) {
@@ -247,6 +257,7 @@ export default function RetailPaymentEntryPage() {
             bankCode: p.banks?.bank_code || p.bank_codes?.bank_code || null,
             goodsSummary: isGoods ? (p.cheque_number || p.cheque_no || p.notes || "Goods Settlement") : null,
             notes: p.notes || null,
+            ...returnedChequeFields(p),
           });
         });
 
@@ -296,9 +307,13 @@ export default function RetailPaymentEntryPage() {
           return isUnpaid || hasLastPayment;
         });
 
-        setPendingInvoices(filtered);
+        // Returned cheques show as their own red rows (taken out of their bill's balance)
+
+        const withReturned = mergeReturnedCheques(filtered, returnedCheques) as PendingInvoice[];
+
+        setPendingInvoices(withReturned);
         const map: Record<string, InvoiceSettlement> = {};
-        filtered.forEach((inv) => { map[inv.id] = { invoiceId: inv.id, selected: false, settleAmount: 0 }; });
+        withReturned.forEach((inv) => { map[inv.id] = { invoiceId: inv.id, selected: false, settleAmount: 0 }; });
         setSettlements(map);
       }
     } catch { toast.error("Failed to load invoices"); } finally { setLoadingInvoices(false); }
@@ -419,7 +434,7 @@ export default function RetailPaymentEntryPage() {
           method: "POST",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({
-            orderId: s.invoiceId,
+            ...settlementTarget(s.invoiceId, pendingInvoices),
             customerId: selectedCustomerId,
             amount: s.settleAmount,
             date: paymentDate,
@@ -771,7 +786,7 @@ export default function RetailPaymentEntryPage() {
                       const paymentCount = inv.payments?.length || 0;
 
                       return (
-                        <TableRow key={inv.id} className={cn(isSelected && "bg-emerald-50/40")}>
+                        <TableRow key={inv.id} className={cn(isReturnedChequeRow(inv) && RETURNED_ROW_CLASS, isSelected && "bg-emerald-50/40")}>
                           <TableCell>
                             <Checkbox
                               checked={isSelected}
@@ -780,7 +795,11 @@ export default function RetailPaymentEntryPage() {
                             />
                           </TableCell>
                           <TableCell className="font-medium font-mono text-sm">
-                            {inv.invoiceNo}
+                            {isReturnedChequeRow(inv) ? (
+                              <ReturnedChequeCell row={inv} onChanged={() => fetchPendingInvoices(selectedCustomerId)} />
+                            ) : (
+                              inv.invoiceNo
+                            )}
                           </TableCell>
                           <TableCell className="whitespace-nowrap text-xs text-muted-foreground">
                             {inv.date ? new Date(inv.date).toLocaleDateString() : "—"}
@@ -854,7 +873,7 @@ export default function RetailPaymentEntryPage() {
                       key={inv.id}
                       className={cn(
                         "border rounded-lg p-4 space-y-3",
-                        isSelected ? "border-emerald-400 bg-emerald-50" : "bg-card"
+                        isSelected ? "border-emerald-400 bg-emerald-50" : isReturnedChequeRow(inv) ? "border-red-300 bg-red-50/70" : "bg-card"
                       )}
                     >
                       <div className="flex items-center justify-between">
@@ -866,7 +885,11 @@ export default function RetailPaymentEntryPage() {
                           />
                           <div>
                             <div className="flex items-center gap-2">
-                              <span className="font-semibold font-mono text-sm">{inv.invoiceNo}</span>
+                              {isReturnedChequeRow(inv) ? (
+                                <ReturnedChequeCell row={inv} onChanged={() => fetchPendingInvoices(selectedCustomerId)} />
+                              ) : (
+                                <span className="font-semibold font-mono text-sm">{inv.invoiceNo}</span>
+                              )}
                               {renderAgeBadge(ageDays)}
                             </div>
                             <p className="text-xs text-muted-foreground">
@@ -1028,7 +1051,7 @@ export default function RetailPaymentEntryPage() {
                               {p.chequeNo && ` (Cheque #${p.chequeNo})`}
                               {p.chequeStatus && (
                                 <span className={cn("ml-1 font-semibold", isReturned ? "text-red-700 bg-red-100 px-1.5 py-0.5 rounded border border-red-200" : "text-slate-600")}>
-                                  • Status: {p.chequeStatus}{isReturned ? " [CHEQUE RETURNED]" : ""}
+                                  • Status: {p.chequeStatus}{isReturned ? (p.returnSettled ? " [RETURNED - PAID]" : " [CHEQUE RETURNED]") : ""}
                                 </span>
                               )}
                             </p>

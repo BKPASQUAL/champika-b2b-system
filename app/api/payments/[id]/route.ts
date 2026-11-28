@@ -354,6 +354,14 @@ export async function PATCH(
       );
     }
 
+    // Returned-cheque paybacks keep running totals on the returned cheque — editing would break them
+    if (payment.is_return_fee || payment.recovers_payment_id) {
+      return NextResponse.json(
+        { error: "This payment pays back a returned cheque. Cancel it and enter it again instead of editing." },
+        { status: 400 }
+      );
+    }
+
     const invoice = payment.invoices;
     const customer = payment.customers;
     const orderData = Array.isArray(invoice?.orders) ? invoice.orders[0] : invoice?.orders;

@@ -17,7 +17,32 @@ export interface InvoicePaymentRecord {
   bankCode?: string | null;
   goodsSummary?: string | null;
   notes?: string | null;
+  /** Returned cheque payback tracking (see lib/returned-cheques.ts) */
+  returnFee?: number;
+  returnFeePaid?: number;
+  returnRecovered?: number;
+  returnSettled?: boolean;
+  /** This payment is a returned-cheque bank fee (not part of the invoice) */
+  isReturnFee?: boolean;
+  /** Returned cheque (payment id) that this payment paid back */
+  recoversPaymentId?: string | null;
 }
+
+/** Payback fields for an InvoicePaymentRecord, from a /api/payments row. */
+export const returnedChequeFields = (p: any): Partial<InvoicePaymentRecord> => ({
+  returnFee: Number(p?.return_fee || 0),
+  returnFeePaid: Number(p?.return_fee_paid || 0),
+  returnRecovered: Number(p?.return_recovered || 0),
+  returnSettled: Boolean(p?.return_settled_at),
+  isReturnFee: Boolean(p?.is_return_fee),
+  recoversPaymentId: p?.recovers_payment_id || null,
+  // payments has no notes column — label payback rows for the history view
+  ...(p?.is_return_fee
+    ? { notes: "Returned cheque bank fee" }
+    : p?.recovers_payment_id
+    ? { notes: "Returned cheque paid back" }
+    : {}),
+});
 
 export interface StatementInvoice {
   id: string;
@@ -38,6 +63,8 @@ export interface StatementReportOptions {
   includeOtherGoodsStock?: boolean;
   includePendingCheques?: boolean;
   includeReturnedCheques?: boolean;
+  /** Also list returned cheques the customer has fully paid back */
+  includeSettledReturnedCheques?: boolean;
   includeClearedCheques?: boolean;
   customTitle?: string;
   customNote?: string;
@@ -50,6 +77,7 @@ export const DEFAULT_STATEMENT_OPTIONS: StatementReportOptions = {
   includeOtherGoodsStock: true,
   includePendingCheques: false,
   includeReturnedCheques: true,
+  includeSettledReturnedCheques: false,
   includeClearedCheques: false,
 };
 
@@ -121,8 +149,10 @@ export function filterStatementInvoices(rawInvoices: StatementInvoice[]): Statem
     let isLastPaymentInvoice = false;
 
     if (latestPaymentDate && inv.payments && inv.payments.length > 0) {
+      // A returned-cheque payback doesn't bring a paid bill back — that cheque is shown
+      // in the Return Cheques table instead
       isLastPaymentInvoice = inv.payments.some(
-        (p) => p.paymentDate && p.paymentDate.split("T")[0] === latestPaymentDate
+        (p) => p.paymentDate && p.paymentDate.split("T")[0] === latestPaymentDate && !p.recoversPaymentId
       );
     }
 
@@ -133,6 +163,33 @@ export function filterStatementInvoices(rawInvoices: StatementInvoice[]): Statem
 const isReturnedStatus = (s?: string | null) =>
   ["RETURNED", "BOUNCED"].includes(String(s || "").toUpperCase());
 
+/** Payments that paid back returned cheques, keyed by the returned cheque's payment id */
+export function paybacksByReturnedCheque(rawInvoices: StatementInvoice[]): Map<string, InvoicePaymentRecord[]> {
+  const map = new Map<string, InvoicePaymentRecord[]>();
+  (rawInvoices || []).forEach((inv) =>
+    (inv.payments || []).forEach((p) => {
+      if (!p.recoversPaymentId) return;
+      if (!map.has(p.recoversPaymentId)) map.set(p.recoversPaymentId, []);
+      map.get(p.recoversPaymentId)!.push(p);
+    })
+  );
+  map.forEach((list) => list.sort((a, b) => String(a.paymentDate).localeCompare(String(b.paymentDate))));
+  return map;
+}
+
+/** Cheque number (without branch), amount and bank fee for each returned-cheque payment id */
+function returnedChequeInfoById(rawInvoices: StatementInvoice[]): Map<string, { no: string; amount: number; fee: number }> {
+  const map = new Map<string, { no: string; amount: number; fee: number }>();
+  (rawInvoices || []).forEach((inv) =>
+    (inv.payments || []).forEach((p) => {
+      if (!p.id || !isReturnedStatus(p.chequeStatus)) return;
+      const no = (p.chequeNo || "").replace(/\s*\(Branch:[^)]*\)\s*$/, "").trim();
+      map.set(p.id, { no, amount: Number(p.amount) || 0, fee: Number(p.returnFee) || 0 });
+    })
+  );
+  return map;
+}
+
 export interface ReturnedChequeSettlement {
   /** Per returned-cheque payment: how much the customer has paid back and what is still owed */
   byPayment: Map<InvoicePaymentRecord, { paid: number; balance: number }>;
@@ -142,33 +199,37 @@ export interface ReturnedChequeSettlement {
 
 /**
  * A returned cheque is reversed off its invoice, so the invoice balance goes back up.
- * Whatever the customer pays on that invoice afterwards settles the returned cheques
- * (oldest first). Once the invoice balance drops, the returned cheques are settled.
+ * Cheque part still owed = min(cheque amount − paid back on its own row, what is left of
+ * the invoice balance) — so paying the invoice any other way also settles it (oldest
+ * first). The bank fee (if any) is owed on top and is not part of the invoice balance.
+ * Same rule as lib/returned-cheques.ts on the server.
  */
 export function computeReturnedChequeSettlement(rawInvoices: StatementInvoice[]): ReturnedChequeSettlement {
   const byPayment = new Map<InvoicePaymentRecord, { paid: number; balance: number }>();
   const returnedDueByInvoice = new Map<string, number>();
 
   (rawInvoices || []).forEach((inv) => {
+    // Newest takes the remaining invoice balance first → oldest counts as paid back first
     const returned = (inv.payments || [])
       .filter((p) => isReturnedStatus(p.chequeStatus))
       .sort((a, b) =>
-        toDayKey(a.chequeDate || a.paymentDate).localeCompare(toDayKey(b.chequeDate || b.paymentDate))
+        toDayKey(b.chequeDate || b.paymentDate).localeCompare(toDayKey(a.chequeDate || a.paymentDate))
       );
     if (returned.length === 0) return;
 
-    const returnedTotal = returned.reduce((s, p) => s + (Number(p.amount) || 0), 0);
-    const invBalance = inv.status?.toUpperCase() === "PAID" ? 0 : Math.max(0, Number(inv.balance) || 0);
-    const stillOwed = Math.min(invBalance, returnedTotal);
-    let paidBack = returnedTotal - stillOwed;
+    let pool = inv.status?.toUpperCase() === "PAID" ? 0 : Math.max(0, Number(inv.balance) || 0);
+    let chequeOwedTotal = 0;
 
     returned.forEach((p) => {
       const amt = Number(p.amount) || 0;
-      const paid = Math.min(amt, paidBack);
-      paidBack -= paid;
-      byPayment.set(p, { paid, balance: amt - paid });
+      const fee = Number(p.returnFee) || 0;
+      const chequeOwed = p.returnSettled ? 0 : Math.max(0, Math.min(amt - (Number(p.returnRecovered) || 0), pool));
+      pool -= chequeOwed;
+      chequeOwedTotal += chequeOwed;
+      const feeOwed = p.returnSettled ? 0 : Math.max(0, fee - (Number(p.returnFeePaid) || 0));
+      byPayment.set(p, { paid: amt + fee - chequeOwed - feeOwed, balance: chequeOwed + feeOwed });
     });
-    returnedDueByInvoice.set(inv.id, stillOwed);
+    returnedDueByInvoice.set(inv.id, chequeOwedTotal);
   });
 
   return { byPayment, returnedDueByInvoice };
@@ -225,6 +286,8 @@ export function buildDoc(
   const opts = { ...DEFAULT_STATEMENT_OPTIONS, ...(options || {}) };
   const settlement = computeReturnedChequeSettlement(rawInvoices);
   const invoices = billsExcludingReturnedCheques(rawInvoices, settlement);
+  const returnedInfo = returnedChequeInfoById(rawInvoices);
+  const paybacks = paybacksByReturnedCheque(rawInvoices);
   const doc = new jsPDF({ orientation: "portrait", unit: "mm", format: "a4" });
   const pageWidth = doc.internal.pageSize.getWidth();
   const pageHeight = doc.internal.pageSize.getHeight();
@@ -337,30 +400,65 @@ export function buildDoc(
 
       // Payment History Sub-rows (Non-Cheque Payments: Cash, Bank Transfer, Goods Settlement, etc.)
       if (showSubRows && inv.payments && inv.payments.length > 0) {
-        const nonChequePayments = inv.payments.filter(
-          (p) => p.method?.toLowerCase() !== "cheque"
-        );
-        nonChequePayments.forEach((p) => {
-          const pDate = p.paymentDate ? new Date(p.paymentDate).toLocaleDateString("en-GB") : "—";
-          const isGoods = p.method?.toLowerCase() === "goods";
-          const methodStr = isGoods ? "GOODS SETTLEMENT" : p.method.toUpperCase();
-          const paymentLabel = inv.balance === 0 ? "Payment" : "Partial Payment";
-          const invDisplay = inv.manualInvoiceNo || inv.invoiceNo;
-          const detailStr = `     Invoice ${invDisplay} -- ${paymentLabel} on ${pDate} via ${methodStr}: LKR ${fmt(p.amount)}`;
+        const invDisplay = inv.manualInvoiceNo || inv.invoiceNo;
+        const subStyle = (fill: number[], text: number[], extra: Record<string, unknown> = {}) => ({
+          fillColor: fill,
+          textColor: text,
+          fontStyle: "italic",
+          fontSize: 8,
+          cellPadding: { top: 2, bottom: 2, left: 6, right: 2 },
+          ...extra,
+        });
+        const methodOf = (p: InvoicePaymentRecord) =>
+          p.method?.toLowerCase() === "goods" ? "GOODS SETTLEMENT" : String(p.method || "").toUpperCase();
+        const dateOf = (p: InvoicePaymentRecord) =>
+          p.paymentDate ? new Date(p.paymentDate).toLocaleDateString("en-GB") : "—";
 
+        // Normal (non-cheque) payments
+        inv.payments
+          .filter((p) => p.method?.toLowerCase() !== "cheque" && !p.recoversPaymentId)
+          .forEach((p) => {
+            const isGoods = p.method?.toLowerCase() === "goods";
+            const paymentLabel = inv.balance === 0 ? "Payment" : "Partial Payment";
+            tableData.push([
+              {
+                content: `     Invoice ${invDisplay} -- ${paymentLabel} on ${dateOf(p)} via ${methodOf(p)}: LKR ${fmt(p.amount)}`,
+                colSpan: 7,
+                styles: subStyle(isGoods ? [245, 243, 255] : COLOR.paymentSubRowBg, isGoods ? [109, 40, 217] : COLOR.paymentSubRowText),
+              },
+            ]);
+          });
+
+        // Returned cheques paid back on this bill: the returned cheque again, then how it was paid
+        const paybackGroups = new Map<string, InvoicePaymentRecord[]>();
+        inv.payments.forEach((p) => {
+          if (!p.recoversPaymentId) return;
+          if (!paybackGroups.has(p.recoversPaymentId)) paybackGroups.set(p.recoversPaymentId, []);
+          paybackGroups.get(p.recoversPaymentId)!.push(p);
+        });
+        paybackGroups.forEach((list, rtnId) => {
+          const info = returnedInfo.get(rtnId);
+          const feeTxt = info && info.fee > 0 ? ` + bank fee LKR ${fmt(info.fee)}` : "";
           tableData.push([
             {
-              content: detailStr,
+              content: `     Invoice ${invDisplay} -- Cheque ${info?.no ? `#${info.no} ` : ""}RETURNED${info ? `: LKR ${fmt(info.amount)}${feeTxt}` : ""} -- paid back:`,
               colSpan: 7,
-              styles: {
-                fillColor: isGoods ? [245, 243, 255] : COLOR.paymentSubRowBg,
-                textColor: isGoods ? [109, 40, 217] : COLOR.paymentSubRowText,
-                fontStyle: "italic",
-                fontSize: 8,
-                cellPadding: { top: 2, bottom: 2, left: 6, right: 2 },
-              },
+              styles: subStyle([254, 242, 242], [185, 28, 28], { fontStyle: "bolditalic" }),
             },
           ]);
+          [...list]
+            .sort((a, b) => String(a.paymentDate).localeCompare(String(b.paymentDate)))
+            .forEach((p) => {
+              const chq = p.method?.toLowerCase() === "cheque" && p.chequeNo ? ` #${p.chequeNo}` : "";
+              const what = p.isReturnFee ? "Bank fee paid" : "Paid back";
+              tableData.push([
+                {
+                  content: `            -- ${what} on ${dateOf(p)} via ${methodOf(p)}${chq}: LKR ${fmt(p.amount)}`,
+                  colSpan: 7,
+                  styles: subStyle([240, 253, 244], [22, 101, 52], { fontSize: 7.5, cellPadding: { top: 1.5, bottom: 1.5, left: 6, right: 2 } }),
+                },
+              ]);
+            });
         });
       }
     });
@@ -895,6 +993,8 @@ export function buildDoc(
     dayKey: string;
     /** Bill date (day key) for each entry in invoiceNos, same order */
     invoiceDayKeys: string[];
+    /** Payment ids of this cheque (to find its paybacks) */
+    ids: string[];
   }
 
   /** Days between bill date and cheque date (e.g. bill 11/01 → cheque 12/02 = 32 days) */
@@ -923,6 +1023,8 @@ export function buildDoc(
           const settle = settlement.byPayment.get(p);
           const paidBack = settle ? settle.paid : 0;
           const owed = settle ? settle.balance : p.amount;
+          // A returned cheque's bank fee is owed on top of the cheque amount
+          const chqAmount = Number(p.amount) + (isReturnedStatus(p.chequeStatus) ? Number(p.returnFee) || 0 : 0);
 
           if (chequeMap.has(chequeKey)) {
             const existing = chequeMap.get(chequeKey)!;
@@ -935,7 +1037,8 @@ export function buildDoc(
             if (!existing.chequeNo.includes("(") && bankDetail) {
               existing.chequeNo = `${existing.chequeNo}${bankDetail}`;
             }
-            existing.amount += p.amount;
+            existing.amount += chqAmount;
+            if (p.id) existing.ids.push(p.id);
             if (["RETURNED", "BOUNCED"].includes(status)) {
               existing.status = status;
             } else if (existing.status !== "RETURNED" && existing.status !== "BOUNCED") {
@@ -946,12 +1049,13 @@ export function buildDoc(
               invoiceNos: invDisplay ? [invDisplay] : [],
               date: pDate,
               chequeNo: chequeNoStr,
-              amount: p.amount,
+              amount: chqAmount,
               paid: paidBack,
               balance: owed,
               status,
               dayKey: toDayKey(dateToUse),
               invoiceDayKeys: invDisplay ? [toDayKey(inv.date)] : [],
+              ids: p.id ? [p.id] : [],
             });
           }
         }
@@ -962,13 +1066,27 @@ export function buildDoc(
   // Separate into Pending / Deposited, Returned / Bounced, and Cleared
   const pendingCheques: GroupedCheque[] = [];
   const returnedCheques: GroupedCheque[] = [];
+  const settledReturnedCheques: GroupedCheque[] = [];
   const clearedCheques: GroupedCheque[] = [];
+  const showSettledReturned = Boolean(opts.includeSettledReturnedCheques);
+  // Like bills: a returned cheque paid back in the customer's latest payment is still shown
+  let latestPayKey = "";
+  rawInvoices.forEach((inv) =>
+    (inv.payments || []).forEach((p) => {
+      const k = toDayKey(p.paymentDate);
+      if (k > latestPayKey) latestPayKey = k;
+    })
+  );
+  const paidBackInLatestPayment = (c: GroupedCheque) =>
+    !!latestPayKey &&
+    c.ids.some((id) => (paybacks.get(id) || []).some((pb) => toDayKey(pb.paymentDate) === latestPayKey));
 
   chequeMap.forEach((chq) => {
     const s = chq.status.toUpperCase();
     if (["RETURNED", "BOUNCED"].includes(s)) {
-      // Fully paid back by the customer → settled, no longer shown
+      // Fully paid back → listed (as PAID) when asked for, or when paid in the latest payment
       if (chq.balance > 0.009) returnedCheques.push(chq);
+      else if (showSettledReturned || paidBackInLatestPayment(chq)) settledReturnedCheques.push(chq);
     } else if (s === "CLEARED") {
       clearedCheques.push(chq);
     } else if (isTodayOrUpcoming(chq.dayKey)) {
@@ -980,8 +1098,10 @@ export function buildDoc(
 
   const totalPendingAmount = pendingCheques.reduce((sum, c) => sum + c.amount, 0);
   returnedCheques.sort((a, b) => a.dayKey.localeCompare(b.dayKey));
-  const totalReturnedAmount = returnedCheques.reduce((sum, c) => sum + c.amount, 0);
-  const totalReturnedPaid = returnedCheques.reduce((sum, c) => sum + c.paid, 0);
+  settledReturnedCheques.sort((a, b) => a.dayKey.localeCompare(b.dayKey));
+  const shownReturnedCheques = [...returnedCheques, ...settledReturnedCheques];
+  const totalReturnedAmount = shownReturnedCheques.reduce((sum, c) => sum + c.amount, 0);
+  const totalReturnedPaid = shownReturnedCheques.reduce((sum, c) => sum + c.paid, 0);
   const totalReturnedBalance = returnedCheques.reduce((sum, c) => sum + c.balance, 0);
   const totalClearedAmount = clearedCheques.reduce((sum, c) => sum + c.amount, 0);
 
@@ -991,7 +1111,7 @@ export function buildDoc(
   currentY = goodsBannerBottomY > 0 ? Math.max(lastFinalY, goodsBannerBottomY + 8) : lastFinalY;
 
   // ── Table 5B: Returned Cheques Details ────────────────────────────────────
-  if (showReturnedCheques && returnedCheques.length > 0) {
+  if (showReturnedCheques && shownReturnedCheques.length > 0) {
     if (currentY > pageHeight - 45) {
       doc.addPage();
       currentY = 20;
@@ -1005,7 +1125,12 @@ export function buildDoc(
     doc.setFont("helvetica", "normal");
     doc.setFontSize(7.5);
     doc.setTextColor(...COLOR.mutedText);
-    doc.text(`${returnedCheques.length} returned cheque(s) not settled`, pageWidth - M, currentY, { align: "right" });
+    doc.text(
+      `${returnedCheques.length} returned cheque(s) not settled${settledReturnedCheques.length > 0 ? ` · ${settledReturnedCheques.length} paid back` : ""}`,
+      pageWidth - M,
+      currentY,
+      { align: "right" }
+    );
 
     const retTotalStyle: any = {
       fontStyle: "bold",
@@ -1014,18 +1139,49 @@ export function buildDoc(
       textColor: [185, 28, 28], // Red-700
       fontSize: 8.5,
     };
+    // Each returned cheque, with the payments that paid it back listed under it
+    const paybackRows = (c: GroupedCheque) =>
+      c.ids.flatMap((id) => paybacks.get(id) || []).map((pb) => {
+        const d = pb.paymentDate ? new Date(pb.paymentDate).toLocaleDateString("en-GB") : "—";
+        const method = (pb.method || "").toLowerCase() === "goods" ? "GOODS" : String(pb.method || "").toUpperCase();
+        const chq = (pb.method || "").toLowerCase() === "cheque" && pb.chequeNo ? ` #${pb.chequeNo}` : "";
+        const rcpt = pb.receiptNumber || pb.receipt_number;
+        const what = pb.isReturnFee ? "Bank fee paid" : "Paid back";
+        return [
+          {
+            content: `      -- ${what} on ${d} via ${method}${chq}${rcpt ? ` (Receipt ${rcpt})` : ""}: LKR ${fmt(Number(pb.amount) || 0)}`,
+            colSpan: 7,
+            styles: {
+              fillColor: [240, 253, 244],
+              textColor: [22, 101, 52],
+              fontStyle: "italic",
+              fontSize: 7.5,
+              cellPadding: { top: 1.5, bottom: 1.5, left: 6, right: 2 },
+            },
+          },
+        ];
+      });
     const returnedTableBody = [
-      ...returnedCheques.map((c) => [
-        c.invoiceNos.join(", ") || "—",
-        c.date,
-        c.chequeNo,
-        fmt(c.amount),
-        c.paid > 0 ? fmt(c.paid) : "—",
-        fmt(c.balance),
-        c.paid > 0 ? "PART PAID" : c.status,
+      ...shownReturnedCheques.flatMap((c) => [
+        [
+          c.invoiceNos.join(", ") || "—",
+          c.date,
+          c.chequeNo,
+          fmt(c.amount),
+          c.paid > 0 ? fmt(c.paid) : "—",
+          fmt(c.balance),
+          c.balance <= 0.009 ? "PAID" : c.paid > 0 ? "PART PAID" : c.status,
+        ],
+        ...paybackRows(c),
       ]),
       [
-        { content: `TOTAL RETURNED CHEQUES TO SETTLE: ${returnedCheques.length}`, colSpan: 3, styles: retTotalStyle },
+        {
+          content: settledReturnedCheques.length > 0
+            ? `TOTAL RETURNED CHEQUES: ${shownReturnedCheques.length} (${returnedCheques.length} TO SETTLE)`
+            : `TOTAL RETURNED CHEQUES TO SETTLE: ${returnedCheques.length}`,
+          colSpan: 3,
+          styles: retTotalStyle,
+        },
         { content: fmt(totalReturnedAmount), styles: retTotalStyle },
         { content: totalReturnedPaid > 0 ? fmt(totalReturnedPaid) : "—", styles: { ...retTotalStyle, textColor: [22, 101, 52] } },
         { content: fmt(totalReturnedBalance), styles: retTotalStyle },
@@ -1077,6 +1233,10 @@ export function buildDoc(
         if (data.column.index === 5 || data.column.index === 6) {
           data.cell.styles.textColor = [185, 28, 28];
           data.cell.styles.fontStyle = "bold";
+        }
+        if (raw[6] === "PAID") {
+          data.cell.styles.fillColor = [240, 253, 244];
+          if (data.column.index >= 5) data.cell.styles.textColor = [22, 101, 52];
         }
         if (data.column.index === 6 && raw[6] === "PART PAID") {
           data.cell.styles.textColor = [180, 83, 9];
@@ -1449,6 +1609,7 @@ export async function shareCustomerStatement(
           const settle = settlement.byPayment.get(p);
           const paidBack = settle ? settle.paid : 0;
           const owed = settle ? settle.balance : p.amount;
+          const chqAmount = Number(p.amount) + (isReturnedStatus(p.chequeStatus) ? Number(p.returnFee) || 0 : 0);
 
           if (groupedChequesMap.has(key)) {
             const ext = groupedChequesMap.get(key)!;
@@ -1460,14 +1621,14 @@ export async function shareCustomerStatement(
             if (!ext.chequeNo.includes("(") && bankDetail) {
               ext.chequeNo = `${ext.chequeNo}${bankDetail}`;
             }
-            ext.amount += p.amount;
+            ext.amount += chqAmount;
             if (["RETURNED", "BOUNCED"].includes(status)) ext.status = status;
           } else {
             groupedChequesMap.set(key, {
               invoiceNos: invDisplay ? [invDisplay] : [],
               date: pDate,
               chequeNo: chequeDisplay,
-              amount: p.amount,
+              amount: chqAmount,
               paid: paidBack,
               balance: owed,
               status,
@@ -1492,13 +1653,15 @@ export async function shareCustomerStatement(
     const invList = chq.invoiceNos.join(", ") || "—";
     const line = `• Cheque #${chq.chequeNo} (Invoices: ${invList}): LKR ${fmt(chq.amount)} (${chq.date}) [${s}]`;
     if (["RETURNED", "BOUNCED"].includes(s)) {
-      // Settled (fully paid back) returned cheques are not listed
+      // Settled (fully paid back) returned cheques are listed only when asked for
       if (chq.balance > 0.009) {
         returnedWaCheques.push(
           chq.paid > 0
             ? `• Cheque #${chq.chequeNo} (Invoices: ${invList}): LKR ${fmt(chq.amount)} (${chq.date}) — Paid LKR ${fmt(chq.paid)}, *Balance LKR ${fmt(chq.balance)}*`
             : line
         );
+      } else if (opts.includeSettledReturnedCheques) {
+        returnedWaCheques.push(`• Cheque #${chq.chequeNo} (Invoices: ${invList}): LKR ${fmt(chq.amount)} (${chq.date}) — ✅ PAID BACK`);
       }
     } else if (s === "CLEARED") {
       clearedWaCheques.push(line);

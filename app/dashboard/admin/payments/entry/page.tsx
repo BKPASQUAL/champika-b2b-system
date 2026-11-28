@@ -2,6 +2,15 @@
 
 import React, { useState, useEffect, useCallback } from "react";
 import {
+  fetchOpenReturnedCheques,
+  mergeReturnedCheques,
+  settlementTarget,
+  isReturnedChequeRow,
+  ReturnedChequeCell,
+  RETURNED_ROW_CLASS,
+} from "@/components/payments/ReturnedChequeRows";
+import { returnedChequeFields } from "@/lib/customer-statement-report";
+import {
   Check,
   ChevronsUpDown,
   Loader2,
@@ -343,9 +352,10 @@ export default function AdminPaymentEntryPage() {
     try {
       const payQs = new URLSearchParams();
       if (selectedBusinessId) payQs.set("businessId", selectedBusinessId);
-      const [res, payRes] = await Promise.all([
+      const [res, payRes, returnedCheques] = await Promise.all([
         fetch(`/api/orders/unpaid/by-customer?customer_id=${customerId}`),
         fetch(`/api/payments?${payQs.toString()}`),
+        fetchOpenReturnedCheques(customerId, selectedBusinessId || null),
       ]);
 
       const paymentsData = payRes.ok ? await payRes.json() : [];
@@ -374,6 +384,7 @@ export default function AdminPaymentEntryPage() {
               bankCode: p.banks?.bank_code || p.bank_codes?.bank_code || null,
               goodsSummary: isGoods ? (p.cheque_number || p.cheque_no || p.notes || "Goods Settlement") : null,
               notes: p.notes || null,
+              ...returnedChequeFields(p),
             });
           }
         });
@@ -436,9 +447,11 @@ export default function AdminPaymentEntryPage() {
         });
 
         setStatementInvoices(Array.from(orderMap.values()));
-        setPendingInvoices(invoices);
+        // Returned cheques show as their own red rows (taken out of their bill's balance)
+        const withReturned = mergeReturnedCheques(invoices, returnedCheques) as PendingInvoice[];
+        setPendingInvoices(withReturned);
         const map: Record<string, InvoiceSettlement> = {};
-        invoices.forEach((inv) => {
+        withReturned.forEach((inv) => {
           map[inv.id] = {
             invoiceId: inv.id,
             selected: false,
@@ -474,9 +487,11 @@ export default function AdminPaymentEntryPage() {
               payments: history,
             };
           });
-          setPendingInvoices(invoices);
+          // Returned cheques show as their own red rows (taken out of their bill's balance)
+          const withReturned = mergeReturnedCheques(invoices, returnedCheques) as PendingInvoice[];
+          setPendingInvoices(withReturned);
           const map: Record<string, InvoiceSettlement> = {};
-          invoices.forEach((inv) => {
+          withReturned.forEach((inv) => {
             map[inv.id] = {
               invoiceId: inv.id,
               selected: false,
@@ -688,7 +703,7 @@ export default function AdminPaymentEntryPage() {
     try {
       for (const s of selectedSettlements) {
         const payload = {
-          orderId: s.invoiceId,
+          ...settlementTarget(s.invoiceId, pendingInvoices),
           customerId: selectedCustomerId,
           amount: s.settleAmount,
           date: paymentDate,
@@ -1180,7 +1195,7 @@ export default function AdminPaymentEntryPage() {
                       selectedCustomer?.name || "Customer",
                       statementInvoices.length > 0
                         ? statementInvoices
-                        : pendingInvoices.map((inv) => ({
+                        : pendingInvoices.filter((inv) => !isReturnedChequeRow(inv)).map((inv) => ({
                             id: inv.id,
                             invoiceNo: inv.orderNumber || inv.invoiceNo || inv.id,
                             date: inv.date,
@@ -1207,7 +1222,7 @@ export default function AdminPaymentEntryPage() {
                       selectedCustomer?.name || "Customer",
                       statementInvoices.length > 0
                         ? statementInvoices
-                        : pendingInvoices.map((inv) => ({
+                        : pendingInvoices.filter((inv) => !isReturnedChequeRow(inv)).map((inv) => ({
                             id: inv.id,
                             invoiceNo: inv.orderNumber || inv.invoiceNo || inv.id,
                             date: inv.date,
@@ -1234,7 +1249,7 @@ export default function AdminPaymentEntryPage() {
                       selectedCustomer?.name || "Customer",
                       statementInvoices.length > 0
                         ? statementInvoices
-                        : pendingInvoices.map((inv) => ({
+                        : pendingInvoices.filter((inv) => !isReturnedChequeRow(inv)).map((inv) => ({
                             id: inv.id,
                             invoiceNo: inv.orderNumber || inv.invoiceNo || inv.id,
                             date: inv.date,
@@ -1311,7 +1326,7 @@ export default function AdminPaymentEntryPage() {
                       return (
                         <TableRow
                           key={inv.id}
-                          className={cn(isSelected && "bg-primary/5")}
+                          className={cn(isReturnedChequeRow(inv) && RETURNED_ROW_CLASS, isSelected && "bg-primary/5")}
                         >
                           <TableCell>
                             <Checkbox
@@ -1320,7 +1335,11 @@ export default function AdminPaymentEntryPage() {
                             />
                           </TableCell>
                           <TableCell className="font-medium font-mono text-sm">
-                            {inv.orderNumber}
+                            {isReturnedChequeRow(inv) ? (
+                              <ReturnedChequeCell row={inv} onChanged={() => fetchPendingInvoices(selectedCustomerId)} />
+                            ) : (
+                              inv.orderNumber
+                            )}
                           </TableCell>
                           <TableCell className="whitespace-nowrap text-xs text-muted-foreground">
                             {inv.date
@@ -1401,6 +1420,8 @@ export default function AdminPaymentEntryPage() {
                         "border rounded-lg p-4 space-y-3 transition-colors",
                         isSelected
                           ? "border-primary bg-primary/5"
+                          : isReturnedChequeRow(inv)
+                          ? "border-red-300 bg-red-50/70"
                           : "bg-card"
                       )}
                     >
@@ -1412,7 +1433,11 @@ export default function AdminPaymentEntryPage() {
                           />
                           <div>
                             <div className="flex items-center gap-2">
-                              <span className="font-semibold font-mono text-sm">{inv.orderNumber}</span>
+                              {isReturnedChequeRow(inv) ? (
+                                <ReturnedChequeCell row={inv} onChanged={() => fetchPendingInvoices(selectedCustomerId)} />
+                              ) : (
+                                <span className="font-semibold font-mono text-sm">{inv.orderNumber}</span>
+                              )}
                               {renderAgeBadge(ageDays)}
                             </div>
                             <p className="text-xs text-muted-foreground">
@@ -1549,7 +1574,7 @@ export default function AdminPaymentEntryPage() {
                               {p.chequeNo && ` (Cheque #${p.chequeNo})`}
                               {p.chequeStatus && (
                                 <span className={cn("ml-1 font-semibold", isReturned ? "text-red-700 bg-red-100 px-1.5 py-0.5 rounded border border-red-200" : "text-slate-600")}>
-                                  • Status: {p.chequeStatus}{isReturned ? " [CHEQUE RETURNED]" : ""}
+                                  • Status: {p.chequeStatus}{isReturned ? (p.returnSettled ? " [RETURNED - PAID]" : " [CHEQUE RETURNED]") : ""}
                                 </span>
                               )}
                             </p>
@@ -1691,7 +1716,7 @@ export default function AdminPaymentEntryPage() {
         invoices={
           statementInvoices.length > 0
             ? statementInvoices
-            : pendingInvoices.map((inv) => ({
+            : pendingInvoices.filter((inv) => !isReturnedChequeRow(inv)).map((inv) => ({
                 id: inv.id,
                 invoiceNo: inv.orderNumber || inv.invoiceNo || inv.id,
                 date: inv.date,

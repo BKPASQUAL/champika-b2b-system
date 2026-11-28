@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { supabaseAdmin } from "@/lib/supabase-admin";
 import { z } from "zod";
+import { addReturnedChequeRecovery, chargeReturnChequeFee } from "@/lib/returned-cheques";
 
 // --- Validation Schema for Actions ---
 const actionSchema = z.object({
@@ -186,12 +187,28 @@ export async function PUT(request: NextRequest) {
           .eq("id", payment.customer_id);
       }
 
-      // 3. Update Invoice to Partial/Unpaid
-      const { data: invoice } = await supabaseAdmin
-        .from("invoices")
-        .select("paid_amount, total_amount")
-        .eq("id", payment.invoice_id)
-        .single();
+      // 2a. Standard bank charge for a returned cheque (once per cheque)
+      if (payment.cheque_status !== "Returned") {
+        await chargeReturnChequeFee(payment.id);
+      }
+
+      // 2b. This cheque was paying back an earlier returned cheque — that one is owed again
+      if (payment.recovers_payment_id && payment.cheque_status !== "Returned") {
+        await addReturnedChequeRecovery(
+          payment.recovers_payment_id,
+          payment.is_return_fee ? 0 : -Number(payment.amount),
+          payment.is_return_fee ? -Number(payment.amount) : 0
+        );
+      }
+
+      // 3. Update Invoice to Partial/Unpaid (a returned-cheque bank fee was never on the invoice)
+      const { data: invoice } = payment.is_return_fee
+        ? { data: null }
+        : await supabaseAdmin
+            .from("invoices")
+            .select("paid_amount, total_amount")
+            .eq("id", payment.invoice_id)
+            .single();
       if (invoice) {
         const newPaid = Math.max(
           0,

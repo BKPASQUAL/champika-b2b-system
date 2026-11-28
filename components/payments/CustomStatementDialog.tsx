@@ -40,6 +40,7 @@ import {
   DEFAULT_STATEMENT_OPTIONS,
   toDayKey,
   isTodayOrUpcoming,
+  computeReturnedChequeSettlement,
 } from "@/lib/customer-statement-report";
 
 interface CustomStatementDialogProps {
@@ -69,6 +70,7 @@ export function CustomStatementDialog({
   const [includePendingCheques, setIncludePendingCheques] = useState(Boolean(DEFAULT_STATEMENT_OPTIONS.includePendingCheques));
   const [includeReturnedCheques, setIncludeReturnedCheques] = useState(DEFAULT_STATEMENT_OPTIONS.includeReturnedCheques !== false);
   const [includeClearedCheques, setIncludeClearedCheques] = useState(Boolean(DEFAULT_STATEMENT_OPTIONS.includeClearedCheques));
+  const [includeSettledReturnedCheques, setIncludeSettledReturnedCheques] = useState(Boolean(DEFAULT_STATEMENT_OPTIONS.includeSettledReturnedCheques));
   const [customTitle, setCustomTitle] = useState("");
   const [customNote, setCustomNote] = useState("");
   const [activePreset, setActivePreset] = useState<PresetKey>("outstanding");
@@ -136,7 +138,15 @@ export function CustomStatementDialog({
       });
     });
 
+    // Returned cheques the customer has fully paid back (one per cheque number)
+    const settledKeys = new Set<string>();
+    computeReturnedChequeSettlement(invoices).byPayment.forEach((v, p) => {
+      if (v.balance <= 0.009) settledKeys.add((p.chequeNo || "").trim().toLowerCase() || `p_${p.id}`);
+    });
+    const settledReturnedCount = settledKeys.size;
+
     return {
+      settledReturnedCount,
       activeCount: activeInvoices.length,
       totalDue,
       subRowCount,
@@ -153,6 +163,7 @@ export function CustomStatementDialog({
     includeOtherGoodsStock,
     includePendingCheques,
     includeReturnedCheques,
+    includeSettledReturnedCheques,
     includeClearedCheques,
     customTitle: customTitle.trim() || undefined,
     customNote: customNote.trim() || undefined,
@@ -168,6 +179,7 @@ export function CustomStatementDialog({
       setIncludeOtherGoodsStock(true);
       setIncludePendingCheques(false);
       setIncludeReturnedCheques(true);
+      setIncludeSettledReturnedCheques(false);
       setIncludeClearedCheques(false);
     } else if (preset === "all") {
       setIncludeInvoices(true);
@@ -176,6 +188,7 @@ export function CustomStatementDialog({
       setIncludeOtherGoodsStock(true);
       setIncludePendingCheques(true);
       setIncludeReturnedCheques(true);
+      setIncludeSettledReturnedCheques(true);
       setIncludeClearedCheques(true);
     } else if (preset === "invoicesOnly") {
       setIncludeInvoices(true);
@@ -184,6 +197,7 @@ export function CustomStatementDialog({
       setIncludeOtherGoodsStock(false);
       setIncludePendingCheques(false);
       setIncludeReturnedCheques(false);
+      setIncludeSettledReturnedCheques(false);
       setIncludeClearedCheques(false);
     } else if (preset === "chequesOnly") {
       setIncludeInvoices(false);
@@ -192,6 +206,7 @@ export function CustomStatementDialog({
       setIncludeOtherGoodsStock(false);
       setIncludePendingCheques(true);
       setIncludeReturnedCheques(true);
+      setIncludeSettledReturnedCheques(true);
       setIncludeClearedCheques(true);
     }
   };
@@ -516,9 +531,47 @@ export function CustomStatementDialog({
                   </div>
                 </div>
                 <Badge variant="outline" className="text-[11px] bg-red-50 text-red-700 border-red-200 font-bold shrink-0 ml-2">
-                  {stats.cheques.returned} Returned
+                  {Math.max(0, stats.cheques.returned - stats.settledReturnedCount)} Returned
                 </Badge>
               </div>
+
+              {/* Paid-back Returned Cheques (Default OFF) — only with the returned table */}
+              {includeReturnedCheques && (
+                <div
+                  onClick={() => {
+                    setIncludeSettledReturnedCheques(!includeSettledReturnedCheques);
+                    setActivePreset("custom");
+                  }}
+                  className={cn(
+                    "ml-6 flex items-center justify-between p-2.5 rounded-lg border transition-all cursor-pointer",
+                    includeSettledReturnedCheques
+                      ? "bg-emerald-50/40 border-emerald-200 shadow-2xs"
+                      : "bg-slate-50 border-slate-200/60 opacity-60"
+                  )}
+                >
+                  <div className="flex items-center gap-2.5 min-w-0">
+                    <Checkbox
+                      checked={includeSettledReturnedCheques}
+                      onCheckedChange={(val) => {
+                        setIncludeSettledReturnedCheques(Boolean(val));
+                        setActivePreset("custom");
+                      }}
+                      onClick={(e) => e.stopPropagation()}
+                    />
+                    <div className="min-w-0">
+                      <span className="font-medium text-xs sm:text-sm text-slate-800">
+                        Include Paid-Back Returned Cheques
+                      </span>
+                      <span className="text-[11px] text-slate-500 hidden sm:block">
+                        Also list returned cheques already settled, with their payments
+                      </span>
+                    </div>
+                  </div>
+                  <Badge variant="outline" className="text-[11px] bg-emerald-50 text-emerald-700 border-emerald-200 font-bold shrink-0 ml-2">
+                    {stats.settledReturnedCount} Paid
+                  </Badge>
+                </div>
+              )}
 
               {/* Pending / Deposited Cheques (Default OFF) */}
               <div
