@@ -968,7 +968,7 @@ export default function CreateSierraInvoicePage() {
             entityId={tempInvoiceId}
             title="Images & Attachments"
             allowUpload={true}
-            pollInterval={3000}
+            pollInterval={5000}
             showMobileUpload={true}
             onShareLink={handleShareTempLink}
           />

@@ -3,6 +3,7 @@ import type { Metadata, Viewport } from "next";
 import { Inter, Roboto_Mono } from "next/font/google";
 import { Toaster } from "sonner";
 import "./globals.css";
+import { ApiCacheInstaller } from "@/components/ApiCacheInstaller";
 
 // 2. Configure Inter as the sans-serif font, using the same variable name
 const geistSans = Inter({
@@ -52,6 +53,7 @@ export default function RootLayout({
       <body
         className={`${geistSans.variable} ${geistMono.variable} antialiased`}
       >
+        <ApiCacheInstaller />
         {children}
         <Toaster richColors position="top-right" />
       </body>

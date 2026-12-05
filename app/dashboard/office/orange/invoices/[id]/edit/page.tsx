@@ -238,6 +238,7 @@ export default function OrangeEditInvoicePage({
   useEffect(() => {
     if (!pendingRequestId || requestStatus !== "pending") return;
     const interval = setInterval(async () => {
+      if (document.visibilityState !== "visible") return;
       try {
         const res = await fetch(`/api/invoices/${id}/unlock?requestId=${pendingRequestId}`);
         if (res.ok) {

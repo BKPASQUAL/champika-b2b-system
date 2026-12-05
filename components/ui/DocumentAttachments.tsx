@@ -113,15 +113,36 @@ export function DocumentAttachments({
   useEffect(() => {
     if (!entityId) return;
     fetchAttachments();
-
-    if (pollInterval && pollInterval > 0) {
-      const interval = setInterval(() => {
-        fetchAttachments(true);
-      }, pollInterval);
-      return () => clearInterval(interval);
-    }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [entityId, entityType, pollInterval]);
+  }, [entityId, entityType]);
+
+  // Polling costs server CPU on every tick, so it only runs while a phone upload
+  // is expected: after "Get Upload Link" is clicked, while this tab is visible,
+  // and for at most POLL_WINDOW_MS. Coming back to the tab also refreshes once.
+  const POLL_WINDOW_MS = 15 * 60 * 1000;
+  const [pollUntil, setPollUntil] = useState(0);
+  const startPolling = () => setPollUntil(Date.now() + POLL_WINDOW_MS);
+
+  useEffect(() => {
+    if (!entityId || !pollInterval || pollInterval <= 0 || pollUntil <= Date.now()) return;
+    const interval = setInterval(() => {
+      if (Date.now() > pollUntil) {
+        clearInterval(interval);
+        setPollUntil(0);
+        return;
+      }
+      if (document.visibilityState === "visible") fetchAttachments(true);
+    }, pollInterval);
+    const onVisible = () => {
+      if (document.visibilityState === "visible") fetchAttachments(true);
+    };
+    document.addEventListener("visibilitychange", onVisible);
+    return () => {
+      clearInterval(interval);
+      document.removeEventListener("visibilitychange", onVisible);
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [entityId, entityType, pollInterval, pollUntil]);
 
   const uploadFile = async (file: File) => {
     if (file.size > 20 * 1024 * 1024) {
@@ -236,7 +257,10 @@ export function DocumentAttachments({
                 type="button"
                 variant="outline"
                 size="sm"
-                onClick={onShareLink}
+                onClick={() => {
+                  startPolling();
+                  onShareLink();
+                }}
                 className="gap-2 shrink-0 border-violet-200 hover:bg-violet-100/50 text-violet-700 hover:text-violet-800 bg-white"
               >
                 <Share2 className="w-4 h-4" />

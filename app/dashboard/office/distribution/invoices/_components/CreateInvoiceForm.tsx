@@ -1382,7 +1382,7 @@ export default function CreateInvoiceForm({ printFormat = "STANDARD" }: { printF
             entityId={tempInvoiceId}
             title="Images & Attachments"
             allowUpload={true}
-            pollInterval={3000}
+            pollInterval={5000}
             showMobileUpload={true}
             onShareLink={handleShareTempLink}
           />

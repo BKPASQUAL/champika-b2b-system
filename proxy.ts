@@ -108,7 +108,21 @@ async function refreshSession(request: NextRequest, response: NextResponse) {
 }
 
 export const config = {
-  // Skip Next internals and static files (anything with a file extension),
-  // except the shop's sitemap and robots file.
-  matcher: ["/((?!_next/|.*\\.[\\w]+$).*)", "/sitemap.xml", "/robots.txt", "/champika/sitemap.xml", "/champika/robots.txt"],
+  // Run the proxy ONLY where it does something. Every run is a billed function
+  // invocation, and the B2B domain's staff pages and APIs need nothing from it.
+  // Host pattern = shop domains + *.localhost (local testing via SHOP_EXTRA_HOSTS).
+  // Next reads this at build time, so it must be written out literally: when a new
+  // shop domain is added to SHOP_HOST_SITES, add it to the three patterns below too.
+  matcher: [
+    // Shop domains: every page (skip Next internals and static files), plus sitemap/robots.
+    { source: "/((?!_next/|.*\\.[\\w]+$).*)", has: [{ type: "host", value: "(?:(?:www\\.)?bkwiringbadukade\\.lk|.*\\.localhost)" }] },
+    { source: "/sitemap.xml", has: [{ type: "host", value: "(?:(?:www\\.)?bkwiringbadukade\\.lk|.*\\.localhost)" }] },
+    { source: "/robots.txt", has: [{ type: "host", value: "(?:(?:www\\.)?bkwiringbadukade\\.lk|.*\\.localhost)" }] },
+    // B2B domain: only the shop test paths and shop APIs.
+    "/shop",
+    "/shop/:path*",
+    "/champika",
+    "/champika/:path*",
+    "/api/storefront/:path*",
+  ],
 };
