@@ -225,15 +225,19 @@ export default function HomeExpensesPage() {
 
   const fetchExpenses = async () => {
     setLoading(true);
+    // Never let the spinner hang forever (e.g. a slow cold start): give up after 15s.
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 15000);
     try {
-      const res = await fetch("/api/home-expenses");
+      const res = await fetch("/api/home-expenses", { signal: controller.signal });
       if (!res.ok) throw new Error("Failed to load records");
       const data = await res.json();
-      setExpenses(data);
+      setExpenses(Array.isArray(data) ? data : []);
     } catch (error: any) {
       console.error(error);
-      toast.error("Error fetching expenses list.");
+      if (error?.name !== "AbortError") toast.error("Error fetching expenses list.");
     } finally {
+      clearTimeout(timer);
       setLoading(false);
     }
   };
