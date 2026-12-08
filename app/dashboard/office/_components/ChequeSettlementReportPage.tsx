@@ -63,6 +63,9 @@ import {
   printChequeSettlementPdf,
   getChequeSettlementPdfBlob,
   buildCustomerWhatsAppMessage,
+  groupUpcomingByBillDate,
+  localTodayStr,
+  type ChequeReportType,
 } from "./cheque-settlement-pdf";
 
 // ─── Types ─────────────────────────────────────────────────────────────────────
@@ -173,6 +176,20 @@ function DaysBadge({ days }: { days: number }) {
   );
 }
 
+function DaysLeftBadge({ days }: { days: number }) {
+  const cls =
+    days === 0
+      ? "bg-rose-50 text-rose-700 border-rose-200"
+      : days <= 7
+      ? "bg-amber-50 text-amber-700 border-amber-200"
+      : "bg-slate-50 text-slate-700 border-slate-200";
+  return (
+    <span className={cn("inline-flex items-center px-2 py-0.5 rounded-full text-xs font-semibold border", cls)}>
+      {days === 0 ? "Today" : `${days} Day${days !== 1 ? "s" : ""}`}
+    </span>
+  );
+}
+
 function StatusBadge({ status }: { status: string }) {
   const s = status.toLowerCase();
   if (s === "pending") {
@@ -221,7 +238,7 @@ export function ChequeSettlementReportPage({
   reportHref = "/dashboard/office/sierra/cheques/report",
 }: ChequeSettlementReportPageProps) {
   const t = THEME[themeColor];
-  const todayStr = new Date().toISOString().split("T")[0];
+  const todayStr = localTodayStr();
 
   const [businessId, setBusinessId] = useState<string | null>(defaultBusinessId ?? null);
   useEffect(() => {
@@ -241,6 +258,9 @@ export function ChequeSettlementReportPage({
   // ─── Filter State ──────────────────────────────────────────────────────────
   const [search, setSearch] = useState("");
   const [futureOnly, setFutureOnly] = useState(true); // Default to future / post-dated cheques
+  // Upcoming view: only cheques dated today or later, grouped by bill date
+  const [upcomingView, setUpcomingView] = useState(true);
+  const reportType: ChequeReportType = upcomingView ? "upcoming" : "settlement";
   const [statusFilter, setStatusFilter] = useState<string>("All");
   const [daysFilter, setDaysFilter] = useState<string>("all");
   const [customerFilter, setCustomerFilter] = useState<string>("all");
@@ -260,6 +280,7 @@ export function ChequeSettlementReportPage({
     cheques: ChequeSettlementRow[];
     customerFilter?: string;
     sortBy?: string;
+    reportType?: ChequeReportType;
   }>({
     open: false,
     title: "",
@@ -328,7 +349,10 @@ export function ChequeSettlementReportPage({
   const filteredCheques = useMemo<ChequeSettlementRow[]>(() => {
     return allCheques.filter((c) => {
       // Future filter: only Pending/Deposited or chequeDate >= today
-      if (futureOnly) {
+      if (upcomingView) {
+        if (!c.chequeDate || c.chequeDate.slice(0, 10) < todayStr) return false;
+        if (["Cleared", "Bounced", "Returned"].includes(c.status)) return false;
+      } else if (futureOnly) {
         const isFutureStatus = c.status === "Pending" || c.status === "Deposited";
         const isFutureDate = c.chequeDate ? c.chequeDate >= todayStr : true;
         if (!isFutureStatus && !isFutureDate) return false;
@@ -370,7 +394,7 @@ export function ChequeSettlementReportPage({
 
       return true;
     });
-  }, [allCheques, futureOnly, statusFilter, customerFilter, daysFilter, dateFrom, dateTo, search, todayStr]);
+  }, [allCheques, upcomingView, futureOnly, statusFilter, customerFilter, daysFilter, dateFrom, dateTo, search, todayStr]);
 
   // ─── Summary Metrics ───────────────────────────────────────────────────────
   const stats = useMemo(() => {
@@ -440,6 +464,7 @@ export function ChequeSettlementReportPage({
           cheques: sorted,
           totalAmount: total,
           avgDays: avg,
+          billGroups: groupUpcomingByBillDate(cheques)[0]?.billGroups ?? [],
         };
       })
       .sort((a, b) => a.customerName.localeCompare(b.customerName));
@@ -454,7 +479,7 @@ export function ChequeSettlementReportPage({
 
   const isDirty =
     search !== "" ||
-    !futureOnly ||
+    !upcomingView ||
     statusFilter !== "All" ||
     daysFilter !== "all" ||
     customerFilter !== "all" ||
@@ -464,6 +489,7 @@ export function ChequeSettlementReportPage({
 
   const handleReset = () => {
     setSearch("");
+    setUpcomingView(true);
     setFutureOnly(true);
     setStatusFilter("All");
     setDaysFilter("all");
@@ -485,7 +511,7 @@ export function ChequeSettlementReportPage({
       return;
     }
     const sort = sortOption || sortBy;
-    const { url, filename } = getChequeSettlementPdfBlob(cheques, portalName, custFilter, sort);
+    const { url, filename } = getChequeSettlementPdfBlob(cheques, portalName, custFilter, sort, reportType);
     setPreviewModal({
       open: true,
       title,
@@ -494,6 +520,7 @@ export function ChequeSettlementReportPage({
       cheques,
       customerFilter: custFilter,
       sortBy: sort,
+      reportType,
     });
   };
 
@@ -591,7 +618,9 @@ export function ChequeSettlementReportPage({
             onClick={() =>
               handleOpenPdfPreview(
                 filteredCheques,
-                `${portalName} — Realization Days Report (${filteredCheques.length} Cheques)`,
+                upcomingView
+                  ? `${portalName} — Upcoming Cheques Report (${filteredCheques.length} Cheques)`
+                  : `${portalName} — Realization Days Report (${filteredCheques.length} Cheques)`,
                 customerFilter,
                 sortBy
               )
@@ -607,7 +636,7 @@ export function ChequeSettlementReportPage({
 
           {/* Download PDF Button */}
           <Button
-            onClick={() => downloadChequeSettlementPdf(filteredCheques, portalName, customerFilter, sortBy)}
+            onClick={() => downloadChequeSettlementPdf(filteredCheques, portalName, customerFilter, sortBy, reportType)}
             disabled={filteredCheques.length === 0 || loading}
             className="gap-1.5 bg-purple-700 hover:bg-purple-800 text-white text-xs font-medium shadow-sm"
             title="Download PDF File"
@@ -618,7 +647,7 @@ export function ChequeSettlementReportPage({
 
           {/* Print Button */}
           <Button
-            onClick={() => printChequeSettlementPdf(filteredCheques, portalName, customerFilter, sortBy)}
+            onClick={() => printChequeSettlementPdf(filteredCheques, portalName, customerFilter, sortBy, reportType)}
             disabled={filteredCheques.length === 0 || loading}
             variant="outline"
             className="gap-1.5 text-xs font-medium"
@@ -741,15 +770,34 @@ export function ChequeSettlementReportPage({
             {/* Quick Toggle: Future vs All + 60+ Days */}
             <div className="flex items-center gap-1.5 p-1 bg-slate-100 rounded-lg border flex-wrap">
               <Button
-                variant={futureOnly && daysFilter !== "60plus" ? "default" : "ghost"}
+                variant={upcomingView && daysFilter !== "60plus" ? "default" : "ghost"}
                 size="sm"
                 className={cn(
                   "h-7 text-xs font-medium rounded-md px-2.5",
-                  futureOnly && daysFilter !== "60plus"
+                  upcomingView && daysFilter !== "60plus"
                     ? "bg-purple-700 hover:bg-purple-800 text-white shadow-xs"
                     : "text-slate-600 hover:text-slate-900"
                 )}
                 onClick={() => {
+                  setUpcomingView(true);
+                  if (daysFilter === "60plus") setDaysFilter("all");
+                }}
+                title="Only cheques dated today or later, grouped by bill date"
+              >
+                <Calendar className="h-3 w-3 mr-1" />
+                Upcoming (From Today)
+              </Button>
+              <Button
+                variant={!upcomingView && futureOnly && daysFilter !== "60plus" ? "default" : "ghost"}
+                size="sm"
+                className={cn(
+                  "h-7 text-xs font-medium rounded-md px-2.5",
+                  !upcomingView && futureOnly && daysFilter !== "60plus"
+                    ? "bg-purple-700 hover:bg-purple-800 text-white shadow-xs"
+                    : "text-slate-600 hover:text-slate-900"
+                )}
+                onClick={() => {
+                  setUpcomingView(false);
                   setFutureOnly(true);
                   if (daysFilter === "60plus") setDaysFilter("all");
                 }}
@@ -757,15 +805,16 @@ export function ChequeSettlementReportPage({
                 Future Cheques Only
               </Button>
               <Button
-                variant={!futureOnly && daysFilter !== "60plus" ? "default" : "ghost"}
+                variant={!upcomingView && !futureOnly && daysFilter !== "60plus" ? "default" : "ghost"}
                 size="sm"
                 className={cn(
                   "h-7 text-xs font-medium rounded-md px-2.5",
-                  !futureOnly && daysFilter !== "60plus"
+                  !upcomingView && !futureOnly && daysFilter !== "60plus"
                     ? "bg-purple-700 hover:bg-purple-800 text-white shadow-xs"
                     : "text-slate-600 hover:text-slate-900"
                 )}
                 onClick={() => {
+                  setUpcomingView(false);
                   setFutureOnly(false);
                   if (daysFilter === "60plus") setDaysFilter("all");
                 }}
@@ -912,6 +961,12 @@ export function ChequeSettlementReportPage({
         <div className="space-y-4">
           <div className="flex items-center justify-between text-xs text-muted-foreground px-1">
             <span>
+              {upcomingView && (
+                <span className="inline-flex items-center gap-1 mr-2 px-2 py-0.5 rounded-full bg-purple-50 text-purple-700 border border-purple-200 font-semibold">
+                  <Calendar className="h-3 w-3" />
+                  Upcoming from {formatDate(todayStr)}
+                </span>
+              )}
               Showing <strong className="text-foreground">{filteredCheques.length}</strong> cheque(s) across{" "}
               <strong className="text-foreground">{customerGroups.length}</strong> customer(s)
             </span>
@@ -944,9 +999,24 @@ export function ChequeSettlementReportPage({
                           {group.cheques.length} Cheque{group.cheques.length > 1 ? "s" : ""}
                         </Badge>
                       </div>
-                      <p className="text-xs text-muted-foreground">
-                        Avg Settlement: <strong className="text-slate-700">{group.avgDays} Days</strong> from Bill Date
-                      </p>
+                      {upcomingView ? (
+                        <p className="text-xs text-muted-foreground">
+                          <strong className="text-slate-700">{group.billGroups.length}</strong> Bill Date
+                          {group.billGroups.length !== 1 ? "s" : ""} · Next Cheque:{" "}
+                          <strong className="text-purple-800">
+                            {formatDate(
+                              [...group.cheques]
+                                .map((c) => c.chequeDate || "")
+                                .filter(Boolean)
+                                .sort()[0]
+                            )}
+                          </strong>
+                        </p>
+                      ) : (
+                        <p className="text-xs text-muted-foreground">
+                          Avg Settlement: <strong className="text-slate-700">{group.avgDays} Days</strong> from Bill Date
+                        </p>
+                      )}
                     </div>
                   </div>
 
@@ -983,7 +1053,7 @@ export function ChequeSettlementReportPage({
                       size="sm"
                       className="h-7 text-xs gap-1 font-medium bg-white hover:bg-purple-50 border-purple-200 text-purple-700 hover:text-purple-800"
                       onClick={() =>
-                        downloadChequeSettlementPdf(group.cheques, portalName, group.customerName, sortBy)
+                        downloadChequeSettlementPdf(group.cheques, portalName, group.customerName, sortBy, reportType)
                       }
                       title={`Download PDF for ${group.customerName}`}
                     >
@@ -997,7 +1067,7 @@ export function ChequeSettlementReportPage({
                       size="sm"
                       className="h-7 text-xs gap-1 font-medium bg-white hover:bg-slate-50 border-slate-200 text-slate-700 hover:text-slate-900"
                       onClick={() =>
-                        printChequeSettlementPdf(group.cheques, portalName, group.customerName, sortBy)
+                        printChequeSettlementPdf(group.cheques, portalName, group.customerName, sortBy, reportType)
                       }
                       title={`Print Report for ${group.customerName}`}
                     >
@@ -1033,7 +1103,78 @@ export function ChequeSettlementReportPage({
                 </div>
 
                 {/* Table Rows for this customer */}
-                {!isCollapsed && (
+                {!isCollapsed && upcomingView && (
+                  <div className="overflow-x-auto">
+                    <Table>
+                      <TableHeader>
+                        <TableRow className="bg-slate-50/40 text-[11px] font-medium text-muted-foreground uppercase tracking-wider">
+                          <TableHead className="w-10 text-center">#</TableHead>
+                          <TableHead>Invoice No</TableHead>
+                          <TableHead>Cheque No</TableHead>
+                          <TableHead>Cheque Date</TableHead>
+                          <TableHead className="text-center">Days (Bill → Cheque)</TableHead>
+                          <TableHead className="text-center">Days Left</TableHead>
+                          <TableHead className="text-right">Cheque Amount (LKR)</TableHead>
+                        </TableRow>
+                      </TableHeader>
+                      <TableBody>
+                        {group.billGroups.map((b) => (
+                          <React.Fragment key={b.billDate || "no-date"}>
+                            <TableRow className="bg-purple-50/50 hover:bg-purple-50/50 text-xs">
+                              <TableCell colSpan={6} className="py-1.5">
+                                <span className="font-semibold text-slate-800">
+                                  Bill Date: {formatDate(b.billDate)}
+                                </span>
+                                <Badge variant="outline" className="ml-2 text-[10px] bg-white">
+                                  {b.cheques.length} Cheque{b.cheques.length !== 1 ? "s" : ""}
+                                </Badge>
+                              </TableCell>
+                              <TableCell className="text-right py-1.5 font-semibold text-purple-900 tabular-nums">
+                                {formatCurrency(b.total)}
+                              </TableCell>
+                            </TableRow>
+                            {b.cheques.map((c, idx) => (
+                              <TableRow key={c.id} className="hover:bg-slate-50/50 text-xs">
+                                <TableCell className="text-center text-muted-foreground font-mono">
+                                  {idx + 1}
+                                </TableCell>
+                                <TableCell className="font-mono font-semibold text-slate-900">
+                                  {c.invoiceNo}
+                                </TableCell>
+                                <TableCell className="font-mono font-bold text-slate-800">
+                                  {c.chequeNo || "—"}
+                                </TableCell>
+                                <TableCell className="font-medium text-purple-900">
+                                  {formatDate(c.chequeDate)}
+                                </TableCell>
+                                <TableCell className="text-center">
+                                  <DaysBadge days={c.settlementDays} />
+                                </TableCell>
+                                <TableCell className="text-center">
+                                  <DaysLeftBadge days={calculateDaysDifference(todayStr, c.chequeDate)} />
+                                </TableCell>
+                                <TableCell className="text-right font-bold tabular-nums text-slate-900">
+                                  {formatCurrency(c.amount)}
+                                </TableCell>
+                              </TableRow>
+                            ))}
+                          </React.Fragment>
+                        ))}
+                      </TableBody>
+                    </Table>
+
+                    <div className="bg-slate-50/60 border-t px-4 py-2 flex items-center justify-between text-xs">
+                      <span className="text-muted-foreground font-medium">
+                        Subtotal for {group.customerName} ({group.cheques.length} Cheque{group.cheques.length > 1 ? "s" : ""})
+                      </span>
+                      <span className="font-bold text-slate-900 text-sm">
+                        {formatCurrency(group.totalAmount)}
+                      </span>
+                    </div>
+                  </div>
+                )}
+
+                {!isCollapsed && !upcomingView && (
                   <div className="overflow-x-auto">
                     <Table>
                       <TableHeader>
@@ -1144,7 +1285,7 @@ export function ChequeSettlementReportPage({
                 variant="outline"
                 size="sm"
                 className="bg-white/10 hover:bg-white/20 text-white border-white/20 text-xs gap-1.5"
-                onClick={() => downloadChequeSettlementPdf(filteredCheques, portalName, customerFilter, sortBy)}
+                onClick={() => downloadChequeSettlementPdf(filteredCheques, portalName, customerFilter, sortBy, reportType)}
               >
                 <Download className="h-3.5 w-3.5" />
                 Download PDF
@@ -1207,7 +1348,8 @@ export function ChequeSettlementReportPage({
                     previewModal.cheques,
                     portalName,
                     previewModal.customerFilter,
-                    previewModal.sortBy || sortBy
+                    previewModal.sortBy || sortBy,
+                    previewModal.reportType
                   )
                 }
               >
@@ -1222,7 +1364,8 @@ export function ChequeSettlementReportPage({
                     previewModal.cheques,
                     portalName,
                     previewModal.customerFilter,
-                    previewModal.sortBy || sortBy
+                    previewModal.sortBy || sortBy,
+                    previewModal.reportType
                   )
                 }
               >
@@ -1253,7 +1396,9 @@ export function ChequeSettlementReportPage({
           const { blob, filename } = getChequeSettlementPdfBlob(
             shareModal.cheques,
             portalName,
-            shareModal.customerName.includes("All") ? undefined : shareModal.customerName
+            shareModal.customerName.includes("All") ? undefined : shareModal.customerName,
+            sortBy,
+            reportType
           );
           return { blob, filename };
         }}

@@ -382,22 +382,230 @@ export function buildChequeSettlementDoc(
   return doc;
 }
 
+// ─── Upcoming Cheques Report (cheque date >= today, grouped by bill date) ─────
+
+export type ChequeReportType = "settlement" | "upcoming";
+
+/** Local (not UTC) YYYY-MM-DD for today. */
+export function localTodayStr(): string {
+  const d = new Date();
+  const mm = String(d.getMonth() + 1).padStart(2, "0");
+  const dd = String(d.getDate()).padStart(2, "0");
+  return `${d.getFullYear()}-${mm}-${dd}`;
+}
+
+const dateKey = (d: string | null | undefined) => (d ? String(d).slice(0, 10) : "");
+
+/** Customer → bill date → cheques (bill dates ascending, cheques by cheque date). */
+export function groupUpcomingByBillDate(cheques: ChequeSettlementRow[]) {
+  const byCustomer = new Map<string, ChequeSettlementRow[]>();
+  cheques.forEach((c) => {
+    const k = c.customerName || "Unknown Customer";
+    const list = byCustomer.get(k) || [];
+    list.push(c);
+    byCustomer.set(k, list);
+  });
+
+  return Array.from(byCustomer.entries())
+    .sort((a, b) => a[0].localeCompare(b[0]))
+    .map(([customerName, rows]) => {
+      const byBill = new Map<string, ChequeSettlementRow[]>();
+      rows.forEach((r) => {
+        const k = dateKey(r.invoiceDate);
+        const list = byBill.get(k) || [];
+        list.push(r);
+        byBill.set(k, list);
+      });
+      const billGroups = Array.from(byBill.entries())
+        .sort((a, b) => a[0].localeCompare(b[0]))
+        .map(([billDate, list]) => {
+          const sorted = [...list].sort(
+            (a, b) =>
+              dateKey(a.chequeDate).localeCompare(dateKey(b.chequeDate)) ||
+              (a.invoiceNo || "").localeCompare(b.invoiceNo || "")
+          );
+          return {
+            billDate: billDate || null,
+            cheques: sorted,
+            total: sorted.reduce((s, c) => s + c.amount, 0),
+          };
+        });
+      return {
+        customerName,
+        billGroups,
+        count: rows.length,
+        total: rows.reduce((s, c) => s + c.amount, 0),
+      };
+    });
+}
+
+export function buildUpcomingChequesDoc(
+  cheques: ChequeSettlementRow[],
+  portalName: string = "Sierra Agency",
+  customerFilter?: string
+): jsPDF {
+  const doc = new jsPDF({ orientation: "portrait", unit: "mm", format: "a4" });
+  const pageWidth = doc.internal.pageSize.getWidth();
+  const today = localTodayStr();
+
+  doc.setFont("helvetica", "bold");
+  doc.setFontSize(15);
+  doc.setTextColor(...COLOR.titleDark);
+  doc.text(`${portalName} — Upcoming Cheques Report`, M, 14);
+
+  doc.setFont("helvetica", "normal");
+  doc.setFontSize(9);
+  doc.setTextColor(...COLOR.mutedText);
+  doc.text(
+    `Cheques dated from ${formatDate(today)} onwards` +
+      (customerFilter && customerFilter !== "all" ? ` | Customer: ${customerFilter}` : " | All Customers"),
+    M,
+    20
+  );
+  doc.setFontSize(8);
+  doc.text(
+    `Generated: ${new Date().toLocaleDateString("en-GB")}, ${new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}`,
+    M,
+    25
+  );
+
+  const groups = groupUpcomingByBillDate(cheques);
+  const grandTotal = cheques.reduce((s, c) => s + c.amount, 0);
+
+  autoTable(doc, {
+    startY: 28,
+    margin: { left: M, right: M },
+    head: [["Customers", "Total Cheques", "Total Amount (LKR)"]],
+    body: [[String(groups.length), String(cheques.length), fmt(grandTotal)]],
+    theme: "grid",
+    headStyles: { fillColor: [71, 85, 105], textColor: [255, 255, 255], fontStyle: "bold", fontSize: 8, halign: "center" },
+    bodyStyles: { fontSize: 9, fontStyle: "bold", halign: "center", fillColor: COLOR.grandBg, textColor: COLOR.grandText },
+  });
+
+  const body: any[] = [];
+  const subBg: [number, number, number] = [248, 250, 252];
+
+  groups.forEach((g) => {
+    body.push([
+      {
+        content: `${g.customerName.toUpperCase()}   —   ${g.count} Cheque${g.count !== 1 ? "s" : ""}   |   LKR ${fmt(g.total)}`,
+        colSpan: 7,
+        styles: {
+          fillColor: COLOR.custBg,
+          textColor: COLOR.custText,
+          fontStyle: "bold",
+          fontSize: 8.5,
+          halign: "left",
+          cellPadding: { top: 2, bottom: 2, left: 3, right: 3 },
+        },
+      },
+    ]);
+    g.billGroups.forEach((b) => {
+      body.push([
+        {
+          content: `Bill Date: ${formatDate(b.billDate)}   (${b.cheques.length} Cheque${b.cheques.length !== 1 ? "s" : ""})`,
+          colSpan: 6,
+          styles: { fillColor: subBg, textColor: COLOR.titleDark, fontStyle: "bold", fontSize: 7.5, halign: "left" },
+        },
+        { content: fmt(b.total), styles: { fillColor: subBg, fontStyle: "bold", halign: "right", fontSize: 7.5 } },
+      ]);
+      b.cheques.forEach((c, i) => {
+        const left = c.chequeDate
+          ? Math.max(0, Math.round((new Date(dateKey(c.chequeDate)).getTime() - new Date(today).getTime()) / 86400000))
+          : 0;
+        body.push([
+          i + 1,
+          c.invoiceNo || "—",
+          c.chequeNo || "—",
+          formatDate(c.chequeDate),
+          `${c.settlementDays} Days`,
+          left === 0 ? "Today" : `${left} Day${left !== 1 ? "s" : ""}`,
+          fmt(c.amount),
+        ]);
+      });
+    });
+  });
+
+  body.push([
+    {
+      content: `GRAND TOTAL (${cheques.length} Cheques)`,
+      colSpan: 6,
+      styles: { fontStyle: "bold", halign: "right", fillColor: COLOR.grandBg, textColor: COLOR.grandText, fontSize: 8.5 },
+    },
+    {
+      content: `LKR ${fmt(grandTotal)}`,
+      styles: { fontStyle: "bold", halign: "right", fillColor: COLOR.grandBg, textColor: COLOR.grandText, fontSize: 8.5 },
+    },
+  ]);
+
+  autoTable(doc, {
+    startY: (doc as any).lastAutoTable.finalY + 4,
+    margin: { left: M, right: M, bottom: 12 },
+    head: [["#", "Invoice No", "Cheque No", "Cheque Date", "Days (Bill→Chq)", "Days Left", "Amount (LKR)"]],
+    body,
+    theme: "grid",
+    headStyles: { fillColor: COLOR.headerBg, textColor: COLOR.headerText, fontStyle: "bold", fontSize: 8, halign: "center" },
+    bodyStyles: { fontSize: 7.5, cellPadding: { top: 1.4, bottom: 1.4, left: 2, right: 2 } },
+    columnStyles: {
+      0: { cellWidth: 10, halign: "center" },
+      1: { cellWidth: 32, halign: "center", fontStyle: "bold" },
+      2: { cellWidth: 32, halign: "center", fontStyle: "bold" },
+      3: { cellWidth: 26, halign: "center" },
+      4: { cellWidth: 28, halign: "center", fontStyle: "bold" },
+      5: { cellWidth: 22, halign: "center" },
+      6: { halign: "right", fontStyle: "bold" },
+    },
+    didDrawPage() {
+      const currentPage = (doc.internal as any).getCurrentPageInfo().pageNumber;
+      doc.setFont("helvetica", "normal");
+      doc.setFontSize(7.5);
+      doc.setTextColor(150, 150, 150);
+      doc.text(
+        `Page ${currentPage} — Champika B2B Management System (${portalName})`,
+        pageWidth / 2,
+        doc.internal.pageSize.getHeight() - 5,
+        { align: "center" }
+      );
+    },
+  });
+
+  return doc;
+}
+
+function buildDoc(
+  type: ChequeReportType,
+  cheques: ChequeSettlementRow[],
+  portalName: string,
+  customerFilter: string | undefined,
+  sortBy: string
+): jsPDF {
+  return type === "upcoming"
+    ? buildUpcomingChequesDoc(cheques, portalName, customerFilter)
+    : buildChequeSettlementDoc(cheques, portalName, customerFilter, sortBy);
+}
+
+function pdfFilename(type: ChequeReportType, customerFilter?: string) {
+  const date = localTodayStr();
+  const custSuffix = customerFilter && customerFilter !== "all"
+    ? `_${customerFilter.replace(/[^a-zA-Z0-9_-]/g, "_")}`
+    : "_All_Customers";
+  const base = type === "upcoming" ? "Upcoming_Cheques" : "Sierra_Cheque_Realization_Days";
+  return `${base}${custSuffix}_${date}.pdf`;
+}
+
 export function downloadChequeSettlementPdf(
   cheques: ChequeSettlementRow[],
   portalName: string = "Sierra Agency",
   customerFilter?: string,
-  sortBy: string = "days_desc"
+  sortBy: string = "days_desc",
+  reportType: ChequeReportType = "settlement"
 ) {
   if (cheques.length === 0) {
     toast.info("No cheques to export");
     return;
   }
-  const doc = buildChequeSettlementDoc(cheques, portalName, customerFilter, sortBy);
-  const date = new Date().toISOString().split("T")[0];
-  const custSuffix = customerFilter && customerFilter !== "all"
-    ? `_${customerFilter.replace(/[^a-zA-Z0-9_-]/g, "_")}`
-    : "_All_Customers";
-  doc.save(`Sierra_Cheque_Realization_Days${custSuffix}_${date}.pdf`);
+  const doc = buildDoc(reportType, cheques, portalName, customerFilter, sortBy);
+  doc.save(pdfFilename(reportType, customerFilter));
   toast.success(`PDF downloaded — ${cheques.length} cheque(s)`);
 }
 
@@ -405,14 +613,15 @@ export function printChequeSettlementPdf(
   cheques: ChequeSettlementRow[],
   portalName: string = "Sierra Agency",
   customerFilter?: string,
-  sortBy: string = "days_desc"
+  sortBy: string = "days_desc",
+  reportType: ChequeReportType = "settlement"
 ) {
   if (cheques.length === 0) {
     toast.info("No cheques to print");
     return;
   }
 
-  const doc = buildChequeSettlementDoc(cheques, portalName, customerFilter, sortBy);
+  const doc = buildDoc(reportType, cheques, portalName, customerFilter, sortBy);
   doc.autoPrint();
   const blob = doc.output("blob");
   const url = URL.createObjectURL(blob);
@@ -442,16 +651,13 @@ export function getChequeSettlementPdfBlob(
   cheques: ChequeSettlementRow[],
   portalName: string = "Sierra Agency",
   customerFilter?: string,
-  sortBy: string = "days_desc"
+  sortBy: string = "days_desc",
+  reportType: ChequeReportType = "settlement"
 ): { blob: Blob; url: string; filename: string } {
-  const doc = buildChequeSettlementDoc(cheques, portalName, customerFilter, sortBy);
+  const doc = buildDoc(reportType, cheques, portalName, customerFilter, sortBy);
   const blob = doc.output("blob");
   const url = URL.createObjectURL(blob);
-  const date = new Date().toISOString().split("T")[0];
-  const custSuffix = customerFilter && customerFilter !== "all"
-    ? `_${customerFilter.replace(/[^a-zA-Z0-9_-]/g, "_")}`
-    : "_All_Customers";
-  const filename = `Sierra_Cheque_Realization_Days${custSuffix}_${date}.pdf`;
+  const filename = pdfFilename(reportType, customerFilter);
   return { blob, url, filename };
 }
 
