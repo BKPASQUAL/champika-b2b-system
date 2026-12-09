@@ -24,6 +24,7 @@ import {
   Printer,
   XCircle,
   Undo2,
+  PackagePlus,
 } from "lucide-react";
 import { printOrder } from "@/app/lib/order-html";
 import { Button } from "@/components/ui/button";
@@ -74,6 +75,10 @@ import {
   buildRestore,
   type ItemChange,
 } from "@/app/dashboard/office/distribution/orders/_components/ItemChanges";
+import {
+  AddItemDialog,
+  type NewOrderItem,
+} from "@/app/dashboard/office/distribution/orders/_components/AddItemDialog";
 
 interface OrderItem {
   id: string;
@@ -85,6 +90,8 @@ interface OrderItem {
   price: number;
   qty: number;
   free: number;
+  discountPercent?: number;
+  discountAmount?: number;
   total: number;
 }
 
@@ -128,6 +135,7 @@ export default function ProcessOrderPage({
   const [removeTarget, setRemoveTarget] = useState<
     { kind: "item" | "return"; id: string; name: string } | null
   >(null);
+  const [showAddItem, setShowAddItem] = useState(false);
 
   // State to track checked items for packing
   const [checkedItems, setCheckedItems] = useState<Record<string, boolean>>({});
@@ -195,17 +203,24 @@ export default function ProcessOrderPage({
   // --- Editing Logic ---
   const handleItemChange = (
     itemId: string,
-    field: "qty" | "free",
+    field: "qty" | "free" | "discountPercent",
     value: string
   ) => {
-    const numValue = Math.max(0, parseInt(value) || 0);
+    const numValue =
+      field === "discountPercent"
+        ? Math.min(100, Math.max(0, parseFloat(value) || 0))
+        : Math.max(0, parseInt(value) || 0);
 
     setItems((prevItems) =>
       prevItems.map((item) => {
         if (item.id === itemId) {
           const updatedItem = { ...item, [field]: numValue };
           // Recalculate total price for this item (assuming price doesn't change here)
-          updatedItem.total = updatedItem.price * updatedItem.qty;
+          // Line total = gross less the item discount %
+          const gross = updatedItem.price * updatedItem.qty;
+          const disc = (gross * (updatedItem.discountPercent || 0)) / 100;
+          updatedItem.discountAmount = disc;
+          updatedItem.total = gross - disc;
           return updatedItem;
         }
         return item;
@@ -329,12 +344,36 @@ export default function ProcessOrderPage({
       toast.error("This product could not be found, so it can't be restored.");
       return;
     }
+    const r = buildRestore(c, items, returnsList, deletedItemIds);
+    if (!r) {
+      toast.error("This item is no longer in the order.");
+      return;
+    }
+    if (r.items.length + r.newItems.length === 0) {
+      toast.error("An order needs at least one item. Use Request Cancellation instead.");
+      return;
+    }
     saveOrderChanges({
-      ...buildRestore(c, items, returnsList),
-      deletedItemIds,
+      ...r,
       deletedReturnIds,
       restoreOf: { historyId: c.historyId, index: c.index },
-      successMessage: `${c.productName} restored`,
+      successMessage:
+        c.type === "added"
+          ? `${c.productName} taken out of the order`
+          : `${c.productName} restored`,
+    });
+  };
+
+  // New product from the Add Item popup: saved straight away
+  const handleAddItem = (ni: NewOrderItem) => {
+    setShowAddItem(false);
+    saveOrderChanges({
+      items,
+      deletedItemIds,
+      returnsList,
+      deletedReturnIds,
+      newItems: [ni],
+      successMessage: `${ni.name} added to the order`,
     });
   };
 
@@ -667,6 +706,16 @@ export default function ProcessOrderPage({
                       <Button
                         variant="outline"
                         size="sm"
+                        onClick={() => setShowAddItem(true)}
+                        disabled={processing}
+                        className="border-blue-200 text-blue-700 hover:bg-blue-50 hover:text-blue-800"
+                      >
+                        <PackagePlus className="w-4 h-4 sm:mr-2" />
+                        <span className="hidden sm:inline">Add Item</span>
+                      </Button>
+                      <Button
+                        variant="outline"
+                        size="sm"
                         onClick={() => startEditing()}
                       >
                         <Edit className="w-4 h-4 mr-2" /> Edit Order
@@ -717,6 +766,9 @@ export default function ProcessOrderPage({
                       <TableHead className="text-center w-[60px] sm:w-[100px]">
                         Free
                       </TableHead>
+                      {isEditing && (
+                        <TableHead className="text-center w-[90px]">Disc %</TableHead>
+                      )}
                       <TableHead className={cn(isEditing ? "w-[50px]" : "w-[90px]")}></TableHead>
                     </TableRow>
                   </TableHeader>
@@ -791,6 +843,11 @@ export default function ProcessOrderPage({
                                   <span className="text-xs text-emerald-700 bg-emerald-50 px-1.5 py-0.5 rounded">
                                     Rs. {item.price.toFixed(2)}
                                   </span>
+                                  {(item.discountPercent || 0) > 0 && (
+                                    <span className="text-xs text-orange-700 bg-orange-50 px-1.5 py-0.5 rounded">
+                                      Disc {item.discountPercent}%
+                                    </span>
+                                  )}
                                 </div>
                               </div>
                             </div>
@@ -866,6 +923,24 @@ export default function ProcessOrderPage({
                               </span>
                             )}
                           </TableCell>
+
+                          {isEditing && (
+                            <TableCell className="text-center">
+                              <Input
+                                type="number"
+                                min="0"
+                                max="100"
+                                step="0.01"
+                                className="w-20 text-center h-8 border-orange-200 focus:border-orange-500 mx-auto"
+                                value={item.discountPercent || 0}
+                                onFocus={(e) => e.target.select()}
+                                onChange={(e) =>
+                                  handleItemChange(item.id, "discountPercent", e.target.value)
+                                }
+                                onClick={(e) => e.stopPropagation()}
+                              />
+                            </TableCell>
+                          )}
 
                           {/* Row actions: edit (normal table only) + delete with confirm */}
                           <TableCell>
@@ -1152,6 +1227,17 @@ export default function ProcessOrderPage({
         isEditing={isEditing}
         processing={processing}
         onRestore={restoreChange}
+      />
+
+      {/* --- Add New Item --- */}
+      <AddItemDialog
+        open={showAddItem}
+        onOpenChange={setShowAddItem}
+        salesRepId={order.salesRepId}
+        businessId={order.businessId}
+        existingProductIds={items.map((i) => i.productId)}
+        processing={processing}
+        onAdd={handleAddItem}
       />
 
       {/* --- Remove Item Confirmation --- */}

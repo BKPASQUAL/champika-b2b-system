@@ -10,6 +10,22 @@ const CHAMPIKA_BUSINESS_IDS = [
   BUSINESS_IDS.CHAMPIKA_DISTRIBUTION,
 ];
 
+// Item discount % of an order line. Older lines may have only the net total
+// saved (discount_percent 0), so fall back to (gross - total) / gross.
+function lineDiscountPercent(line: {
+  unit_price?: any;
+  quantity?: any;
+  total_price?: any;
+  discount_percent?: any;
+}): number {
+  const saved = Number(line.discount_percent) || 0;
+  if (saved > 0) return saved;
+  const gross = (Number(line.unit_price) || 0) * (Number(line.quantity) || 0);
+  const total = Number(line.total_price) || 0;
+  if (gross <= 0 || total >= gross) return 0;
+  return parseFloat((((gross - total) / gross) * 100).toFixed(2));
+}
+
 export async function GET(
   request: NextRequest,
   { params }: { params: Promise<{ id: string }> }
@@ -46,6 +62,8 @@ export async function GET(
           free_quantity,
           unit_price,
           total_price,
+          discount_percent,
+          discount_amount,
           actual_unit_cost,
           products (
             sku,
@@ -266,6 +284,12 @@ export async function GET(
         qty: item.quantity,
         free: item.free_quantity,
         disc: 0,
+        discountPercent: lineDiscountPercent(item),
+        discountAmount: Math.max(
+          0,
+          (Number(item.unit_price) || 0) * (Number(item.quantity) || 0) -
+            (Number(item.total_price) || 0)
+        ),
         total: item.total_price,
         trackSerial: serialProductIds.has(item.product_id),
         serials: serialsByItem[item.id] || [],
@@ -676,7 +700,7 @@ export async function PATCH(
       for (const deletedId of deletedItemIds) {
         const { data: deletedItem } = await supabaseAdmin
           .from("order_items")
-          .select("product_id, quantity, free_quantity, unit_price, total_price, products(name, sku, unit_of_measure)")
+          .select("product_id, quantity, free_quantity, unit_price, total_price, discount_percent, products(name, sku, unit_of_measure)")
           .eq("id", deletedId)
           .single();
 
@@ -687,6 +711,8 @@ export async function PATCH(
             productId: deletedItem.product_id,
             orderItemId: deletedId,
             oldTotal: Number(deletedItem.total_price) || 0,
+            oldDiscount: lineDiscountPercent(deletedItem),
+            newDiscount: 0,
             productName: p?.name || "Unknown",
             sku: p?.sku || "",
             unit: p?.unit_of_measure || "",
@@ -710,20 +736,25 @@ export async function PATCH(
       for (const updItem of items) {
         const { data: oldItem } = await supabaseAdmin
           .from("order_items")
-          .select("product_id, quantity, free_quantity, total_price")
+          .select("product_id, quantity, free_quantity, unit_price, total_price, discount_percent")
           .eq("id", updItem.id)
           .single();
 
         if (oldItem) {
+          const oldDiscount = lineDiscountPercent(oldItem);
+          const newDiscount = Number(updItem.discountPercent) || 0;
           if (
             Number(oldItem.quantity) !== Number(updItem.qty) ||
-            Number(oldItem.free_quantity || 0) !== Number(updItem.free || 0)
+            Number(oldItem.free_quantity || 0) !== Number(updItem.free || 0) ||
+            Math.abs(oldDiscount - newDiscount) > 0.01
           ) {
             itemChanges.push({
               type: "changed",
               productId: oldItem.product_id,
               orderItemId: updItem.id,
               oldTotal: Number(oldItem.total_price) || 0,
+              oldDiscount,
+              newDiscount,
               productName: updItem.name || "Unknown",
               sku: updItem.sku || "",
               unit: updItem.unit || "",
@@ -760,18 +791,44 @@ export async function PATCH(
 
       // 4. Insert new items → deduct global + location stock
       for (const ni of newItems) {
-        await supabaseAdmin.from("order_items").insert({
-          order_id: id,
-          product_id: ni.productId,
-          quantity: ni.qty,
-          free_quantity: ni.free || 0,
-          unit_price: ni.price,
-          total_price: ni.total,
-          discount_percent: ni.discountPercent || 0,
-          discount_amount: ni.discountAmount || 0,
-        });
+        const { data: inserted } = await supabaseAdmin
+          .from("order_items")
+          .insert({
+            order_id: id,
+            product_id: ni.productId,
+            quantity: ni.qty,
+            free_quantity: ni.free || 0,
+            unit_price: ni.price,
+            total_price: ni.total,
+            discount_percent: ni.discountPercent || 0,
+            discount_amount: ni.discountAmount || 0,
+          })
+          .select("id")
+          .single();
 
         await deductStock(ni.productId, ni.qty + (ni.free || 0), locationIds);
+
+        const { data: prod } = await supabaseAdmin
+          .from("products")
+          .select("name, sku, unit_of_measure")
+          .eq("id", ni.productId)
+          .maybeSingle();
+        itemChanges.push({
+          type: "added",
+          productId: ni.productId,
+          orderItemId: inserted?.id || null,
+          productName: prod?.name || ni.name || "Unknown",
+          sku: prod?.sku || ni.sku || "",
+          unit: prod?.unit_of_measure || ni.unit || "",
+          price: Number(ni.price) || 0,
+          oldTotal: 0,
+          oldDiscount: 0,
+          newDiscount: Number(ni.discountPercent) || 0,
+          oldQty: 0,
+          newQty: Number(ni.qty) || 0,
+          oldFree: 0,
+          newFree: Number(ni.free) || 0,
+        });
       }
 
       // 5. Update order total + date

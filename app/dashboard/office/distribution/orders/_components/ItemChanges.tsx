@@ -40,7 +40,7 @@ export interface ItemChange {
   id: string;
   historyId: string;
   index: number;
-  type: "removed" | "changed" | "return_removed" | "return_changed";
+  type: "added" | "removed" | "changed" | "return_removed" | "return_changed";
   productId?: string;
   orderItemId?: string;
   returnId?: string;
@@ -50,6 +50,8 @@ export interface ItemChange {
   returnType?: string;
   price?: number;
   oldTotal?: number;
+  oldDiscount?: number;
+  newDiscount?: number;
   oldQty: number;
   newQty: number;
   oldFree: number;
@@ -62,13 +64,26 @@ export interface ItemChange {
 
 /**
  * Works out the update_items payload that puts a change back.
- * Removed item → added back with its old qty; changed qty → set back.
+ * Removed item → added back with its old qty; changed qty → set back;
+ * added item → taken out again.
+ * Returns null when there is nothing left to undo.
  */
 export function buildRestore(
   c: ItemChange,
   items: any[],
-  returnsList: any[]
-): { items: any[]; returnsList: any[]; newItems: any[] } {
+  returnsList: any[],
+  deletedItemIds: string[]
+): { items: any[]; returnsList: any[]; newItems: any[]; deletedItemIds: string[] } | null {
+  if (c.type === "added") {
+    const line = items.find((i) => i.id === c.orderItemId);
+    if (!line) return null;
+    return {
+      items: items.filter((i) => i.id !== line.id),
+      returnsList,
+      newItems: [],
+      deletedItemIds: [...deletedItemIds, line.id],
+    };
+  }
   if (c.type === "removed" || c.type === "changed") {
     const existing =
       items.find((i) => i.id === c.orderItemId) ||
@@ -77,24 +92,42 @@ export function buildRestore(
         ? items.find((i) => i.productId === c.productId)
         : undefined);
     if (existing) {
-      const total = c.oldTotal || existing.price * c.oldQty;
+      const discountPercent = c.oldDiscount ?? existing.discountPercent ?? 0;
+      const gross = existing.price * c.oldQty;
+      const total = c.oldTotal || gross - (gross * discountPercent) / 100;
       return {
         items: items.map((i) =>
-          i.id === existing.id ? { ...i, qty: c.oldQty, free: c.oldFree, total } : i
+          i.id === existing.id
+            ? {
+                ...i,
+                qty: c.oldQty,
+                free: c.oldFree,
+                discountPercent,
+                discountAmount: Math.max(0, gross - total),
+                total,
+              }
+            : i
         ),
         returnsList,
         newItems: [],
+        deletedItemIds,
       };
     }
     return {
       items,
       returnsList,
+      deletedItemIds,
       newItems: [
         {
           productId: c.productId,
           qty: c.oldQty,
           free: c.oldFree || 0,
           price: c.price || 0,
+          discountPercent: c.oldDiscount || 0,
+          discountAmount: Math.max(
+            0,
+            (c.price || 0) * c.oldQty - (c.oldTotal || (c.price || 0) * c.oldQty)
+          ),
           total: c.oldTotal || (c.price || 0) * c.oldQty,
         },
       ],
@@ -109,6 +142,7 @@ export function buildRestore(
   return {
     items,
     newItems: [],
+    deletedItemIds,
     returnsList: existing
       ? returnsList.map((r) => (r.id === existing.id ? { ...r, quantity: c.oldQty } : r))
       : [
@@ -168,6 +202,7 @@ export function RemoveItemDialog({
 }
 
 const TYPE_LABEL: Record<ItemChange["type"], string> = {
+  added: "Added",
   removed: "Removed",
   changed: "Qty Changed",
   return_removed: "Return Removed",
@@ -201,7 +236,7 @@ export function ItemChangesCard({
             </Badge>
           </CardTitle>
           <CardDescription>
-            Items removed from this order or whose quantity was changed.
+            Items added to or removed from this order, or whose quantity was changed.
           </CardDescription>
         </CardHeader>
         <CardContent className="p-0">
@@ -222,6 +257,7 @@ export function ItemChangesCard({
                 {changes.map((c) => {
                   const removed = c.type === "removed" || c.type === "return_removed";
                   const isReturn = c.type === "return_removed" || c.type === "return_changed";
+                  const added = c.type === "added";
                   return (
                     <TableRow
                       key={c.id}
@@ -252,11 +288,34 @@ export function ItemChangesCard({
                             "text-[10px] font-bold px-2 py-0.5 rounded-full border uppercase tracking-wider whitespace-nowrap",
                             removed
                               ? "bg-red-50 text-red-700 border-red-200"
+                              : added
+                              ? "bg-blue-50 text-blue-700 border-blue-200"
                               : "bg-amber-50 text-amber-700 border-amber-200"
                           )}
                         >
                           {TYPE_LABEL[c.type]}
                         </span>
+                        {(() => {
+                          const od = c.oldDiscount ?? 0;
+                          const nd = c.newDiscount ?? 0;
+                          if (c.type === "added" && nd > 0)
+                            return (
+                              <div className="text-[10px] text-orange-700 mt-1">Disc {nd}%</div>
+                            );
+                          if (c.type === "changed" && Math.abs(od - nd) > 0.01)
+                            return (
+                              <div className="text-[10px] mt-1 whitespace-nowrap">
+                                <span className="text-slate-400 line-through">Disc {od}%</span>
+                                <span className="mx-1 text-slate-400">→</span>
+                                <span className="font-bold text-orange-700">{nd}%</span>
+                              </div>
+                            );
+                          if (c.type === "removed" && od > 0)
+                            return (
+                              <div className="text-[10px] text-slate-500 mt-1">Had disc {od}%</div>
+                            );
+                          return null;
+                        })()}
                       </TableCell>
                       <TableCell className="text-center text-xs sm:text-sm whitespace-nowrap">
                         <span className={cn(c.oldQty !== c.newQty && "text-slate-400 line-through")}>
@@ -302,7 +361,7 @@ export function ItemChangesCard({
                         {c.restoredAt ? (
                           <div className="flex flex-col items-center gap-0.5">
                             <span className="text-[10px] font-bold px-2 py-0.5 rounded-full border uppercase tracking-wider bg-green-50 text-green-700 border-green-200 whitespace-nowrap">
-                              Restored
+                              {added ? "Undone" : "Restored"}
                             </span>
                             <span className="text-[10px] text-muted-foreground whitespace-nowrap">
                               {c.restoredByName} · {new Date(c.restoredAt).toLocaleDateString()}
@@ -319,12 +378,14 @@ export function ItemChangesCard({
                                 ? "Save or cancel your edits first"
                                 : !c.productId
                                 ? "Product not found"
+                                : added
+                                ? "Take this added item out again"
                                 : "Put this item back as it was"
                             }
                             onClick={() => setRestoreTarget(c)}
                           >
                             <RotateCcw className="w-3.5 h-3.5 mr-1.5" />
-                            Restore
+                            {added ? "Undo" : "Restore"}
                           </Button>
                         )}
                       </TableCell>
@@ -345,8 +406,17 @@ export function ItemChangesCard({
           <AlertDialogHeader>
             <AlertDialogTitle className="flex items-center gap-2 text-green-700">
               <RotateCcw className="h-5 w-5" />
-              Restore Item?
+              {restoreTarget?.type === "added" ? "Undo Added Item?" : "Restore Item?"}
             </AlertDialogTitle>
+            {restoreTarget?.type === "added" ? (
+              <AlertDialogDescription>
+                Are you sure you want to take{" "}
+                <strong className="text-slate-900">{restoreTarget?.productName}</strong> (
+                {restoreTarget?.newQty} {restoreTarget?.unit}
+                {(restoreTarget?.newFree || 0) > 0 ? ` + ${restoreTarget?.newFree} free` : ""}) out
+                of this order? This updates the stock and invoice amount right away.
+              </AlertDialogDescription>
+            ) : (
             <AlertDialogDescription>
               Are you sure you want to restore{" "}
               <strong className="text-slate-900">{restoreTarget?.productName}</strong>
@@ -360,6 +430,7 @@ export function ItemChangesCard({
               </strong>
               )? This updates the stock and invoice amount right away.
             </AlertDialogDescription>
+            )}
           </AlertDialogHeader>
           <AlertDialogFooter>
             <AlertDialogCancel>Cancel</AlertDialogCancel>
@@ -371,7 +442,7 @@ export function ItemChangesCard({
               }}
               className="bg-green-600 hover:bg-green-700"
             >
-              Yes, Restore
+              {restoreTarget?.type === "added" ? "Yes, Undo" : "Yes, Restore"}
             </AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>
