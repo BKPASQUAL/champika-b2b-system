@@ -159,8 +159,71 @@ export async function GET(
       if (cdaMatch) cashDiscountAmount = parseFloat(cdaMatch[1]);
     }
 
+    // Item edits (removed / qty changed) logged by update_items
+    let itemChanges: any[] = [];
+    const invoiceId = order.invoices?.[0]?.id;
+    if (invoiceId) {
+      const { data: hist } = await supabaseAdmin
+        .from("invoice_history")
+        .select("id, previous_data, changed_by, changed_at")
+        .eq("invoice_id", invoiceId)
+        .not("previous_data->item_changes", "is", null)
+        .order("changed_at", { ascending: false });
+
+      if (hist && hist.length > 0) {
+        const userIds = Array.from(
+          new Set(
+            hist
+              .flatMap((h: any) => [
+                h.changed_by,
+                ...(h.previous_data?.item_changes || []).map((c: any) => c.restoredBy),
+              ])
+              .filter(Boolean)
+          )
+        );
+        const nameMap: Record<string, string> = {};
+        if (userIds.length > 0) {
+          const { data: profs } = await supabaseAdmin
+            .from("profiles")
+            .select("id, full_name")
+            .in("id", userIds);
+          (profs || []).forEach((p: any) => (nameMap[p.id] = p.full_name));
+        }
+        hist.forEach((h: any) => {
+          (h.previous_data?.item_changes || []).forEach((c: any, i: number) => {
+            itemChanges.push({
+              ...c,
+              id: `${h.id}-${i}`,
+              historyId: h.id,
+              index: i,
+              changedAt: h.changed_at,
+              changedBy: nameMap[h.changed_by] || "Unknown",
+              restoredByName: c.restoredAt ? nameMap[c.restoredBy] || "Unknown" : null,
+            });
+          });
+        });
+
+        // Entries logged before productId was stored: find the product by SKU
+        const missing = Array.from(
+          new Set(itemChanges.filter((c) => !c.productId && c.sku).map((c) => c.sku))
+        );
+        if (missing.length > 0) {
+          const { data: prods } = await supabaseAdmin
+            .from("products")
+            .select("id, sku")
+            .in("sku", missing);
+          const skuMap: Record<string, string> = {};
+          (prods || []).forEach((p: any) => (skuMap[p.sku] = p.id));
+          itemChanges.forEach((c) => {
+            if (!c.productId && skuMap[c.sku]) c.productId = skuMap[c.sku];
+          });
+        }
+      }
+    }
+
     // Map DB structure to Frontend structure
     const response = {
+      itemChanges,
       id: order.id,
       orderId: order.order_id,
       invoiceNo: invoiceNumber,
@@ -436,8 +499,51 @@ export async function PATCH(
         targetLocationId = mainLoc?.id || null;
       }
 
+      // Every item that is removed or changes qty is logged (invoice_history),
+      // so the order pages can show what was edited, when and by whom.
+      const itemChanges: any[] = [];
+
+      // Don't apply the same restore twice (double click / two tabs)
+      if (body.restoreOf?.historyId) {
+        const { data: h } = await supabaseAdmin
+          .from("invoice_history")
+          .select("previous_data")
+          .eq("id", body.restoreOf.historyId)
+          .maybeSingle();
+        const entry = h?.previous_data?.item_changes?.[body.restoreOf.index];
+        if (!entry) {
+          return NextResponse.json({ error: "Change record not found" }, { status: 404 });
+        }
+        if (entry.restoredAt) {
+          return NextResponse.json({ error: "This item was already restored" }, { status: 409 });
+        }
+      }
+
       // Handle deleted return items
       for (const delRetId of deletedReturnIds) {
+        const { data: oldRet } = await supabaseAdmin
+          .from("inventory_returns")
+          .select("product_id, quantity, return_type, reason, products(name, sku, unit_of_measure, selling_price)")
+          .eq("id", delRetId)
+          .maybeSingle();
+        if (oldRet) {
+          const p: any = Array.isArray(oldRet.products) ? oldRet.products[0] : oldRet.products;
+          const tagged = String(oldRet.reason || "").match(/\[PRICE:([\d.]+)\]/);
+          itemChanges.push({
+            type: "return_removed",
+            productId: oldRet.product_id,
+            returnId: delRetId,
+            price: tagged ? Number(tagged[1]) : Number(p?.selling_price) || 0,
+            productName: p?.name || "Unknown",
+            sku: p?.sku || "",
+            unit: p?.unit_of_measure || "",
+            returnType: oldRet.return_type || "Exchange",
+            oldQty: Number(oldRet.quantity) || 0,
+            newQty: 0,
+            oldFree: 0,
+            newFree: 0,
+          });
+        }
         await supabaseAdmin.from("inventory_returns").delete().eq("id", delRetId);
       }
 
@@ -455,6 +561,22 @@ export async function PATCH(
 
           const newType = ret.returnType || ret.return_type || "Exchange";
           const newQty = Number(ret.quantity) || 0;
+          if (newQty !== (Number(oldRet.quantity) || 0)) {
+            itemChanges.push({
+              type: "return_changed",
+              productId: oldRet.product_id,
+              returnId: ret.id,
+              price: Number(ret.price) || 0,
+              productName: ret.productName || "Unknown",
+              sku: ret.sku || "",
+              unit: ret.unit || "",
+              returnType: newType,
+              oldQty: Number(oldRet.quantity) || 0,
+              newQty,
+              oldFree: 0,
+              newFree: 0,
+            });
+          }
           const price = Number(ret.price);
           let reason: string = oldRet.reason || "";
           if (Number.isFinite(price) && price >= 0) {
@@ -554,11 +676,26 @@ export async function PATCH(
       for (const deletedId of deletedItemIds) {
         const { data: deletedItem } = await supabaseAdmin
           .from("order_items")
-          .select("product_id, quantity, free_quantity")
+          .select("product_id, quantity, free_quantity, unit_price, total_price, products(name, sku, unit_of_measure)")
           .eq("id", deletedId)
           .single();
 
         if (deletedItem) {
+          const p: any = Array.isArray(deletedItem.products) ? deletedItem.products[0] : deletedItem.products;
+          itemChanges.push({
+            type: "removed",
+            productId: deletedItem.product_id,
+            orderItemId: deletedId,
+            oldTotal: Number(deletedItem.total_price) || 0,
+            productName: p?.name || "Unknown",
+            sku: p?.sku || "",
+            unit: p?.unit_of_measure || "",
+            price: Number(deletedItem.unit_price) || 0,
+            oldQty: Number(deletedItem.quantity) || 0,
+            newQty: 0,
+            oldFree: Number(deletedItem.free_quantity) || 0,
+            newFree: 0,
+          });
           const restoreQty =
             deletedItem.quantity + (deletedItem.free_quantity || 0);
           await restoreStock(deletedItem.product_id, restoreQty, locationIds);
@@ -573,11 +710,30 @@ export async function PATCH(
       for (const updItem of items) {
         const { data: oldItem } = await supabaseAdmin
           .from("order_items")
-          .select("product_id, quantity, free_quantity")
+          .select("product_id, quantity, free_quantity, total_price")
           .eq("id", updItem.id)
           .single();
 
         if (oldItem) {
+          if (
+            Number(oldItem.quantity) !== Number(updItem.qty) ||
+            Number(oldItem.free_quantity || 0) !== Number(updItem.free || 0)
+          ) {
+            itemChanges.push({
+              type: "changed",
+              productId: oldItem.product_id,
+              orderItemId: updItem.id,
+              oldTotal: Number(oldItem.total_price) || 0,
+              productName: updItem.name || "Unknown",
+              sku: updItem.sku || "",
+              unit: updItem.unit || "",
+              price: Number(updItem.price) || 0,
+              oldQty: Number(oldItem.quantity) || 0,
+              newQty: Number(updItem.qty) || 0,
+              oldFree: Number(oldItem.free_quantity) || 0,
+              newFree: Number(updItem.free) || 0,
+            });
+          }
           const oldQty = oldItem.quantity + (oldItem.free_quantity || 0);
           const newQty = Number(updItem.qty) + Number(updItem.free || 0);
           const diff = newQty - oldQty; // positive = more stock needed, negative = stock freed
@@ -649,6 +805,50 @@ export async function PATCH(
               outstanding_balance: customer.outstanding_balance + totalDiff,
             })
             .eq("id", currentOrder.customer_id);
+        }
+      }
+
+      // 8. Log the item changes against the invoice.
+      // A restore (from the Changed / Removed Items table) is not logged as a
+      // new change: the original entry is marked restored instead.
+      const restoreOf = body.restoreOf as { historyId: string; index: number } | undefined;
+      if (restoreOf?.historyId) {
+        const { data: h } = await supabaseAdmin
+          .from("invoice_history")
+          .select("previous_data")
+          .eq("id", restoreOf.historyId)
+          .maybeSingle();
+        const list = h?.previous_data?.item_changes;
+        if (Array.isArray(list) && list[restoreOf.index]) {
+          list[restoreOf.index] = {
+            ...list[restoreOf.index],
+            restoredAt: new Date().toISOString(),
+            restoredBy: userId || null,
+          };
+          await supabaseAdmin
+            .from("invoice_history")
+            .update({ previous_data: { ...h!.previous_data, item_changes: list } })
+            .eq("id", restoreOf.historyId);
+        }
+      } else if (itemChanges.length > 0) {
+        const { data: inv } = await supabaseAdmin
+          .from("invoices")
+          .select("id")
+          .eq("order_id", id)
+          .maybeSingle();
+        if (inv) {
+          const { error: histErr } = await supabaseAdmin.from("invoice_history").insert({
+            invoice_id: inv.id,
+            previous_data: {
+              total_amount: currentOrder.total_amount,
+              new_total: totalAmount,
+              item_changes: itemChanges,
+            },
+            changed_by: userId || null,
+            change_reason: `Order items edited (${itemChanges.length} change${itemChanges.length > 1 ? "s" : ""})`,
+            changed_at: new Date().toISOString(),
+          });
+          if (histErr) console.error("Failed to log item changes:", histErr);
         }
       }
 

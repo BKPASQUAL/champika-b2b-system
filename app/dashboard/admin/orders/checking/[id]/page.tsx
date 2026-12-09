@@ -69,6 +69,12 @@ import {
 } from "@/components/ui/dialog";
 import { toast } from "sonner";
 import { cn } from "@/lib/utils";
+import {
+  ItemChangesCard,
+  RemoveItemDialog,
+  buildRestore,
+  type ItemChange,
+} from "@/app/dashboard/office/distribution/orders/_components/ItemChanges";
 import { SerialNumberEntry, SerialEntry } from "@/components/orders/SerialNumberEntry";
 
 interface OrderItem {
@@ -129,6 +135,12 @@ export default function CheckOrderPage({
   // --- Edit Mode State ---
   const [isEditing, setIsEditing] = useState(false);
   const [deletedItemIds, setDeletedItemIds] = useState<string[]>([]);
+  // Row whose qty box gets focus when editing is started from its pencil icon
+  const [editFocusId, setEditFocusId] = useState<string | null>(null);
+  // Item / return waiting for "Are you sure?" before it is removed
+  const [removeTarget, setRemoveTarget] = useState<
+    { kind: "item" | "return"; id: string; name: string } | null
+  >(null);
 
   // State to track checked items for QC
   const [checkedItems, setCheckedItems] = useState<Record<string, boolean>>({});
@@ -282,12 +294,97 @@ export default function CheckOrderPage({
     toast.info("Return item removed. Save changes to apply.");
   };
 
-  const saveOrderChanges = async () => {
+  const startEditing = (focusItemId?: string) => {
+    setEditFocusId(focusItemId || null);
+    setIsEditing(true);
+  };
+
+  const requestRemoveItem = (item: OrderItem) => {
+    if (items.length <= 1) {
+      toast.error("An order needs at least one item. Use Request Cancellation instead.");
+      return;
+    }
+    setRemoveTarget({ kind: "item", id: item.id, name: item.name });
+  };
+
+  // Confirmed in the popup. In edit mode the removal waits for Save Changes;
+  // from the normal table it is saved straight away.
+  const confirmRemove = () => {
+    const target = removeTarget;
+    setRemoveTarget(null);
+    if (!target) return;
+
+    if (isEditing) {
+      if (target.kind === "item") handleRemoveItem(target.id);
+      else handleRemoveReturnItem(target.id);
+      return;
+    }
+
+    // Drop the tick of the removed row so the progress count stays right
+    const untick = (prev: Record<string, boolean>) => {
+      const next = { ...prev };
+      delete next[target.id];
+      return next;
+    };
+    if (target.kind === "item") setCheckedItems(untick);
+    else setCheckedReturnItems(untick);
+
+    if (target.kind === "item") {
+      saveOrderChanges({
+        items: items.filter((i) => i.id !== target.id),
+        deletedItemIds: [...deletedItemIds, target.id],
+        returnsList,
+        deletedReturnIds,
+      });
+    } else {
+      saveOrderChanges({
+        items,
+        deletedItemIds,
+        returnsList: returnsList.filter((r) => r.id !== target.id),
+        deletedReturnIds: [...deletedReturnIds, target.id],
+      });
+    }
+  };
+
+  // Restore one row of the Changed / Removed Items table
+  const restoreChange = (c: ItemChange) => {
+    if (isEditing) {
+      toast.warning("Please save or cancel your changes first.");
+      return;
+    }
+    if (!c.productId) {
+      toast.error("This product could not be found, so it can't be restored.");
+      return;
+    }
+    saveOrderChanges({
+      ...buildRestore(c, items, returnsList),
+      deletedItemIds,
+      deletedReturnIds,
+      restoreOf: { historyId: c.historyId, index: c.index },
+      successMessage: `${c.productName} restored`,
+    });
+  };
+
+  const saveOrderChanges = async (override?: {
+    items: OrderItem[];
+    deletedItemIds: string[];
+    returnsList: any[];
+    deletedReturnIds: string[];
+    newItems?: any[];
+    restoreOf?: { historyId: string; index: number };
+    successMessage?: string;
+  }) => {
     setProcessing(true);
     setIsSaveConfirmOpen(false);
 
+    const saveNewItems = override?.newItems ?? [];
+    const saveItems = override?.items ?? items;
+    const saveDeletedItemIds = override?.deletedItemIds ?? deletedItemIds;
+    const saveReturns = override?.returnsList ?? returnsList;
+    const saveDeletedReturnIds = override?.deletedReturnIds ?? deletedReturnIds;
+
     // Recalculate Grand Total (minus non-exchange returns)
-    const returnsDeduction = (returnsList || []).reduce(
+    const returnsDeduction = (saveReturns || []).reduce(
       (sum, r) => {
         const rType = r.return_type || r.returnType || "Exchange";
         if (rType === "Exchange") return sum;
@@ -295,7 +392,10 @@ export default function CheckOrderPage({
       },
       0
     );
-    const subtotal = (items || []).reduce((acc, item) => acc + (item.total || 0), 0);
+    const subtotal = [...(saveItems || []), ...saveNewItems].reduce(
+      (acc, item) => acc + (item.total || 0),
+      0
+    );
     const newTotalAmount = Math.max(0, subtotal - returnsDeduction);
 
     try {
@@ -305,18 +405,26 @@ export default function CheckOrderPage({
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           action: "update_items",
-          items: items,
-          deletedItemIds: deletedItemIds,
-          returnsList: returnsList,
-          deletedReturnIds: deletedReturnIds,
+          items: saveItems,
+          deletedItemIds: saveDeletedItemIds,
+          returnsList: saveReturns,
+          deletedReturnIds: saveDeletedReturnIds,
+          newItems: saveNewItems,
+          restoreOf: override?.restoreOf,
           totalAmount: newTotalAmount,
           userId: user?.id || currentUser?.id,
         }),
       });
 
-      if (!res.ok) throw new Error("Failed to update order");
+      if (!res.ok) {
+        const err = await res.json().catch(() => ({}));
+        throw new Error(err.error || "Failed to update order");
+      }
 
-      toast.success("Order Updated Successfully!");
+      toast.success(
+        override?.successMessage ||
+          (override ? "Item removed from the order" : "Order Updated Successfully!")
+      );
       setIsEditing(false);
       setDeletedItemIds([]);
       setDeletedReturnIds([]);
@@ -599,7 +707,7 @@ export default function CheckOrderPage({
                       <Button
                         variant="outline"
                         size="sm"
-                        onClick={() => setIsEditing(true)}
+                        onClick={() => startEditing()}
                       >
                         <Edit className="w-4 h-4 mr-2" /> Edit Order
                       </Button>
@@ -649,9 +757,7 @@ export default function CheckOrderPage({
                       <TableHead className="text-center w-[60px] sm:w-[100px]">
                         Free
                       </TableHead>
-                      {isEditing && (
-                        <TableHead className="w-[50px]"></TableHead>
-                      )}
+                      <TableHead className={cn(isEditing ? "w-[50px]" : "w-[90px]")}></TableHead>
                     </TableRow>
                   </TableHeader>
                   <TableBody>
@@ -738,6 +844,8 @@ export default function CheckOrderPage({
                                   min="1"
                                   className="w-20 text-center h-8"
                                   value={item.qty}
+                                  autoFocus={editFocusId === item.id}
+                                  onFocus={(e) => e.target.select()}
                                   onChange={(e) =>
                                     handleItemChange(
                                       item.id,
@@ -800,27 +908,44 @@ export default function CheckOrderPage({
                             )}
                           </TableCell>
 
-                          {/* Delete Button (Edit Mode Only) */}
-                          {isEditing && (
-                            <TableCell>
+                          {/* Row actions: edit (normal table only) + delete with confirm */}
+                          <TableCell>
+                            <div className="flex items-center justify-end gap-1">
+                              {!isEditing && (
+                                <Button
+                                  variant="ghost"
+                                  size="icon"
+                                  className="h-8 w-8 text-slate-500 hover:text-purple-700 hover:bg-purple-50"
+                                  title="Edit item"
+                                  disabled={processing}
+                                  onClick={(e) => {
+                                    e.stopPropagation();
+                                    startEditing(item.id);
+                                  }}
+                                >
+                                  <Edit className="w-4 h-4" />
+                                </Button>
+                              )}
                               <Button
                                 variant="ghost"
                                 size="icon"
                                 className="h-8 w-8 text-red-500 hover:text-red-700 hover:bg-red-50"
+                                title="Remove item"
+                                disabled={processing}
                                 onClick={(e) => {
                                   e.stopPropagation();
-                                  handleRemoveItem(item.id);
+                                  requestRemoveItem(item);
                                 }}
                               >
                                 <Trash2 className="w-4 h-4" />
                               </Button>
-                            </TableCell>
-                          )}
+                            </div>
+                          </TableCell>
                         </TableRow>
                         {item.trackSerial && !isEditing && (
                           <TableRow className="hover:bg-transparent">
                             <TableCell />
-                            <TableCell colSpan={3} className="pt-0 pb-3">
+                            <TableCell colSpan={4} className="pt-0 pb-3">
                               <SerialNumberEntry
                                 orderId={id}
                                 orderItemId={item.id}
@@ -972,7 +1097,11 @@ export default function CheckOrderPage({
                                   className="h-8 w-8 text-red-500 hover:text-red-700 hover:bg-red-50"
                                   onClick={(e) => {
                                     e.stopPropagation();
-                                    handleRemoveReturnItem(ret.id);
+                                    setRemoveTarget({
+                                      kind: "return",
+                                      id: ret.id,
+                                      name: ret.productName,
+                                    });
                                   }}
                                 >
                                   <Trash2 className="w-4 h-4" />
@@ -1080,6 +1209,14 @@ export default function CheckOrderPage({
         </div>
       </div>
 
+      {/* --- Changed / Removed Items log (with Restore) --- */}
+      <ItemChangesCard
+        changes={order.itemChanges}
+        isEditing={isEditing}
+        processing={processing}
+        onRestore={restoreChange}
+      />
+
       {/* --- Confirmation Alert Dialog (QC Pass) --- */}
       <AlertDialog open={isConfirmOpen} onOpenChange={setIsConfirmOpen}>
         <AlertDialogContent>
@@ -1118,7 +1255,7 @@ export default function CheckOrderPage({
               Cancel
             </AlertDialogCancel>
             <AlertDialogAction
-              onClick={saveOrderChanges}
+              onClick={() => saveOrderChanges()}
               className="bg-green-600 hover:bg-green-700"
             >
               Save Changes
@@ -1126,6 +1263,14 @@ export default function CheckOrderPage({
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>
+
+      {/* --- Remove Item Confirmation --- */}
+      <RemoveItemDialog
+        target={removeTarget}
+        isEditing={isEditing}
+        onCancel={() => setRemoveTarget(null)}
+        onConfirm={confirmRemove}
+      />
 
       {/* --- Mobile Sticky Action Bar --- */}
       <div className="lg:hidden fixed bottom-0 inset-x-0 z-20 bg-background border-t shadow-lg px-4 py-3">

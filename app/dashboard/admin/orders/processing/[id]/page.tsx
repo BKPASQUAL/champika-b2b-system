@@ -68,6 +68,12 @@ import {
 } from "@/components/ui/dialog";
 import { toast } from "sonner";
 import { cn } from "@/lib/utils";
+import {
+  ItemChangesCard,
+  RemoveItemDialog,
+  buildRestore,
+  type ItemChange,
+} from "@/app/dashboard/office/distribution/orders/_components/ItemChanges";
 
 interface OrderItem {
   id: string;
@@ -116,6 +122,12 @@ export default function ProcessOrderPage({
   // --- Edit Mode State ---
   const [isEditing, setIsEditing] = useState(false);
   const [deletedItemIds, setDeletedItemIds] = useState<string[]>([]);
+  // Row whose qty box gets focus when editing is started from its pencil icon
+  const [editFocusId, setEditFocusId] = useState<string | null>(null);
+  // Item / return waiting for "Are you sure?" before it is removed
+  const [removeTarget, setRemoveTarget] = useState<
+    { kind: "item" | "return"; id: string; name: string } | null
+  >(null);
 
   // State to track checked items for packing
   const [checkedItems, setCheckedItems] = useState<Record<string, boolean>>({});
@@ -253,12 +265,99 @@ export default function ProcessOrderPage({
     toast.info("Return item removed. Save changes to apply.");
   };
 
-  const saveOrderChanges = async () => {
+  const startEditing = (focusItemId?: string) => {
+    setEditFocusId(focusItemId || null);
+    setIsEditing(true);
+  };
+
+  const requestRemoveItem = (item: OrderItem) => {
+    if (items.length <= 1) {
+      toast.error("An order needs at least one item. Use Request Cancellation instead.");
+      return;
+    }
+    setRemoveTarget({ kind: "item", id: item.id, name: item.name });
+  };
+
+  // Confirmed in the popup. In edit mode the removal waits for Save Changes;
+  // from the normal table it is saved straight away.
+  const confirmRemove = () => {
+    const target = removeTarget;
+    setRemoveTarget(null);
+    if (!target) return;
+
+    if (isEditing) {
+      if (target.kind === "item") handleRemoveItem(target.id);
+      else handleRemoveReturnItem(target.id);
+      return;
+    }
+
+    // Drop the tick of the removed row so the progress count stays right
+    const untick = (prev: Record<string, boolean>) => {
+      const next = { ...prev };
+      delete next[target.id];
+      return next;
+    };
+    if (target.kind === "item") setCheckedItems(untick);
+    else setCheckedReturnItems(untick);
+
+    if (target.kind === "item") {
+      saveOrderChanges({
+        items: items.filter((i) => i.id !== target.id),
+        deletedItemIds: [...deletedItemIds, target.id],
+        returnsList,
+        deletedReturnIds,
+        successMessage: "Item removed from the order",
+      });
+    } else {
+      saveOrderChanges({
+        items,
+        deletedItemIds,
+        returnsList: returnsList.filter((r) => r.id !== target.id),
+        deletedReturnIds: [...deletedReturnIds, target.id],
+        successMessage: "Return item removed",
+      });
+    }
+  };
+
+  // Restore one row of the Changed / Removed Items table
+  const restoreChange = (c: ItemChange) => {
+    if (isEditing) {
+      toast.warning("Please save or cancel your changes first.");
+      return;
+    }
+    if (!c.productId) {
+      toast.error("This product could not be found, so it can't be restored.");
+      return;
+    }
+    saveOrderChanges({
+      ...buildRestore(c, items, returnsList),
+      deletedItemIds,
+      deletedReturnIds,
+      restoreOf: { historyId: c.historyId, index: c.index },
+      successMessage: `${c.productName} restored`,
+    });
+  };
+
+  const saveOrderChanges = async (override?: {
+    items: OrderItem[];
+    deletedItemIds: string[];
+    returnsList: any[];
+    deletedReturnIds: string[];
+    newItems?: any[];
+    restoreOf?: { historyId: string; index: number };
+    successMessage?: string;
+  }) => {
     setProcessing(true);
     setIsSaveConfirmOpen(false); // Close dialog immediately
 
+    const saveNewItems = override?.newItems ?? [];
+    const saveItems = override?.items ?? items;
+    const saveDeletedItemIds = override?.deletedItemIds ?? deletedItemIds;
+    const saveReturns = override?.returnsList ?? returnsList;
+    const saveDeletedReturnIds = override?.deletedReturnIds ?? deletedReturnIds;
+
     // Recalculate Grand Total (minus non-exchange returns)
-    const returnsDeduction = (returnsList || []).reduce(
+    const returnsDeduction = (saveReturns || []).reduce(
       (sum, r) => {
         const rType = r.return_type || r.returnType || "Exchange";
         if (rType === "Exchange") return sum;
@@ -266,7 +365,10 @@ export default function ProcessOrderPage({
       },
       0
     );
-    const subtotal = (items || []).reduce((acc, item) => acc + (item.total || 0), 0);
+    const subtotal = [...(saveItems || []), ...saveNewItems].reduce(
+      (acc, item) => acc + (item.total || 0),
+      0
+    );
     const newTotalAmount = Math.max(0, subtotal - returnsDeduction);
 
     try {
@@ -276,10 +378,12 @@ export default function ProcessOrderPage({
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           action: "update_items",
-          items: items,
-          deletedItemIds: deletedItemIds,
-          returnsList: returnsList,
-          deletedReturnIds: deletedReturnIds,
+          items: saveItems,
+          deletedItemIds: saveDeletedItemIds,
+          returnsList: saveReturns,
+          deletedReturnIds: saveDeletedReturnIds,
+          newItems: saveNewItems,
+          restoreOf: override?.restoreOf,
           totalAmount: newTotalAmount,
           userId: user?.id || currentUser?.id,
         }),
@@ -289,7 +393,7 @@ export default function ProcessOrderPage({
 
       if (!res.ok) throw new Error(data.error || "Failed to update order");
 
-      toast.success("Order, Stocks & Bill Updated Successfully!");
+      toast.success(override?.successMessage || "Order, Stocks & Bill Updated Successfully!");
       setIsEditing(false);
       setDeletedItemIds([]);
       setDeletedReturnIds([]);
@@ -563,7 +667,7 @@ export default function ProcessOrderPage({
                       <Button
                         variant="outline"
                         size="sm"
-                        onClick={() => setIsEditing(true)}
+                        onClick={() => startEditing()}
                       >
                         <Edit className="w-4 h-4 mr-2" /> Edit Order
                       </Button>
@@ -613,9 +717,7 @@ export default function ProcessOrderPage({
                       <TableHead className="text-center w-[60px] sm:w-[100px]">
                         Free
                       </TableHead>
-                      {isEditing && (
-                        <TableHead className="w-[50px]"></TableHead>
-                      )}
+                      <TableHead className={cn(isEditing ? "w-[50px]" : "w-[90px]")}></TableHead>
                     </TableRow>
                   </TableHeader>
                   <TableBody>
@@ -701,6 +803,8 @@ export default function ProcessOrderPage({
                                   min="1"
                                   className="w-20 text-center h-8"
                                   value={item.qty}
+                                  autoFocus={editFocusId === item.id}
+                                  onFocus={(e) => e.target.select()}
                                   onChange={(e) =>
                                     handleItemChange(
                                       item.id,
@@ -763,22 +867,39 @@ export default function ProcessOrderPage({
                             )}
                           </TableCell>
 
-                          {/* Remove Action (Edit Mode Only) */}
-                          {isEditing && (
-                            <TableCell>
+                          {/* Row actions: edit (normal table only) + delete with confirm */}
+                          <TableCell>
+                            <div className="flex items-center justify-end gap-1">
+                              {!isEditing && (
+                                <Button
+                                  variant="ghost"
+                                  size="icon"
+                                  className="h-8 w-8 text-slate-500 hover:text-blue-700 hover:bg-blue-50"
+                                  title="Edit item"
+                                  disabled={processing}
+                                  onClick={(e) => {
+                                    e.stopPropagation();
+                                    startEditing(item.id);
+                                  }}
+                                >
+                                  <Edit className="w-4 h-4" />
+                                </Button>
+                              )}
                               <Button
                                 variant="ghost"
                                 size="icon"
                                 className="h-8 w-8 text-red-500 hover:text-red-700 hover:bg-red-50"
+                                title="Remove item"
+                                disabled={processing}
                                 onClick={(e) => {
                                   e.stopPropagation();
-                                  handleRemoveItem(item.id);
+                                  requestRemoveItem(item);
                                 }}
                               >
                                 <Trash2 className="w-4 h-4" />
                               </Button>
-                            </TableCell>
-                          )}
+                            </div>
+                          </TableCell>
                         </TableRow>
                       );
                     })}
@@ -917,7 +1038,11 @@ export default function ProcessOrderPage({
                                   className="h-8 w-8 text-red-500 hover:text-red-700 hover:bg-red-50"
                                   onClick={(e) => {
                                     e.stopPropagation();
-                                    handleRemoveReturnItem(ret.id);
+                                    setRemoveTarget({
+                                      kind: "return",
+                                      id: ret.id,
+                                      name: ret.productName,
+                                    });
                                   }}
                                 >
                                   <Trash2 className="w-4 h-4" />
@@ -1021,6 +1146,22 @@ export default function ProcessOrderPage({
         </div>
       </div>
 
+      {/* --- Changed / Removed Items log (with Restore) --- */}
+      <ItemChangesCard
+        changes={order.itemChanges}
+        isEditing={isEditing}
+        processing={processing}
+        onRestore={restoreChange}
+      />
+
+      {/* --- Remove Item Confirmation --- */}
+      <RemoveItemDialog
+        target={removeTarget}
+        isEditing={isEditing}
+        onCancel={() => setRemoveTarget(null)}
+        onConfirm={confirmRemove}
+      />
+
       {/* --- Confirmation Alert Dialog (Complete Packing) --- */}
       <AlertDialog open={isConfirmOpen} onOpenChange={setIsConfirmOpen}>
         <AlertDialogContent>
@@ -1056,7 +1197,7 @@ export default function ProcessOrderPage({
               Cancel
             </AlertDialogCancel>
             <AlertDialogAction
-              onClick={saveOrderChanges}
+              onClick={() => saveOrderChanges()}
               className="bg-green-600 hover:bg-green-700"
             >
               Save Changes
