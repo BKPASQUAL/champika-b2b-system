@@ -1,5 +1,6 @@
 "use client";
 
+import { smartScore } from "@/lib/smart-search";
 import React, { useState, useEffect } from "react";
 import {
   Search,
@@ -248,7 +249,7 @@ export default function RepProductsPage() {
     ].join(" ").toLowerCase();
     const matchesSearch =
       searchQuery.trim() === "" ||
-      searchTerms.some((term) => haystack.includes(term));
+      (searchTerms.some((term) => haystack.includes(term)) || smartScore(searchQuery, haystack) > 0);
 
     const matchesCategory =
       categoryFilter === "all" || product.category === categoryFilter;

@@ -37,8 +37,12 @@ export async function GET(request: NextRequest) {
       searchParams.get("is_active") === "true";
     // fields=invoice: only the columns invoice screens need (much smaller and faster)
     const invoiceFields = searchParams.get("fields") === "invoice";
+    // fields=search: only the text that product pickers search on (lib/product-search-meta.ts)
+    const searchFields = searchParams.get("fields") === "search";
 
-    const selectCols = invoiceFields
+    const selectCols = searchFields
+      ? `sku, name, category, sub_category, supplier_name, brand, product_family, company_code`
+      : invoiceFields
       ? `
           id, sku, name, selling_price, mrp, stock_quantity,
           unit_of_measure, supplier_name, retail_only, retail_price, sub_category, created_at,
@@ -86,6 +90,19 @@ export async function GET(request: NextRequest) {
         if (pageData.length < pageSize) { done = true; break; }
       }
       if (done) break;
+    }
+
+    if (searchFields) {
+      // compact rows: [sku, name, "category sub supplier brand family code"]
+      return NextResponse.json(
+        data.map((p) => [
+          p.sku || "",
+          p.name || "",
+          [p.category, p.sub_category, p.supplier_name, p.brand, p.product_family, p.company_code]
+            .filter(Boolean)
+            .join(" "),
+        ]),
+      );
     }
 
     if (invoiceFields) {

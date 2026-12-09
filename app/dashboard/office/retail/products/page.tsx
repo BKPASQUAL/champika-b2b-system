@@ -1,6 +1,7 @@
 // app/dashboard/office/retail/products/page.tsx
 "use client";
 
+import { smartScore } from "@/lib/smart-search";
 import React, { useState, useMemo, useEffect, useCallback } from "react";
 import { useRouter } from "next/navigation";
 import {
@@ -167,7 +168,7 @@ export default function RetailProductCatalogPage() {
       ].join(" ").toLowerCase();
       const matchesSearch =
         searchQuery.trim() === "" ||
-        searchTerms.some((t) => haystack.includes(t));
+        (searchTerms.some((t) => haystack.includes(t)) || smartScore(searchQuery, haystack) > 0);
 
       const matchesCategory =
         categoryFilter === "all" || product.category === categoryFilter;

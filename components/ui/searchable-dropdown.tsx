@@ -3,6 +3,8 @@
 import React, { useState, useEffect, useRef } from "react";
 import { ChevronsUpDown, Check } from "lucide-react";
 import { cn } from "@/lib/utils";
+import { smartFilter } from "@/lib/smart-search";
+import { ensureProductSearchMeta, getProductSearchMeta } from "@/lib/product-search-meta";
 
 interface SearchableDropdownProps {
   options: { id: string; name: string; info?: string }[];
@@ -46,10 +48,31 @@ export function SearchableDropdown({
     return () => document.removeEventListener("mousedown", handleClickOutside);
   }, []);
 
-  const filteredOptions = options.filter((option) =>
-    option.name.toLowerCase().includes(search.toLowerCase()) ||
-    (option.info && option.info.toLowerCase().includes(search.toLowerCase())),
-  );
+  useEffect(() => {
+    ensureProductSearchMeta();
+  }, []);
+
+  // Smart search: any word order, partial words, small typos, best match first.
+  // Products also match category / supplier / family (looked up by SKU or name).
+  const filteredOptions = React.useMemo(() => {
+    if (!search.trim()) return options;
+    const meta = new Map<string, string | null>();
+    const metaOf = (o: { name: string; info?: string }) => {
+      const k = `${o.name} ${o.info ?? ""}`;
+      if (!meta.has(k)) meta.set(k, getProductSearchMeta(k) ?? getProductSearchMeta(o.name));
+      return meta.get(k)!;
+    };
+    const anyProduct = options.some((o) => metaOf(o) !== null);
+    return smartFilter(
+      options,
+      search,
+      (o) => ({
+        primary: `${o.name} ${o.info ?? ""}`,
+        secondary: metaOf(o) ?? "",
+      }),
+      { allowMissing: anyProduct },
+    );
+  }, [options, search]);
 
   const selectedOption = options.find((o) => o.id === value);
 

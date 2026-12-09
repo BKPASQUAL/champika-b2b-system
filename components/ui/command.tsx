@@ -5,6 +5,8 @@ import { Command as CommandPrimitive } from "cmdk"
 import { SearchIcon } from "lucide-react"
 
 import { cn } from "@/lib/utils"
+import { smartScore } from "@/lib/smart-search"
+import { ensureProductSearchMeta, getProductSearchMeta } from "@/lib/product-search-meta"
 import {
   Dialog,
   DialogContent,
@@ -13,21 +15,26 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog"
 
+// Smart default search (lib/smart-search.ts): any word order, partial words, small typos,
+// best match first. Product items also match category / sub-category / supplier / brand /
+// family (looked up by SKU or name) and may miss one word ("close matches").
+function smartCommandFilter(value: string, search: string, keywords?: string[]) {
+  if (!search.trim()) return 1
+  const meta = getProductSearchMeta(value)
+  const extra = [keywords?.join(" "), meta].filter(Boolean).join(" ")
+  return smartScore(search, value, extra, { allowMissing: meta !== null })
+}
+
 function Command({
   className,
   ...props
 }: React.ComponentProps<typeof CommandPrimitive>) {
+  React.useEffect(() => {
+    ensureProductSearchMeta()
+  }, [])
   return (
     <CommandPrimitive
-      filter={props.filter ?? ((value, search) => {
-        if (!search) return 1;
-        const searchWords = search.toLowerCase().trim().split(/\s+/);
-        const valueLower = value.toLowerCase();
-        for (const word of searchWords) {
-          if (!valueLower.includes(word)) return 0;
-        }
-        return 1;
-      })}
+      filter={props.filter ?? smartCommandFilter}
       data-slot="command"
       className={cn(
         "bg-popover text-popover-foreground flex h-full w-full flex-col overflow-hidden rounded-md",

@@ -1,5 +1,6 @@
 "use client";
 
+import { smartScore } from "@/lib/smart-search";
 import React, { useState, useCallback, useMemo, useEffect } from "react";
 import { useCachedFetch } from "@/hooks/useCachedFetch";
 import { Card, CardContent, CardHeader } from "@/components/ui/card";
@@ -139,7 +140,7 @@ export default function ProductsPage() {
     ].join(" ").toLowerCase();
     const matchesSearch =
       searchQuery.trim() === "" ||
-      searchTerms.some((term) => haystack.includes(term));
+      (searchTerms.some((term) => haystack.includes(term)) || smartScore(searchQuery, haystack) > 0);
 
     const matchesCategory =
       categoryFilter === "all" || product.category === categoryFilter;
