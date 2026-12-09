@@ -36,6 +36,7 @@ import {
   CheckCircle2,
   XCircle,
   Sparkles,
+  BarChart3,
 } from "lucide-react";
 import {
   Table,
@@ -61,6 +62,8 @@ import {
 } from "../loading/print-loading-summary";
 import { printBulkInvoices } from "@/app/lib/invoice-print";
 import { useOrderPortal } from "@/app/dashboard/office/distribution/orders/_components/useOrderPortal";
+import { OrderAnalyticsDialog } from "@/app/dashboard/office/distribution/orders/_components/OrderAnalyticsDialog";
+import { getUserBusinessContext } from "@/app/middleware/businessAuth";
 
 interface ParsedReturnMeta {
   invoiceNo: string;
@@ -179,6 +182,11 @@ export default function DistributionPendingOrdersPage() {
   // Filters State
   const [searchQuery, setSearchQuery] = useState("");
   const [selectedOrders, setSelectedOrders] = useState<string[]>([]);
+  const [showAnalytics, setShowAnalytics] = useState(false);
+  const [isAdmin, setIsAdmin] = useState(false);
+  useEffect(() => {
+    setIsAdmin(getUserBusinessContext()?.role === "admin");
+  }, []);
   const [selectedRep, setSelectedRep] = useState<string>(() => {
     if (typeof window !== "undefined") {
       return localStorage.getItem("dist_pending_selectedRep") ?? "all";
@@ -495,6 +503,25 @@ export default function DistributionPendingOrdersPage() {
           )}
           {selectedOrders.length > 0 && (
             <div className="flex gap-2 animate-in fade-in zoom-in duration-300">
+              {isAdmin && (
+                <Button
+                  variant="outline"
+                  onClick={() => {
+                    const ids = filteredOrders
+                      .filter((o) => !o.isReturn && selectedOrders.includes(o.id))
+                      .map((o) => o.id);
+                    if (ids.length === 0) {
+                      toast.error("Select orders to analyse");
+                      return;
+                    }
+                    setShowAnalytics(true);
+                  }}
+                  className="bg-sky-50 border-sky-200 text-sky-800 hover:bg-sky-100"
+                >
+                  <BarChart3 className="w-4 h-4 mr-2" />
+                  Analytics ({selectedOrders.length})
+                </Button>
+              )}
               <Button
                 variant="outline"
                 onClick={() => {
@@ -555,6 +582,15 @@ export default function DistributionPendingOrdersPage() {
           )}
         </div>
       </div>
+
+      <OrderAnalyticsDialog
+        open={showAnalytics}
+        onOpenChange={setShowAnalytics}
+        orderIds={filteredOrders
+          .filter((o) => !o.isReturn && selectedOrders.includes(o.id))
+          .map((o) => o.id)}
+        title="Pending Orders — Analytics"
+      />
 
       {/* Main Content Card */}
       <Card className="border-0 sm:border shadow-none sm:shadow-sm bg-transparent sm:bg-card">
