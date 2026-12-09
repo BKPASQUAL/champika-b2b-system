@@ -72,7 +72,9 @@ export async function GET(
             images,
             selling_price,
             cost_price,
-            mrp
+            mrp,
+            category,
+            sub_category
           )
         )
       `
@@ -277,6 +279,8 @@ export async function GET(
         image: item.products?.images?.[0] || null,
         price: item.unit_price,
         mrp: item.products?.mrp || 0,
+        category: item.products?.category || null,
+        subCategory: item.products?.sub_category || null,
         sellingPrice: item.products?.selling_price ?? item.unit_price,
         costPrice: Number(item.actual_unit_cost) > 0
           ? Number(item.actual_unit_cost)
