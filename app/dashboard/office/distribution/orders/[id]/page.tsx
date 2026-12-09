@@ -93,6 +93,12 @@ import {
 import { getUserBusinessContext } from "@/app/middleware/businessAuth";
 import { printOrder } from "@/app/lib/order-html";
 import { useOrderPortal } from "@/app/dashboard/office/distribution/orders/_components/useOrderPortal";
+import {
+  checkDiscountLimit,
+  DEFAULT_DISCOUNT_LIMITS,
+  type DiscountLimit,
+  type DiscountLimitCheck,
+} from "@/lib/discount-limits";
 
 interface Product {
   id: string;
@@ -103,6 +109,8 @@ interface Product {
   mrp: number;
   stock_quantity: number;
   unit_of_measure: string;
+  sub_category?: string | null;
+  category?: string | null;
 }
 
 interface OrderItem {
@@ -120,6 +128,9 @@ interface OrderItem {
   discountAmount: number;
   total: number;
   isNew?: boolean;
+  mrp?: number;
+  subCategory?: string | null;
+  category?: string | null;
 }
 
 export default function ViewOrderPage({
@@ -179,6 +190,17 @@ export default function ViewOrderPage({
 
   // Dialog States
   const [showApproveDialog, setShowApproveDialog] = useState(false);
+  const [discountLimits, setDiscountLimits] = useState<DiscountLimit[]>(DEFAULT_DISCOUNT_LIMITS);
+
+  // Max real discount per sub-category (e.g. Electrical Protection and Control 35.5%)
+  useEffect(() => {
+    fetch("/api/settings/discount-limits")
+      .then((r) => (r.ok ? r.json() : null))
+      .then((d) => {
+        if (Array.isArray(d?.limits)) setDiscountLimits(d.limits);
+      })
+      .catch(() => {});
+  }, []);
   const [showRejectDialog, setShowRejectDialog] = useState(false);
   const [showSaveConfirmDialog, setShowSaveConfirmDialog] = useState(false);
   const [showMoveStageDialog, setShowMoveStageDialog] = useState(false);
@@ -307,6 +329,8 @@ export default function ViewOrderPage({
                 mrp: p.mrp || 0,
                 stock_quantity: p.stock || 0,
                 unit_of_measure: p.unitOfMeasure || "unit",
+                sub_category: p.subCategory ?? p.sub_category ?? null,
+                category: p.category ?? null,
               }))
           );
         } else {
@@ -325,6 +349,8 @@ export default function ViewOrderPage({
                 mrp: p.mrp || 0,
                 stock_quantity: p.stock || p.stock_quantity || 0,
                 unit_of_measure: p.unit || p.unit_of_measure || "unit",
+                sub_category: p.subCategory ?? p.sub_category ?? null,
+                category: p.category ?? null,
               }))
           );
         }
@@ -466,6 +492,9 @@ export default function ViewOrderPage({
         discountAmount,
         total,
         isNew: true,
+        mrp: product?.mrp || currentItem.mrp || 0,
+        subCategory: product?.sub_category ?? null,
+        category: product?.category ?? null,
       };
       setItems((prev) => [...prev, newItem]);
     }
@@ -755,6 +784,23 @@ export default function ViewOrderPage({
   }
 
   const totalItemGross = items.reduce((acc, item) => acc + item.price * item.qty, 0);
+  // Lines whose real price (incl. free items) is below the sub-category limit
+  const discountIssues = new Map<string, DiscountLimitCheck>();
+  for (const it of items) {
+    const c = checkDiscountLimit(it, discountLimits);
+    if (c) discountIssues.set(it.id, c);
+  }
+  const showDiscountIssues = order.status === "Pending" || isEditing;
+  const discountIssueItems = showDiscountIssues
+    ? items.filter((it) => discountIssues.has(it.id))
+    : [];
+  const fmtLkr = (n: number) =>
+    n.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  const describeIssue = (c: DiscountLimitCheck) =>
+    c.mode === "mrp"
+      ? `${(c.realDiscountPercent ?? 0).toFixed(2)}% off MRP (max ${c.maxDiscountPercent}%)`
+      : `real LKR ${fmtLkr(c.realUnitPrice)}/unit, below item price LKR ${fmtLkr(c.minUnitPrice)}`;
+
   const totalItemDiscounts = items.reduce((acc, item) => acc + item.discountAmount, 0);
   const subtotal = items.reduce((acc, item) => acc + item.total, 0);
   const returnsTotal = (returnsList || []).reduce(
@@ -1342,6 +1388,15 @@ export default function ViewOrderPage({
               </div>
             </CardHeader>
             <CardContent>
+              {discountIssueItems.length > 0 && (
+                <div className="mb-3 flex items-start gap-2 rounded-lg border border-red-300 bg-red-50 px-4 py-3 text-sm text-red-800">
+                  <AlertTriangle className="h-4 w-4 mt-0.5 shrink-0 text-red-600" />
+                  <span>
+                    <strong>{discountIssueItems.length} line{discountIssueItems.length > 1 ? "s" : ""} below the allowed price.</strong>{" "}
+                    The real price (including free items) is below the category limit. Check the discount / free qty before approving.
+                  </span>
+                </div>
+              )}
               <div className="border rounded-md">
                 <Table>
                   <TableHeader>
@@ -1387,6 +1442,8 @@ export default function ViewOrderPage({
                             className={
                               isBeingEdited
                                 ? "bg-blue-50"
+                                : showDiscountIssues && discountIssues.has(item.id)
+                                ? "bg-red-100 hover:bg-red-200 border-l-4 border-l-red-500"
                                 : item.isNew
                                 ? "bg-green-50"
                                 : isModified && !isEditing
@@ -1414,6 +1471,15 @@ export default function ViewOrderPage({
                               <div className="text-xs text-muted-foreground font-mono">
                                 {item.sku}
                               </div>
+                              {showDiscountIssues && discountIssues.has(item.id) && (() => {
+                                const c = discountIssues.get(item.id)!;
+                                return (
+                                  <div className="mt-1 flex items-center gap-1 text-[11px] font-semibold text-red-700">
+                                    <AlertTriangle className="h-3 w-3 shrink-0" />
+                                    Price too low: {describeIssue(c)} · short LKR {fmtLkr(c.shortBy)}
+                                  </div>
+                                );
+                              })()}
                             </TableCell>
                             <TableCell className="text-right">
                               {priceChanged ? (
@@ -2042,6 +2108,25 @@ export default function ViewOrderPage({
               <strong>Approved</strong> status.
             </AlertDialogDescription>
           </AlertDialogHeader>
+          {discountIssueItems.length > 0 && (
+            <div className="rounded-lg border border-red-300 bg-red-50 p-3 text-sm text-red-800">
+              <div className="mb-2 flex items-center gap-2 font-semibold">
+                <AlertTriangle className="h-4 w-4 text-red-600" />
+                Price below limit on {discountIssueItems.length} line{discountIssueItems.length > 1 ? "s" : ""}
+              </div>
+              <ul className="space-y-1">
+                {discountIssueItems.map((it) => {
+                  const c = discountIssues.get(it.id)!;
+                  return (
+                    <li key={it.id} className="text-xs">
+                      <span className="font-medium">{it.name}</span> — {it.qty}
+                      {it.free > 0 ? ` + ${it.free} free` : ""} · {describeIssue(c)} · short LKR {fmtLkr(c.shortBy)}
+                    </li>
+                  );
+                })}
+              </ul>
+            </div>
+          )}
           <AlertDialogFooter>
             <AlertDialogCancel>Cancel</AlertDialogCancel>
             <AlertDialogAction

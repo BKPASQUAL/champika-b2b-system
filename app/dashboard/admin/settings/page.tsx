@@ -391,6 +391,172 @@ function InvoiceUnlockPinSetting() {
   );
 }
 
+// ── Price-floor rules per category / sub-category (order approval warning) ───
+type LimitRow = {
+  match: "category" | "subCategory";
+  name: string;
+  mode: "mrp" | "price";
+  maxDiscountPercent: string;
+};
+
+function DiscountLimitsSetting() {
+  const [limits, setLimits] = useState<LimitRow[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [saving, setSaving] = useState(false);
+
+  const toRows = (list: any[]): LimitRow[] =>
+    list.map((l) => ({
+      match: l.match === "category" ? "category" : "subCategory",
+      name: l.name ?? "",
+      mode: l.mode === "price" ? "price" : "mrp",
+      maxDiscountPercent: l.maxDiscountPercent != null ? String(l.maxDiscountPercent) : "",
+    }));
+
+  useEffect(() => {
+    fetch("/api/settings/discount-limits")
+      .then((r) => r.json())
+      .then((d) => {
+        if (Array.isArray(d?.limits)) setLimits(toRows(d.limits));
+      })
+      .catch(() => null)
+      .finally(() => setLoading(false));
+  }, []);
+
+  const update = (i: number, patch: Partial<LimitRow>) =>
+    setLimits((prev) => prev.map((l, idx) => (idx === i ? { ...l, ...patch } : l)));
+
+  const handleSave = async () => {
+    const bad = limits.find(
+      (l) => !l.name.trim() || (l.mode === "mrp" && !Number.isFinite(parseFloat(l.maxDiscountPercent)))
+    );
+    if (bad) {
+      toast.error("Each row needs a name, and a % for 'Max % off MRP' rules");
+      return;
+    }
+    setSaving(true);
+    try {
+      const res = await fetch("/api/settings/discount-limits", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          limits: limits.map((l) => ({
+            match: l.match,
+            name: l.name.trim(),
+            mode: l.mode,
+            ...(l.mode === "mrp" ? { maxDiscountPercent: parseFloat(l.maxDiscountPercent) } : {}),
+          })),
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || "Failed to save");
+      setLimits(toRows(data.limits));
+      toast.success("Price limits saved");
+    } catch (err: any) {
+      toast.error(err.message || "Failed to save price limits");
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const selectCls =
+    "h-9 rounded-md border border-input bg-white px-2 text-sm shrink-0 disabled:opacity-50";
+
+  return (
+    <div className="rounded-xl border-2 border-red-200 bg-red-50/50 p-5 space-y-3">
+      <div className="space-y-1">
+        <div className="flex items-center gap-2">
+          <Percent className="h-4 w-4 text-red-700" />
+          <p className="text-sm font-semibold text-gray-800">Minimum Price Rules (Order Approval)</p>
+        </div>
+        <p className="text-xs text-muted-foreground">
+          On Pending orders, lines below these rules show in red before approval. Free items count
+          (real price = line total ÷ (qty + free)). <strong>Max % off MRP</strong>: e.g. 30% + 12 free 1
+          ≈ 35.4% is OK under 35.5%, but 35.4% + 12 free 1 ≈ 40.4% is flagged.{" "}
+          <strong>Not below item price</strong>: real unit price must not go below the product&apos;s
+          selling price. A sub-category rule wins over a category rule.
+        </p>
+      </div>
+
+      <div className="space-y-2">
+        {limits.map((l, i) => (
+          <div key={i} className="flex flex-wrap items-center gap-2">
+            <select
+              className={selectCls}
+              value={l.match}
+              onChange={(e) => update(i, { match: e.target.value as LimitRow["match"] })}
+              disabled={loading}
+            >
+              <option value="category">Category</option>
+              <option value="subCategory">Sub-category</option>
+            </select>
+            <Input
+              value={l.name}
+              onChange={(e) => update(i, { name: e.target.value })}
+              placeholder="Name (exact)"
+              className="bg-white h-9 w-64"
+              disabled={loading}
+            />
+            <select
+              className={selectCls}
+              value={l.mode}
+              onChange={(e) => update(i, { mode: e.target.value as LimitRow["mode"] })}
+              disabled={loading}
+            >
+              <option value="mrp">Max % off MRP</option>
+              <option value="price">Not below item price</option>
+            </select>
+            {l.mode === "mrp" && (
+              <div className="relative w-24 shrink-0">
+                <Input
+                  type="number"
+                  step="0.1"
+                  value={l.maxDiscountPercent}
+                  onChange={(e) => update(i, { maxDiscountPercent: e.target.value })}
+                  className="bg-white h-9 pr-6 text-right"
+                  disabled={loading}
+                />
+                <span className="absolute right-2 top-1/2 -translate-y-1/2 text-xs text-gray-500">%</span>
+              </div>
+            )}
+            <Button
+              variant="ghost"
+              size="sm"
+              className="text-red-600 hover:bg-red-100 shrink-0"
+              onClick={() => setLimits((prev) => prev.filter((_, idx) => idx !== i))}
+            >
+              Remove
+            </Button>
+          </div>
+        ))}
+        <div className="flex gap-2 pt-1">
+          <Button
+            variant="outline"
+            size="sm"
+            onClick={() =>
+              setLimits((prev) => [
+                ...prev,
+                { match: "category", name: "", mode: "price", maxDiscountPercent: "" },
+              ])
+            }
+            disabled={loading}
+          >
+            + Add rule
+          </Button>
+          <Button
+            size="sm"
+            onClick={handleSave}
+            disabled={saving || loading}
+            className="gap-2 bg-red-700 hover:bg-red-800 text-white"
+          >
+            <Save className="h-4 w-4" />
+            Save Rules
+          </Button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
 // ── Security Section ──────────────────────────────────────────────────────────
 function SecuritySettings() {
   return (
@@ -1081,6 +1247,9 @@ function OperationsSettings() {
           );
         })}
       </div>
+
+      <Separator />
+      <DiscountLimitsSetting />
 
       {/* Data Maintenance */}
       <Separator />
