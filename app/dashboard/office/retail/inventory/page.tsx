@@ -1,5 +1,6 @@
 "use client";
 
+import { smartScore } from "@/lib/smart-search";
 import React, { useState, useEffect } from "react";
 import { useCachedFetch } from "@/hooks/useCachedFetch";
 import { useRouter } from "next/navigation";
@@ -67,7 +68,7 @@ export default function RetailInventoryPage() {
   const filteredProducts =
     data?.products?.filter(
       (p: any) =>
-        p.name.toLowerCase().includes(searchQuery.toLowerCase()) ||
+        smartScore(searchQuery.toLowerCase(), `${p?.name ?? ""} ${p?.sku ?? ""}`) > 0 ||
         p.sku.toLowerCase().includes(searchQuery.toLowerCase())
     ) || [];
 

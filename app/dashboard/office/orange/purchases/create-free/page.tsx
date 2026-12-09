@@ -1,5 +1,6 @@
 "use client";
 
+import { smartScore } from "@/lib/smart-search";
 import React, { useState, useEffect, useRef, Suspense } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import {
@@ -308,7 +309,7 @@ function CreateOrangeFreeBillContent() {
 
   const filteredProducts = claimableProducts.filter((p) => {
     const term = searchTerm.toLowerCase();
-    return p.name.toLowerCase().includes(term) || p.sku.toLowerCase().includes(term);
+    return smartScore(term, `${p?.name ?? ""} ${p?.sku ?? ""}`) > 0 || p.sku.toLowerCase().includes(term);
   });
 
   const totalQty = items.reduce((a, b) => a + b.quantity, 0);

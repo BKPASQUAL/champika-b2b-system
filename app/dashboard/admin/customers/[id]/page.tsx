@@ -1,5 +1,6 @@
 "use client";
 
+import { smartScore } from "@/lib/smart-search";
 import React, { useState, useEffect, useMemo, use } from "react";
 import { useRouter } from "next/navigation";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -446,7 +447,7 @@ export default function CustomerDetailPage({ params }: CustomerDetailPageProps) 
     return purchasedProducts.filter(
       (p: any) =>
         !q ||
-        p.name?.toLowerCase().includes(q) ||
+        smartScore(q, `${p?.name ?? ""} ${p?.sku ?? ""}`) > 0 ||
         p.sku?.toLowerCase().includes(q)
     );
   }, [purchasedProducts, productSearch]);

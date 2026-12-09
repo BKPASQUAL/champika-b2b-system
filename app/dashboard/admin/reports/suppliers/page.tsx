@@ -1,5 +1,6 @@
 "use client";
 
+import { smartScore } from "@/lib/smart-search";
 import React, { useState, useEffect, useMemo } from "react";
 import { useCachedFetch } from "@/hooks/useCachedFetch";
 import Link from "next/link";
@@ -201,7 +202,7 @@ export default function SupplierAnalyticsPage() {
     const q = search.toLowerCase();
     if (!q) return current.products;
     return current.products.filter((p: any) =>
-      p.name.toLowerCase().includes(q) || p.sku.toLowerCase().includes(q) || p.category.toLowerCase().includes(q)
+      smartScore(q, `${p?.name ?? ""} ${p?.sku ?? ""}`) > 0 || p.sku.toLowerCase().includes(q) || p.category.toLowerCase().includes(q)
     );
   }, [current, search]);
 

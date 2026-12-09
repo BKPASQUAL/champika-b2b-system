@@ -1,5 +1,6 @@
 "use client";
 
+import { smartScore } from "@/lib/smart-search";
 import React, { useState, useEffect, useMemo } from "react";
 import Link from "next/link";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -135,7 +136,7 @@ export default function NonMovingItemsReportPage() {
         ...s,
         products: s.products.filter(
           (p: any) =>
-            p.name.toLowerCase().includes(q) || (p.sku || "").toLowerCase().includes(q)
+            smartScore(q, `${p?.name ?? ""} ${p?.sku ?? ""}`) > 0 || (p.sku || "").toLowerCase().includes(q)
         ),
       }))
       .filter((s) => s.products.length > 0);

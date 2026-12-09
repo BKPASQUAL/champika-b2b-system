@@ -1,5 +1,6 @@
 "use client";
 
+import { smartScore } from "@/lib/smart-search";
 import React, { useState, useEffect, useMemo } from "react";
 import { useCachedFetch } from "@/hooks/useCachedFetch";
 import Link from "next/link";
@@ -204,7 +205,7 @@ export default function SupplierPredictionPage() {
     const q = search.toLowerCase().trim();
     return computedProducts.filter((p) => {
       const matchesSearch =
-        p.name.toLowerCase().includes(q) || p.sku.toLowerCase().includes(q);
+        smartScore(q, `${p?.name ?? ""} ${p?.sku ?? ""}`) > 0 || p.sku.toLowerCase().includes(q);
       
       const matchesCategory = selectedCategory === "ALL" || p.category === selectedCategory;
       

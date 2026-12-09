@@ -1,5 +1,6 @@
 "use client";
 
+import { smartScore } from "@/lib/smart-search";
 import React, { useState, useEffect, useMemo } from "react";
 import { useRouter } from "next/navigation";
 import {
@@ -235,7 +236,7 @@ export default function SupplierPredictionPage() {
   const filteredProducts = useMemo(() => {
     return processedProducts.filter((p) => {
       const matchesSearch =
-        p.name.toLowerCase().includes(searchQuery.toLowerCase()) ||
+        smartScore(searchQuery.toLowerCase(), `${p?.name ?? ""} ${p?.sku ?? ""}`) > 0 ||
         p.sku.toLowerCase().includes(searchQuery.toLowerCase());
       
       const matchesCategory = categoryFilter === "all" || p.category === categoryFilter;

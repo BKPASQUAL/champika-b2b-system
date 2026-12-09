@@ -1,5 +1,6 @@
 "use client";
 
+import { smartScore } from "@/lib/smart-search";
 import React, { useState, useEffect, useMemo } from "react";
 import { useRouter } from "next/navigation";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -223,7 +224,7 @@ export default function BusinessAnalyticsPage() {
     if (!detailSearch) return list;
     const q = detailSearch.toLowerCase();
     return list.filter(
-      (p) => p.name?.toLowerCase().includes(q) || p.sku?.toLowerCase().includes(q)
+      (p) => smartScore(q, `${p?.name ?? ""} ${p?.sku ?? ""}`) > 0 || p.sku?.toLowerCase().includes(q)
     );
   }, [current, detailSearch, onlyNoCost]);
 

@@ -1,5 +1,6 @@
 "use client";
 
+import { smartScore } from "@/lib/smart-search";
 import React, { useState, useMemo } from "react";
 import { useRouter } from "next/navigation";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -179,7 +180,7 @@ export function PurchaseEstimateList({
         (e.items &&
           e.items.some(
             (it) =>
-              it.productName?.toLowerCase().includes(q) ||
+              smartScore(q, `${it?.productName ?? ""} ${it?.sku ?? ""}`) > 0 ||
               it.sku?.toLowerCase().includes(q)
           ));
 

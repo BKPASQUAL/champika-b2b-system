@@ -1,5 +1,6 @@
 "use client";
 
+import { smartScore } from "@/lib/smart-search";
 import React, { useState, useMemo } from "react";
 import Link from "next/link";
 import { useCachedFetch } from "@/hooks/useCachedFetch";
@@ -81,7 +82,7 @@ export default function BulkPricePage() {
       .filter((p) => {
         if (!q) return true;
         return (
-          p.name.toLowerCase().includes(q) ||
+          smartScore(q, `${p?.name ?? ""} ${p?.sku ?? ""}`) > 0 ||
           p.sku.toLowerCase().includes(q) ||
           (p.companyCode && p.companyCode.toLowerCase().includes(q)) ||
           p.supplier.toLowerCase().includes(q)

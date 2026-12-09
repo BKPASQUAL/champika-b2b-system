@@ -1,5 +1,6 @@
 "use client";
 
+import { smartScore } from "@/lib/smart-search";
 import React, { useState, useEffect } from "react";
 import { useParams, useRouter } from "next/navigation";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -131,7 +132,7 @@ export default function RetailLocationInventoryPage() {
 
   const filteredStocks = data.stocks.filter(
     (s: any) =>
-      s.name.toLowerCase().includes(searchQuery.toLowerCase()) ||
+      smartScore(searchQuery.toLowerCase(), `${s?.name ?? ""} ${s?.sku ?? ""}`) > 0 ||
       s.sku.toLowerCase().includes(searchQuery.toLowerCase())
   );
 

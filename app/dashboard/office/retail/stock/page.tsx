@@ -1,6 +1,7 @@
 // app/dashboard/office/retail/stock/page.tsx
 "use client";
 
+import { smartScore } from "@/lib/smart-search";
 import React, { useState, useEffect } from "react";
 import { useRouter } from "next/navigation";
 import {
@@ -132,7 +133,7 @@ export default function RetailStockPage() {
   // 1. Filter
   const filteredItems = stockItems.filter((item) => {
     const matchesSearch =
-      item.name.toLowerCase().includes(searchQuery.toLowerCase()) ||
+      smartScore(searchQuery.toLowerCase(), `${item?.name ?? ""} ${item?.sku ?? ""}`) > 0 ||
       item.sku.toLowerCase().includes(searchQuery.toLowerCase());
     const matchesCategory =
       categoryFilter === "all" || item.category === categoryFilter;

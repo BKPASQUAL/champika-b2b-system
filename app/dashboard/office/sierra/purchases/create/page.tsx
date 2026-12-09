@@ -1,5 +1,6 @@
 "use client";
 
+import { smartScore } from "@/lib/smart-search";
 import React, { useState, useEffect, useRef } from "react";
 import { useRouter } from "next/navigation";
 import {
@@ -614,7 +615,7 @@ export default function CreateSierraPurchasePage() {
     if (searchTerm === "") return true;
 
     return (
-      p.name.toLowerCase().includes(searchLower) ||
+      smartScore(searchLower, `${p?.name ?? ""} ${p?.sku ?? ""}`) > 0 ||
       p.sku.toLowerCase().includes(searchLower) ||
       (p.companyCode && p.companyCode.toLowerCase().includes(searchLower)) ||
       (p.supplier && p.supplier.toLowerCase().includes(searchLower))

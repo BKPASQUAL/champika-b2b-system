@@ -1,5 +1,6 @@
 "use client";
 
+import { smartScore } from "@/lib/smart-search";
 import React, { useState, useEffect } from "react";
 import { useCachedFetch } from "@/hooks/useCachedFetch";
 import { useRouter } from "next/navigation";
@@ -54,7 +55,7 @@ export default function RetailDamageHistoryPage() {
 
   const filteredDamages = damages.filter(
     (item) =>
-      (item.products?.name || "").toLowerCase().includes(searchQuery.toLowerCase()) ||
+      smartScore(searchQuery.toLowerCase(), `${item.products?.name ?? ""} ${item.products?.sku ?? ""}`) > 0 ||
       (item.reason || "").toLowerCase().includes(searchQuery.toLowerCase()) ||
       (item.return_number || "").toLowerCase().includes(searchQuery.toLowerCase()) ||
       (item.products?.sku || "").toLowerCase().includes(searchQuery.toLowerCase())
