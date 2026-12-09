@@ -76,8 +76,11 @@ export function SearchableDropdown({
 
   const selectedOption = options.find((o) => o.id === value);
 
+  const listRef = useRef<HTMLDivElement>(null);
   useEffect(() => {
     setHighlightedIndex(-1);
+    // results are re-sorted best-first: show the top of the list
+    if (listRef.current) listRef.current.scrollTop = 0;
   }, [search]);
 
   const handleKeyDown = (e: React.KeyboardEvent<HTMLInputElement>) => {
@@ -163,7 +166,7 @@ export function SearchableDropdown({
       </div>
 
       {isOpen && (
-        <div className="absolute z-50 mt-1 max-h-60 w-full overflow-auto rounded-md border bg-popover text-popover-foreground shadow-md animate-in fade-in-0 zoom-in-95">
+        <div ref={listRef} className="absolute z-50 mt-1 max-h-60 w-full overflow-auto rounded-md border bg-popover text-popover-foreground shadow-md animate-in fade-in-0 zoom-in-95">
           {filteredOptions.length === 0 ? (
             <div className="py-6 text-center text-sm text-muted-foreground">
               No results found.

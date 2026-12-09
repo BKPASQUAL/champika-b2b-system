@@ -78,10 +78,29 @@ function CommandDialog({
 
 function CommandInput({
   className,
+  onValueChange,
   ...props
 }: React.ComponentProps<typeof CommandPrimitive.Input>) {
+  const wrapperRef = React.useRef<HTMLDivElement>(null)
+
+  // Results are re-sorted best-first on every keystroke; the list would otherwise keep its
+  // old scroll position and land somewhere in the middle. Jump back to the top (best match)
+  // after cmdk has filtered, sorted and selected the first item.
+  const handleValueChange = (search: string) => {
+    onValueChange?.(search)
+    requestAnimationFrame(() =>
+      requestAnimationFrame(() => {
+        const list = wrapperRef.current
+          ?.closest("[cmdk-root]")
+          ?.querySelector<HTMLElement>("[cmdk-list]")
+        if (list) list.scrollTop = 0
+      })
+    )
+  }
+
   return (
     <div
+      ref={wrapperRef}
       data-slot="command-input-wrapper"
       className="flex h-9 items-center gap-2 border-b px-3"
     >
@@ -92,6 +111,7 @@ function CommandInput({
           "placeholder:text-muted-foreground flex h-10 w-full rounded-md bg-transparent py-3 text-sm outline-hidden disabled:cursor-not-allowed disabled:opacity-50",
           className
         )}
+        onValueChange={handleValueChange}
         {...props}
       />
     </div>
