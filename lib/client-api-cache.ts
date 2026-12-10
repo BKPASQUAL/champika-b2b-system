@@ -15,6 +15,8 @@
  *   in this tab and in the user's other open tabs, so data is fresh after a save.
  * - fetch(url, { cache: "no-store" | "reload" }) always goes to the server.
  * - The cache is memory only: a page reload (F5) starts clean.
+ * - After a save, listeners (onApiCacheCleared) are told, so lists already on
+ *   screen through hooks/useCachedFetch refresh themselves in the background.
  */
 
 type Entry = { at: number; status: number; statusText: string; headers: [string, string][]; body: ArrayBuffer };
@@ -46,11 +48,32 @@ let generation = 0; // bumps on every clear, so a request started before a save 
 const CHANNEL = "b2b-api-cache";
 let channel: BroadcastChannel | null = null;
 
-export function clearApiCache(broadcast = true) {
+type ClearListener = () => void;
+const clearListeners = new Set<ClearListener>();
+
+/**
+ * Be told when cached API data has gone stale (a save finished in this tab or
+ * another tab). hooks/useCachedFetch uses this to refresh the lists on screen.
+ */
+export function onApiCacheCleared(fn: ClearListener): () => void {
+  clearListeners.add(fn);
+  return () => {
+    clearListeners.delete(fn);
+  };
+}
+
+/**
+ * Drop every cached response.
+ * broadcast: also clear the user's other open tabs.
+ * notify: tell listeners (lists on screen) to refresh. Off for the clear made
+ * just before a save starts, so lists refresh once — after the save — not twice.
+ */
+export function clearApiCache(broadcast = true, notify = true) {
   store.clear();
   inflight.clear();
   generation++;
   if (broadcast) channel?.postMessage("clear");
+  if (notify) for (const fn of clearListeners) fn();
 }
 
 function ttlFor(path: string): number {
@@ -97,7 +120,7 @@ export function installApiCache() {
     // A save (also login / logout): clear before (so nothing stale is served
     // meanwhile) and after (to drop anything fetched while the save was running).
     if (method !== "GET" && method !== "HEAD") {
-      clearApiCache();
+      clearApiCache(false, false);
       try {
         return await realFetch(input, init);
       } finally {

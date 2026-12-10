@@ -134,24 +134,46 @@ function groupBy(rows: any[], key: string): Map<string, any[]> {
   return map;
 }
 
+/**
+ * GET /api/invoices — invoice list.
+ *
+ * Filters (all optional):
+ *   businessId | customerId   whose invoices
+ *   repId                     only this sales rep's invoices
+ *   status=Unpaid,Partial     invoice status(es). "Overdue" is not a stored
+ *                             status: it returns invoices with an amount due
+ *                             (the page applies its own age rule on top).
+ *   pastDue=1                 not Paid and due date passed (= summary pastDueCount)
+ *   search=INV-123           invoice no., manual invoice no. or shop name contains
+ *   profit=1                  include `profit` (needs every order line — heavy;
+ *                             only profit screens ask for it, others get 0)
+ * Paging (optional): page=1&pageSize=50 returns
+ *   { rows, total, page, pageSize } instead of the plain array.
+ * summary=1: only totals { count, totalAmount, paidAmount, dueAmount,
+ *   pastDueCount } over the business/rep/customer filter (no rows).
+ */
 export async function GET(request: NextRequest) {
   try {
     const { searchParams } = new URL(request.url);
     const businessId = searchParams.get("businessId");
     const repId = searchParams.get("repId");
     const customerIdParam = searchParams.get("customerId");
+    const withProfit = searchParams.get("profit") === "1";
+    const pastDue = searchParams.get("pastDue") === "1";
+    // Today in Sri Lanka (UTC+5:30). Due today is not yet overdue.
+    const today = new Date(Date.now() + 5.5 * 3600_000).toISOString().slice(0, 10);
+    const statuses = (searchParams.get("status") || "")
+      .split(",")
+      .map((s) => s.trim())
+      .filter(Boolean);
+    // Characters that would break a PostgREST or() filter are dropped.
+    const search = (searchParams.get("search") || "").replace(/[,()*%\\]/g, " ").trim();
+    const pageParam = Number(searchParams.get("page"));
+    const paged = Number.isInteger(pageParam) && pageParam >= 1;
+    const requestedSize = Number(searchParams.get("pageSize")) || 50;
+    const clientPageSize = Math.min(Math.max(Math.floor(requestedSize), 1), 500);
 
-    // Chunked fetching to bypass Supabase PostgREST default 1000-row cap
-    let rawInvoices: any[] = [];
-    let page = 0;
-    const pageSize = 1000;
-    let hasMore = true;
-
-    while (hasMore) {
-      let query = supabaseAdmin
-        .from("invoices")
-        .select(
-          `
+    const LIST_SELECT = `
           *,
           customers!inner (
             shop_name,
@@ -167,10 +189,33 @@ export async function GET(request: NextRequest) {
               full_name
             )
           )
-        `
-        )
+        `;
+    // Just the amounts, for the totals cards (summary=1).
+    const SUMMARY_SELECT = `
+          total_amount, paid_amount, due_amount, status, due_date,
+          customers!inner ( business_id ),
+          orders!inner ( sales_rep_id )
+        `;
+
+    // Search also matches the customer's shop name: find those customers first.
+    let searchCustomerIds: string[] = [];
+    if (search) {
+      let custQuery = supabaseAdmin.from("customers").select("id").ilike("shop_name", `%${search}%`).limit(100);
+      if (businessId && !customerIdParam) custQuery = custQuery.eq("business_id", businessId);
+      const { data: custRows, error: custErr } = await custQuery;
+      if (custErr) throw custErr;
+      searchCustomerIds = (custRows || []).map((c: any) => c.id);
+    }
+
+    // listFilters: status + search. Summary totals ignore them (they cover
+    // all of the business/rep/customer's invoices, like the page always showed).
+    const buildQuery = (select: string, from: number, to: number, withCount: boolean, listFilters: boolean) => {
+      let query = supabaseAdmin
+        .from("invoices")
+        .select(select, withCount ? { count: "exact" } : undefined)
         .order("created_at", { ascending: false })
-        .range(page * pageSize, (page + 1) * pageSize - 1);
+        .order("id", { ascending: true }) // stable order so pages never repeat/skip rows
+        .range(from, to);
 
       // Filter invoices to only those belonging to this customer or business
       if (customerIdParam) {
@@ -184,33 +229,76 @@ export async function GET(request: NextRequest) {
         query = query.eq("orders.sales_rep_id", repId);
       }
 
-      const { data, error } = await query;
-      if (error) throw error;
-
-      if (data && data.length > 0) {
-        rawInvoices.push(...data);
-        if (data.length < pageSize) {
-          hasMore = false;
-        } else {
-          page++;
+      if (listFilters) {
+        if (pastDue) query = query.neq("status", "Paid").lt("due_date", today);
+        if (statuses.includes("Overdue")) {
+          query = query.gt("due_amount", 0);
+        } else if (statuses.length > 0) {
+          query = query.in("status", statuses);
         }
-      } else {
-        hasMore = false;
+
+        if (search) {
+          const ors = [`invoice_no.ilike.%${search}%`, `manual_invoice_no.ilike.%${search}%`];
+          if (searchCustomerIds.length) ors.push(`customer_id.in.(${searchCustomerIds.join(",")})`);
+          query = query.or(ors.join(","));
+        }
+      }
+      return query;
+    };
+
+    if (searchParams.get("summary") === "1") {
+      const summary = { count: 0, totalAmount: 0, paidAmount: 0, dueAmount: 0, pastDueCount: 0 };
+      for (let page = 0; ; page++) {
+        const { data, error } = await buildQuery(SUMMARY_SELECT, page * 1000, page * 1000 + 999, false, false);
+        if (error) throw error;
+        for (const inv of (data || []) as any[]) {
+          summary.count++;
+          summary.totalAmount += Number(inv.total_amount) || 0;
+          summary.paidAmount += Number(inv.paid_amount) || 0;
+          summary.dueAmount += Number(inv.due_amount) || 0;
+          if (inv.status !== "Paid" && inv.due_date && String(inv.due_date).slice(0, 10) < today) summary.pastDueCount++;
+        }
+        if (!data || data.length < 1000) break;
+      }
+      return NextResponse.json(summary);
+    }
+
+    let rawInvoices: any[] = [];
+    let total = 0;
+
+    if (paged) {
+      const from = (pageParam - 1) * clientPageSize;
+      const { data, error, count } = await buildQuery(LIST_SELECT, from, from + clientPageSize - 1, true, true);
+      if (error) throw error;
+      rawInvoices = data || [];
+      total = count ?? rawInvoices.length;
+    } else {
+      // Chunked fetching to bypass Supabase PostgREST default 1000-row cap
+      const pageSize = 1000;
+      for (let page = 0; ; page++) {
+        const { data, error } = await buildQuery(LIST_SELECT, page * pageSize, (page + 1) * pageSize - 1, false, true);
+        if (error) throw error;
+        if (!data || data.length === 0) break;
+        rawInvoices.push(...data);
+        if (data.length < pageSize) break;
       }
     }
 
     // Order items and payments are loaded separately, in batches by id.
     // Joining them into the query above made each page take 6s+ and hit the
     // database statement timeout; a direct lookup by id takes ~0.2s per batch.
+    // Order items are only needed for profit — skipped unless asked for.
     const orderIds = [...new Set(rawInvoices.map((inv: any) => inv.order_id).filter(Boolean))];
     const invoiceIds = rawInvoices.map((inv: any) => inv.id);
     const [allItems, allPayments] = await Promise.all([
-      fetchByIds(
-        "order_items",
-        "order_id, quantity, free_quantity, actual_unit_cost, total_price",
-        "order_id",
-        orderIds
-      ),
+      withProfit
+        ? fetchByIds(
+            "order_items",
+            "order_id, quantity, free_quantity, actual_unit_cost, total_price",
+            "order_id",
+            orderIds
+          )
+        : Promise.resolve([] as any[]),
       fetchByIds(
         "payments",
         "id, invoice_id, amount, payment_date, receipt_number, is_cancelled, method, cheque_no, cheque_date, cheque_status",
@@ -307,6 +395,9 @@ export async function GET(request: NextRequest) {
       };
     });
 
+    if (paged) {
+      return NextResponse.json({ rows: invoices, total, page: pageParam, pageSize: clientPageSize });
+    }
     return NextResponse.json(invoices);
   } catch (error: any) {
     console.error("API Error:", error);

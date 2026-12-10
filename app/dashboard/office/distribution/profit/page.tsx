@@ -209,7 +209,7 @@ export default function DistributionProfitPage() {
 
   // All distribution invoices for the Invoices tab
   const { data: allInvoices = [] } = useCachedFetch<any[]>(
-    `/api/invoices?businessId=${DIST_ID}`,
+    `/api/invoices?businessId=${DIST_ID}&profit=1`,
     [],
     () => {}
   );

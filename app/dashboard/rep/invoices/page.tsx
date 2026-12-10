@@ -35,6 +35,7 @@ import { Button } from "@/components/ui/button";
 import { toast } from "sonner";
 import { useRouter } from "next/navigation";
 import { TablePagination } from "@/components/ui/TablePagination";
+import { useCachedFetch } from "@/hooks/useCachedFetch";
 
 interface Invoice {
   id: string;
@@ -104,8 +105,6 @@ const getStoredValue = (key: string, defaultValue: string) => {
 
 export default function RepMyInvoicesPage() {
   const router = useRouter();
-  const [loading, setLoading] = useState(true);
-  const [invoices, setInvoices] = useState<Invoice[]>([]);
   const [search, setSearch] = useState(() => getStoredValue(STORAGE_KEYS.search, ""));
   const [statusFilter, setStatusFilter] = useState(() => getStoredValue(STORAGE_KEYS.status, "all"));
   const [currentPage, setCurrentPage] = useState(() => {
@@ -114,38 +113,64 @@ export default function RepMyInvoicesPage() {
   });
   const ITEMS_PER_PAGE = 10;
 
-  const fetchInvoices = useCallback(async () => {
-    setLoading(true);
-    let userId = "";
-    if (typeof window !== "undefined") {
-      const storedUser = localStorage.getItem("currentUser");
-      if (storedUser) {
-        userId = JSON.parse(storedUser).id;
-      }
-    }
-
-    if (!userId) {
-      toast.error("User not found. Please log in again.");
-      setLoading(false);
-      return;
-    }
-
+  // null = on the server (not known yet), "" = no logged-in user
+  const [userId] = useState<string | null>(() => {
+    if (typeof window === "undefined") return null;
     try {
-      const res = await fetch(`/api/invoices?repId=${userId}`);
-      if (!res.ok) throw new Error("Failed to fetch invoices");
-      const data = await res.json();
-      setInvoices(data);
-    } catch (error) {
-      console.error(error);
-      toast.error("Error loading invoices");
-    } finally {
-      setLoading(false);
+      return JSON.parse(localStorage.getItem("currentUser") || "null")?.id || "";
+    } catch {
+      return "";
     }
-  }, []);
-
+  });
   useEffect(() => {
-    fetchInvoices();
-  }, [fetchInvoices]);
+    if (userId === "") toast.error("User not found. Please log in again.");
+  }, [userId]);
+
+  // Wait until typing pauses before asking the server.
+  const [debouncedSearch, setDebouncedSearch] = useState(search);
+  useEffect(() => {
+    const t = setTimeout(() => setDebouncedSearch(search.trim()), 300);
+    return () => clearTimeout(t);
+  }, [search]);
+
+  // Only the visible page is loaded from the server (not every invoice).
+  const listUrl = useMemo(() => {
+    if (!userId) return "";
+    const p = new URLSearchParams({ repId: userId, page: String(currentPage), pageSize: String(ITEMS_PER_PAGE) });
+    if (statusFilter === "Overdue") p.set("pastDue", "1");
+    else if (statusFilter !== "all") p.set("status", statusFilter);
+    if (debouncedSearch) p.set("search", debouncedSearch);
+    return `/api/invoices?${p.toString()}`;
+  }, [userId, currentPage, statusFilter, debouncedSearch]);
+
+  const {
+    data: pageData,
+    loading: listLoading,
+    refetch: refetchList,
+  } = useCachedFetch<{ rows: Invoice[]; total: number }>(listUrl, { rows: [], total: 0 }, () =>
+    toast.error("Error loading invoices")
+  );
+
+  // Totals for the cards: a small separate request, not repeated on page change.
+  const { data: summary, refetch: refetchSummary } = useCachedFetch<{
+    count: number;
+    totalAmount: number;
+    paidAmount: number;
+    dueAmount: number;
+    pastDueCount: number;
+  }>(userId ? `/api/invoices?repId=${userId}&summary=1` : "", {
+    count: 0,
+    totalAmount: 0,
+    paidAmount: 0,
+    dueAmount: 0,
+    pastDueCount: 0,
+  });
+
+  const loading = userId === null || listLoading;
+  const fetchInvoices = useCallback(() => {
+    refetchList();
+    refetchSummary();
+  }, [refetchList, refetchSummary]);
 
   // Synchronize filters to sessionStorage
   useEffect(() => {
@@ -173,7 +198,7 @@ export default function RepMyInvoicesPage() {
       return;
     }
     setCurrentPage(1);
-  }, [search, statusFilter]);
+  }, [debouncedSearch, statusFilter]);
 
   const handleRefreshAll = () => {
     setSearch("");
@@ -183,38 +208,19 @@ export default function RepMyInvoicesPage() {
     fetchInvoices();
   };
 
-  const filtered = useMemo(() => {
-    return invoices.filter((inv) => {
-      const matchesSearch =
-        search === "" ||
-        inv.invoiceNo.toLowerCase().includes(search.toLowerCase()) ||
-        (inv.manualInvoiceNo ?? "").toLowerCase().includes(search.toLowerCase()) ||
-        inv.customerName.toLowerCase().includes(search.toLowerCase());
+  const paginated = pageData?.rows ?? [];
+  const totalItems = pageData?.total ?? 0;
+  const totalPages = Math.ceil(totalItems / ITEMS_PER_PAGE);
 
-      const matchesStatus =
-        statusFilter === "all" || inv.status === statusFilter;
+  // A remembered page number past the end (list got shorter): go to the last page.
+  if (!listLoading && totalPages > 0 && currentPage > totalPages) setCurrentPage(totalPages);
 
-      return matchesSearch && matchesStatus;
-    });
-  }, [invoices, search, statusFilter]);
-
-  const totalPages = Math.ceil(filtered.length / ITEMS_PER_PAGE);
-  const paginated = filtered.slice(
-    (currentPage - 1) * ITEMS_PER_PAGE,
-    currentPage * ITEMS_PER_PAGE
-  );
-
-  const stats = useMemo(() => {
-    const total = invoices.reduce((s, i) => s + (i.totalAmount || 0), 0);
-    const paid = invoices.reduce((s, i) => s + (i.paidAmount || 0), 0);
-    const due = invoices.reduce((s, i) => s + (i.dueAmount || 0), 0);
-    const overdueCount = invoices.filter((i) => {
-      if (i.status === "Paid") return false;
-      if (!i.dueDate) return false;
-      return new Date(i.dueDate) < new Date();
-    }).length;
-    return { total, paid, due, overdueCount };
-  }, [invoices]);
+  const stats = {
+    total: summary?.totalAmount ?? 0,
+    paid: summary?.paidAmount ?? 0,
+    due: summary?.dueAmount ?? 0,
+    overdueCount: summary?.pastDueCount ?? 0,
+  };
 
   return (
     <div className="space-y-6">
@@ -256,7 +262,7 @@ export default function RepMyInvoicesPage() {
             <div className="text-base sm:text-2xl font-bold text-blue-600 truncate">
               LKR {stats.total.toLocaleString()}
             </div>
-            <p className="text-xs text-muted-foreground mt-0.5">{invoices.length} invoices</p>
+            <p className="text-xs text-muted-foreground mt-0.5">{summary?.count ?? 0} invoices</p>
           </CardContent>
         </Card>
 
@@ -305,7 +311,7 @@ export default function RepMyInvoicesPage() {
         <CardHeader className="pb-3">
           <div className="flex items-center justify-between">
             <CardTitle className="text-base sm:text-lg">Invoice List</CardTitle>
-            <span className="text-xs text-muted-foreground">{filtered.length} record{filtered.length !== 1 ? "s" : ""}</span>
+            <span className="text-xs text-muted-foreground">{totalItems} record{totalItems !== 1 ? "s" : ""}</span>
           </div>
         </CardHeader>
         <CardContent className="space-y-3 sm:space-y-4">
@@ -340,11 +346,11 @@ export default function RepMyInvoicesPage() {
 
           {/* ── Mobile & Tablet card list (hidden on lg+) ── */}
           <div className="lg:hidden space-y-3">
-            {loading ? (
+            {loading && paginated.length === 0 ? (
               <div className="flex justify-center items-center py-16">
                 <div className="h-8 w-8 animate-spin rounded-full border-4 border-primary border-t-transparent" />
               </div>
-            ) : filtered.length === 0 ? (
+            ) : totalItems === 0 ? (
               <div className="flex flex-col items-center justify-center py-14 text-muted-foreground">
                 <Receipt className="w-10 h-10 mb-3 opacity-30" />
                 <p className="text-sm font-medium">No invoices found</p>
@@ -458,7 +464,7 @@ export default function RepMyInvoicesPage() {
                 </TableRow>
               </TableHeader>
               <TableBody>
-                {loading ? (
+                {loading && paginated.length === 0 ? (
                   <TableRow>
                     <TableCell colSpan={10} className="text-center py-16">
                       <div className="flex justify-center">
@@ -466,7 +472,7 @@ export default function RepMyInvoicesPage() {
                       </div>
                     </TableCell>
                   </TableRow>
-                ) : filtered.length === 0 ? (
+                ) : totalItems === 0 ? (
                   <TableRow>
                     <TableCell colSpan={10} className="text-center py-12 text-muted-foreground">
                       <Receipt className="w-8 h-8 mx-auto mb-2 opacity-30" />
@@ -555,7 +561,7 @@ export default function RepMyInvoicesPage() {
           <TablePagination
             currentPage={currentPage}
             totalPages={totalPages}
-            totalItems={filtered.length}
+            totalItems={totalItems}
             itemsPerPage={ITEMS_PER_PAGE}
             onPageChange={setCurrentPage}
           />

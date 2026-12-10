@@ -111,7 +111,7 @@ export default function SierraInvoicesPage() {
     loading,
     refetch: fetchInvoices,
   } = useCachedFetch<any[]>(
-    `/api/invoices?businessId=${currentBusinessId}`,
+    `/api/invoices?businessId=${currentBusinessId}&profit=1`,
     [],
     () => toast.error("Failed to load invoices")
   );

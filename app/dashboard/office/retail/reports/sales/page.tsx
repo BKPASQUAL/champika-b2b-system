@@ -134,7 +134,7 @@ export default function RetailSalesReportPage() {
     data: allInvoices = [],
     loading,
     refetch,
-  } = useCachedFetch<any[]>(`/api/invoices?businessId=${RETAIL_ID}`, [], () => {});
+  } = useCachedFetch<any[]>(`/api/invoices?businessId=${RETAIL_ID}&profit=1`, [], () => {});
 
   const periodInvoices = useMemo(() => {
     const { from, to } = getDateRange(period);
