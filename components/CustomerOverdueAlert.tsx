@@ -88,21 +88,35 @@ interface CustomerOverdueAlertProps {
   } | null;
 }
 
-// Ready-made reasons the rep can tap instead of typing (they can still edit or type their own)
-const PAY_TO_LORRY_REASONS = [
-  "Customer promised to pay the overdue bill in cash to the lorry on delivery.",
-  "Customer will give a cheque for the overdue bill to the lorry on delivery.",
-  "Customer will pay the overdue bill to the driver when the goods arrive.",
-  "Customer agreed to settle the old bill with this delivery (cash/cheque to lorry).",
-];
-
-const ADMIN_UNLOCK_REASONS = [
-  "Customer promised payment by cheque within this week.",
-  "Customer will pay the overdue bill by bank transfer soon.",
-  "Urgent order needed by the customer; payment is being arranged.",
-  "Good long-term customer; payment delay is temporary.",
-  "Payment already made, waiting for it to be updated in the system.",
-];
+// Ready-made reasons the rep can tap instead of typing (they can still edit or type their own).
+// Each unlock option has its own 4 suitable messages.
+const UNLOCK_REASONS: Record<CustomerUnlockType, string[]> = {
+  pay_on_delivery: [
+    "Customer promised to pay the overdue bill in cash to the lorry on delivery.",
+    "Customer will give a cheque for the overdue bill to the lorry on delivery.",
+    "Customer will pay the overdue bill to the driver when the goods arrive.",
+    "Customer agreed to settle the old bill with this delivery (cash/cheque to lorry).",
+  ],
+  one_time: [
+    "Payment already collected from the customer; waiting for it to be updated in the system.",
+    "Customer gave a cheque for the overdue bill; needs one urgent order before it clears.",
+    "Urgent order needed by the customer; overdue payment will follow this week.",
+    "Customer promised to settle the overdue bill with the next payment.",
+  ],
+  "7_days": [
+    "Customer promised to pay the overdue bill by cheque within 7 days.",
+    "Customer will settle the overdue bill by bank transfer within this week.",
+    "Customer's post-dated cheque for the overdue bill is due within 7 days.",
+    "Payment already collected; needs a few days to be updated in the system.",
+  ],
+  "14_days": [
+    "Customer has a post-dated cheque for the overdue bill due within 2 weeks.",
+    "Customer requested 2 weeks to settle due to a temporary business slowdown.",
+    "Good long-term customer; agreed to clear the overdue bill within 14 days.",
+    "Seasonal orders needed now; customer will clear the overdue bill within 14 days.",
+  ],
+};
+const ALL_PRESET_REASONS = new Set(Object.values(UNLOCK_REASONS).flat());
 
 const fmt = (n: number) =>
   n.toLocaleString(undefined, {
@@ -457,7 +471,11 @@ export function CustomerOverdueAlert({
                 <Label className="text-xs font-semibold">Select Requested Authorization</Label>
                 <Select
                   value={unlockType}
-                  onValueChange={(v) => setUnlockType(v as CustomerUnlockType)}
+                  onValueChange={(v) => {
+                    setUnlockType(v as CustomerUnlockType);
+                    // Clear a ready-made message from the previous option (keep custom typed text)
+                    if (ALL_PRESET_REASONS.has(reason)) setReason("");
+                  }}
                 >
                   <SelectTrigger className="w-full text-xs">
                     <SelectValue placeholder="Select unlock type" />
@@ -577,7 +595,7 @@ export function CustomerOverdueAlert({
                   <span className="text-[10px] text-muted-foreground">Required · tap a message or type your own</span>
                 </Label>
                 <div className="flex flex-wrap gap-1.5">
-                  {(isPayToLorry ? PAY_TO_LORRY_REASONS : ADMIN_UNLOCK_REASONS).map((msg) => {
+                  {(UNLOCK_REASONS[unlockType] || []).map((msg) => {
                     const selected = reason === msg;
                     return (
                       <button

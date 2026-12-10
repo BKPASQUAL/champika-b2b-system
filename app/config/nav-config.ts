@@ -502,21 +502,22 @@ export const roleNavItems: Record<UserRole, NavSection[]> = {
           href: "/dashboard/rep/invoices/due",
           icon: AlertCircle,
         },
-        {
-          name: "Commission Tracker",
-          href: "/dashboard/rep/commission",
-          icon: CreditCard,
-        },
+        // Hidden from the rep sidebar (pages still exist at /dashboard/rep/commission and /dashboard/rep/salary)
+        // {
+        //   name: "Commission Tracker",
+        //   href: "/dashboard/rep/commission",
+        //   icon: CreditCard,
+        // },
         {
           name: "Sales Analytics",
           href: "/dashboard/rep/analytics",
           icon: BarChart3,
         },
-        {
-          name: "Salary",
-          href: "/dashboard/rep/salary",
-          icon: Banknote,
-        },
+        // {
+        //   name: "Salary",
+        //   href: "/dashboard/rep/salary",
+        //   icon: Banknote,
+        // },
       ],
     },
   ],

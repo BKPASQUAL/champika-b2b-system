@@ -5,7 +5,6 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import {
   ShoppingBag,
-  CreditCard,
   AlertCircle,
   Plus,
   TrendingUp,
@@ -152,7 +151,7 @@ export default function RepDashboardPage() {
       </div>
 
       {/* ── KPI Cards ── */}
-      <div className="grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-4">
+      <div className="grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-3">
         <StatCard
           label="Monthly Sales"
           value={stats ? fmt(stats.monthlySales) : "—"}
@@ -175,26 +174,17 @@ export default function RepDashboardPage() {
           color="blue"
           loading={loading}
         />
-        <StatCard
-          label="Due Collections"
-          value={stats ? fmt(stats.totalDue) : "—"}
-          sub={stats ? `From ${stats.dueCustomers} customer${stats.dueCustomers !== 1 ? "s" : ""}` : "Loading…"}
-          icon={<AlertCircle className="h-4 w-4" />}
-          color="red"
-          loading={loading}
-        />
-        <StatCard
-          label="My Commission"
-          value={stats ? fmt(stats.pendingCommission) : "—"}
-          sub={
-            stats?.monthlyReturnCommission
-              ? `Pending · returns −${fmt(stats.monthlyReturnCommission)}`
-              : "Pending payout"
-          }
-          icon={<CreditCard className="h-4 w-4" />}
-          color="purple"
-          loading={loading}
-        />
+        {/* Full width on mobile (2-col grid), normal width on desktop */}
+        <div className="col-span-2 lg:col-span-1">
+          <StatCard
+            label="Due Collections"
+            value={stats ? fmt(stats.totalDue) : "—"}
+            sub={stats ? `From ${stats.dueCustomers} customer${stats.dueCustomers !== 1 ? "s" : ""}` : "Loading…"}
+            icon={<AlertCircle className="h-4 w-4" />}
+            color="red"
+            loading={loading}
+          />
+        </div>
       </div>
 
       {/* ── Order Status Breakdown ── */}
