@@ -614,7 +614,38 @@ export default function RepInvoiceDetailPage({
                   </div>
                 </CardHeader>
                 <CardContent className="p-0">
-                  <div className="overflow-x-auto">
+                  {/* Mobile: return cards */}
+                  <div className="divide-y divide-orange-100 sm:hidden">
+                    {invoice.returns.map((ret: any, idx: number) => (
+                      <div key={ret.id} className="flex items-center gap-3 px-4 py-3">
+                        <span className="text-xs text-muted-foreground">{idx + 1}.</span>
+                        <div className="min-w-0 flex-1">
+                          <div className="break-words text-sm font-medium leading-snug">{ret.productName}</div>
+                          <div className="mt-1 flex flex-wrap items-center gap-1.5">
+                            <span className="font-mono text-[10px] text-muted-foreground">{ret.sku}</span>
+                            <span
+                                className={cn(
+                                  "shrink-0 rounded-full border px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider",
+                                  ret.returnType === "Good"
+                                    ? "bg-green-50 text-green-700 border-green-200"
+                                    : ret.returnType === "Exchange"
+                                    ? "bg-blue-50 text-blue-700 border-blue-200"
+                                    : "bg-red-50 text-red-700 border-red-200"
+                                )}
+                              >
+                                {ret.returnType}
+                              </span>
+                          </div>
+                        </div>
+                        <div className="shrink-0 text-right">
+                          <div className="text-lg font-bold leading-none">{ret.quantity}</div>
+                          <div className="text-[10px] text-muted-foreground">{ret.unit}</div>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+
+                  <div className="hidden overflow-x-auto sm:block">
                     <Table>
                       <TableHeader>
                         <TableRow className="bg-orange-50/30 hover:bg-orange-50/30">

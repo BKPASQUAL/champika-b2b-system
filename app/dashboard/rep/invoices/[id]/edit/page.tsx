@@ -1828,7 +1828,58 @@ export default function EditOrderPage({
                 </CardDescription>
               </CardHeader>
               <CardContent className="p-0 sm:p-6 sm:pt-0">
-                <div className="border border-orange-100 rounded-lg overflow-x-auto bg-white shadow-2xs">
+                {/* Mobile: return cards */}
+                <div className="divide-y divide-orange-100 border-t border-orange-100 sm:hidden">
+                  {returnItems.map((item, idx) => (
+                    <div key={item.id} className="px-4 py-3">
+                      <div className="flex items-start gap-2">
+                        <span className="mt-0.5 text-xs text-muted-foreground">{idx + 1}.</span>
+                        <div className="min-w-0 flex-1">
+                          <div className="break-words text-sm font-semibold leading-snug text-slate-900">{item.productName}</div>
+                          <div className="font-mono text-[10px] text-muted-foreground">{item.sku}</div>
+                        </div>
+                        <span
+                                className={cn(
+                                  "shrink-0 rounded-full border px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider",
+                                  item.returnType === "Good"
+                                    ? "bg-green-50 text-green-700 border-green-200"
+                                    : item.returnType === "Exchange"
+                                    ? "bg-blue-50 text-blue-700 border-blue-200"
+                                    : "bg-red-50 text-red-700 border-red-200"
+                                )}
+                              >
+                                {item.returnType}
+                              </span>
+                      </div>
+                      <div className="mt-2 flex items-center justify-between gap-2 rounded-md bg-orange-50/50 px-2 py-1.5">
+                        <div className="text-xs">
+                          <div className="text-[10px] uppercase tracking-wide text-muted-foreground">Qty</div>
+                          <div className="text-sm font-semibold">{item.quantity} {item.unit}</div>
+                        </div>
+                        <div className="flex items-center gap-1">
+                          <Button
+                            variant="ghost"
+                            size="icon"
+                            className="h-9 w-9 text-blue-600 hover:bg-blue-50"
+                            onClick={() => handleEditReturnItem(item)}
+                          >
+                            <Pencil className="w-4 h-4" />
+                          </Button>
+                          <Button
+                            variant="ghost"
+                            size="icon"
+                            className="h-9 w-9 text-red-500 hover:bg-red-50"
+                            onClick={() => handleRemoveReturnItem(item.id)}
+                          >
+                            <Trash2 className="w-4 h-4" />
+                          </Button>
+                        </div>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+
+                <div className="hidden sm:block border border-orange-100 rounded-lg overflow-x-auto bg-white shadow-2xs">
                   <Table>
                     <TableHeader className="bg-orange-50/40">
                       <TableRow>

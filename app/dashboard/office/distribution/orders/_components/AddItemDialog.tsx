@@ -4,8 +4,10 @@
 // product when the out-of-stock invoice override is on.
 "use client";
 
-import React, { useEffect, useRef, useState } from "react";
-import { Check, ChevronsUpDown, Loader2, PackagePlus } from "lucide-react";
+import React, { useEffect, useMemo, useRef, useState } from "react";
+import { ArrowLeft, Check, ChevronsUpDown, Loader2, PackagePlus, Search, X } from "lucide-react";
+import { smartScore } from "@/lib/smart-search";
+import { ensureProductSearchMeta, getProductSearchMeta } from "@/lib/product-search-meta";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -91,9 +93,60 @@ export function AddItemDialog({
   const [discount, setDiscount] = useState("");
   const qtyRef = useRef<HTMLInputElement>(null);
 
+  // Phones: the product search takes over the popup (search box on top, list
+  // below) instead of a floating dropdown that the keyboard pushes around.
+  const [isPhone, setIsPhone] = useState(false);
+  useEffect(() => {
+    const mq = window.matchMedia("(max-width: 639px)");
+    const update = () => setIsPhone(mq.matches);
+    update();
+    mq.addEventListener("change", update);
+    return () => mq.removeEventListener("change", update);
+  }, []);
+  const phonePicking = isPhone && pickerOpen;
+
+  // Phone search: best 5 matches first, more on request
+  const PHONE_PAGE = 5;
+  const [phoneQuery, setPhoneQuery] = useState("");
+  const [phoneLimit, setPhoneLimit] = useState(PHONE_PAGE);
+  const phoneListRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!phonePicking) return;
+    setPhoneQuery("");
+    setPhoneLimit(PHONE_PAGE);
+    ensureProductSearchMeta();
+  }, [phonePicking]);
+  useEffect(() => {
+    setPhoneLimit(PHONE_PAGE);
+    if (phoneListRef.current) phoneListRef.current.scrollTop = 0;
+  }, [phoneQuery]);
+
+  const phoneResults = useMemo(() => {
+    if (!phonePicking) return [];
+    const q = phoneQuery.trim();
+    const scored = products.map((p, i) => {
+      let score = 1;
+      if (q) {
+        const meta = getProductSearchMeta(`${p.name} ${p.sku}`) || "";
+        score = smartScore(q, `${p.name} ${p.sku}`, meta, { allowMissing: !!meta });
+      }
+      return { p, score, i };
+    });
+    return scored
+      .filter((x) => x.score > 0)
+      .sort(
+        (a, b) =>
+          b.score - a.score ||
+          Number(b.p.stock > 0) - Number(a.p.stock > 0) ||
+          a.i - b.i
+      )
+      .map((x) => x.p);
+  }, [phonePicking, phoneQuery, products]);
+
   // Load the product list each time the popup opens (stock changes)
   useEffect(() => {
     if (!open) return;
+    setPickerOpen(false);
     setSelected(null);
     setQty("");
     setFree("");
@@ -215,9 +268,178 @@ export function AddItemDialog({
     });
   };
 
+  const productRows = (
+    <>
+    <CommandEmpty>
+      {businessId && AGENCY_SUPPLIER[businessId]
+        ? `No ${AGENCY_SUPPLIER[businessId]} products found in this rep's stock.`
+        : "No products found in this rep's stock."}
+    </CommandEmpty>
+    <CommandGroup>
+      {products.map((p) => {
+        const inOrder = existingProductIds.includes(p.id);
+        return (
+          <CommandItem
+            key={p.id}
+            value={`${p.name} ${p.sku}`}
+            onSelect={() => pick(p)}
+            className={cn(inOrder && "opacity-50")}
+          >
+            <Check
+              className={cn(
+                "mr-2 h-4 w-4",
+                selected?.id === p.id ? "opacity-100" : "opacity-0"
+              )}
+            />
+            <div className="flex flex-col min-w-0 flex-1">
+              <span className="truncate">{p.name}</span>
+              <span className="text-[10px] text-muted-foreground font-mono">
+                {p.sku} · Rs. {p.price.toFixed(2)}
+                {inOrder ? " · already in order" : ""}
+              </span>
+            </div>
+            <span
+              className={cn(
+                "text-xs ml-2 shrink-0",
+                p.stock > 0 ? "text-emerald-700" : "text-red-500"
+              )}
+            >
+              {p.stock} {p.unit}
+            </span>
+          </CommandItem>
+        );
+      })}
+    </CommandGroup>
+    </>
+  );
+
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-w-[calc(100%-1rem)] sm:max-w-2xl lg:max-w-3xl max-h-[92dvh] overflow-y-auto p-4 sm:p-6 gap-3 sm:gap-4">
+      <DialogContent
+        className={cn(
+          "max-w-[calc(100%-1rem)] sm:max-w-2xl lg:max-w-3xl max-h-[92dvh] overflow-y-auto p-4 sm:p-6 gap-3 sm:gap-4",
+          // phones: pin to the top so the keyboard never pushes it around
+          "max-sm:top-2 max-sm:translate-y-0",
+          phonePicking && "max-sm:flex max-sm:max-h-[calc(100dvh-1rem)] max-sm:flex-col max-sm:overflow-hidden"
+        )}
+      >
+        {phonePicking ? (
+          <div className="flex min-h-0 flex-1 flex-col gap-2">
+            <div className="flex items-center gap-1 pr-8">
+              <Button
+                type="button"
+                variant="ghost"
+                size="icon"
+                className="-ml-2 h-9 w-9 shrink-0"
+                onClick={() => setPickerOpen(false)}
+                aria-label="Back"
+              >
+                <ArrowLeft className="h-5 w-5" />
+              </Button>
+              <DialogTitle className="text-base">Choose product</DialogTitle>
+              <DialogDescription className="sr-only">Search and pick a product to add</DialogDescription>
+            </div>
+            {/* Search box: stays at the top */}
+            <div className="relative">
+              <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
+              <Input
+                autoFocus
+                value={phoneQuery}
+                onChange={(e) => setPhoneQuery(e.target.value)}
+                placeholder="Type product name or SKU..."
+                className="h-11 pl-9 pr-9 text-base"
+                enterKeyHint="search"
+              />
+              {phoneQuery && (
+                <button
+                  type="button"
+                  onClick={() => setPhoneQuery("")}
+                  className="absolute right-2 top-1/2 -translate-y-1/2 rounded-full p-1.5 text-muted-foreground active:bg-slate-100"
+                  aria-label="Clear search"
+                >
+                  <X className="h-4 w-4" />
+                </button>
+              )}
+            </div>
+
+            <div className="flex items-center justify-between px-1 text-[11px] text-muted-foreground">
+              <span>
+                {phoneQuery.trim()
+                  ? `${phoneResults.length} match${phoneResults.length === 1 ? "" : "es"}`
+                  : `${products.length} products · type to search`}
+              </span>
+              {phoneResults.length > 0 && (
+                <span>
+                  Showing {Math.min(phoneLimit, phoneResults.length)} of {phoneResults.length}
+                </span>
+              )}
+            </div>
+
+            {/* Results */}
+            <div ref={phoneListRef} className="min-h-0 flex-1 space-y-2 overflow-y-auto overscroll-contain pb-1">
+              {phoneResults.length === 0 ? (
+                <div className="rounded-lg border border-dashed py-10 text-center text-sm text-muted-foreground">
+                  {phoneQuery.trim()
+                    ? "No product matches your search."
+                    : businessId && AGENCY_SUPPLIER[businessId]
+                    ? `No ${AGENCY_SUPPLIER[businessId]} products found in this rep's stock.`
+                    : "No products found in this rep's stock."}
+                </div>
+              ) : (
+                <>
+                  {phoneResults.slice(0, phoneLimit).map((p) => {
+                    const inOrder = existingProductIds.includes(p.id);
+                    const out = p.stock <= 0;
+                    return (
+                      <button
+                        key={p.id}
+                        type="button"
+                        onClick={() => pick(p)}
+                        className={cn(
+                          "w-full rounded-lg border bg-white p-3 text-left shadow-xs transition-colors active:bg-blue-50",
+                          selected?.id === p.id && "border-blue-400 bg-blue-50/40",
+                          (inOrder || (out && !override)) && "opacity-60"
+                        )}
+                      >
+                        <div className="flex items-start justify-between gap-3">
+                          <span className="min-w-0 break-words text-sm font-semibold leading-snug text-slate-900">
+                            {p.name}
+                          </span>
+                          <span
+                            className={cn(
+                              "shrink-0 rounded-full px-2 py-0.5 text-[11px] font-semibold",
+                              out ? "bg-red-50 text-red-600" : "bg-emerald-50 text-emerald-700"
+                            )}
+                          >
+                            {out ? "Out of stock" : `${p.stock} ${p.unit}`}
+                          </span>
+                        </div>
+                        <div className="mt-1.5 flex flex-wrap items-center gap-1.5 text-[11px]">
+                          <span className="rounded bg-slate-100 px-1.5 py-0.5 font-mono text-slate-600">{p.sku}</span>
+                          <span className="font-medium text-slate-700">Rs. {p.price.toLocaleString(undefined, { minimumFractionDigits: 2 })}</span>
+                          {inOrder && (
+                            <span className="rounded bg-amber-50 px-1.5 py-0.5 font-medium text-amber-700">Already in order</span>
+                          )}
+                        </div>
+                      </button>
+                    );
+                  })}
+                  {phoneResults.length > phoneLimit && (
+                    <Button
+                      type="button"
+                      variant="outline"
+                      className="h-10 w-full text-sm"
+                      onClick={() => setPhoneLimit((n) => n + PHONE_PAGE)}
+                    >
+                      Show {Math.min(PHONE_PAGE, phoneResults.length - phoneLimit)} more
+                    </Button>
+                  )}
+                </>
+              )}
+            </div>
+          </div>
+        ) : (
+        <>
         <DialogHeader className="text-left">
           <DialogTitle className="flex items-center gap-2 text-base sm:text-lg">
             <PackagePlus className="h-5 w-5 text-primary" />
@@ -232,7 +454,7 @@ export function AddItemDialog({
         <div className="space-y-3 sm:space-y-4 py-1">
           <div className="space-y-1.5">
             <Label className="text-xs sm:text-sm">Product</Label>
-            <Popover open={pickerOpen} onOpenChange={setPickerOpen}>
+            <Popover open={pickerOpen && !isPhone} onOpenChange={setPickerOpen}>
               <PopoverTrigger asChild>
                 <Button
                   variant="outline"
@@ -256,46 +478,7 @@ export function AddItemDialog({
                 <Command>
                   <CommandInput placeholder="Search by name or SKU..." />
                   <CommandList className="max-h-[45dvh] sm:max-h-[300px]">
-                    <CommandEmpty>
-                      {businessId && AGENCY_SUPPLIER[businessId]
-                        ? `No ${AGENCY_SUPPLIER[businessId]} products found in this rep's stock.`
-                        : "No products found in this rep's stock."}
-                    </CommandEmpty>
-                    <CommandGroup>
-                      {products.map((p) => {
-                        const inOrder = existingProductIds.includes(p.id);
-                        return (
-                          <CommandItem
-                            key={p.id}
-                            value={`${p.name} ${p.sku}`}
-                            onSelect={() => pick(p)}
-                            className={cn(inOrder && "opacity-50")}
-                          >
-                            <Check
-                              className={cn(
-                                "mr-2 h-4 w-4",
-                                selected?.id === p.id ? "opacity-100" : "opacity-0"
-                              )}
-                            />
-                            <div className="flex flex-col min-w-0 flex-1">
-                              <span className="truncate">{p.name}</span>
-                              <span className="text-[10px] text-muted-foreground font-mono">
-                                {p.sku} · Rs. {p.price.toFixed(2)}
-                                {inOrder ? " · already in order" : ""}
-                              </span>
-                            </div>
-                            <span
-                              className={cn(
-                                "text-xs ml-2 shrink-0",
-                                p.stock > 0 ? "text-emerald-700" : "text-red-500"
-                              )}
-                            >
-                              {p.stock} {p.unit}
-                            </span>
-                          </CommandItem>
-                        );
-                      })}
-                    </CommandGroup>
+                    {productRows}
                   </CommandList>
                 </Command>
               </PopoverContent>
@@ -441,6 +624,8 @@ export function AddItemDialog({
             Add Item
           </Button>
         </DialogFooter>
+        </>
+        )}
       </DialogContent>
     </Dialog>
   );
