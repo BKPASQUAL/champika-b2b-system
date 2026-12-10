@@ -106,6 +106,11 @@ export const roleNavItems: Record<UserRole, NavSection[]> = {
           href: "/dashboard/admin/orders/cancel-requests",
           icon: AlertCircle,
         },
+        {
+          name: "Half-saved Orders",
+          href: "/dashboard/admin/orders/half-saved",
+          icon: AlertCircle,
+        },
       ],
     },
     {

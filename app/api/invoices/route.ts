@@ -10,6 +10,7 @@ import {
   findExistingByClientRequestId,
   findPossibleDuplicate,
   isMissingColumnError,
+  undoHalfSavedOrder,
   type ExistingRequestResult,
 } from "@/lib/invoice-duplicates";
 
@@ -36,7 +37,7 @@ function existingRequestResponse(existing: ExistingRequestResult) {
   }
   return NextResponse.json(
     {
-      error: `An earlier save of this bill stopped half way (order ${existing.orderId}). Please ask the office to check that order before saving again.`,
+      error: `An earlier save of this bill stopped half way (order ${existing.orderId}) and could not be cleaned up. Ask the office to remove it in Admin → Half-saved Orders, then save again.`,
     },
     { status: 409 }
   );
@@ -442,6 +443,9 @@ export async function GET(request: NextRequest) {
 
 // --- POST: Create New Order / Invoice ---
 export async function POST(request: NextRequest) {
+  // Set once the order row is made, cleared once its invoice is made. If the save fails in
+  // between, the catch below undoes the order so no half bill is left behind.
+  let halfSavedOrderId: string | null = null;
   try {
     const body = await request.json();
     const val = invoiceSchema.parse(body);
@@ -456,7 +460,16 @@ export async function POST(request: NextRequest) {
         : null;
     if (clientRequestId) {
       const existing = await findExistingByClientRequestId(clientRequestId);
-      if (existing) return existingRequestResponse(existing);
+      if (existing?.state === "failed") {
+        // The earlier save of this same bill died half way (no invoice): clean it up, then save fresh
+        const undo = await undoHalfSavedOrder(existing.orderDbId).catch((e) => {
+          console.error("Could not undo half-saved order", existing.orderId, e);
+          return { undone: false };
+        });
+        if (!undo.undone) return existingRequestResponse(existing);
+      } else if (existing) {
+        return existingRequestResponse(existing);
+      }
     }
 
     // b) Same customer, same items and amount a few minutes ago: ask the user first.
@@ -614,6 +627,7 @@ export async function POST(request: NextRequest) {
     }
 
     if (orderError) throw orderError;
+    halfSavedOrderId = orderData.id;
 
     // --- 4. Prepare Order Items & Calculate Commissions ---
 
@@ -904,6 +918,7 @@ export async function POST(request: NextRequest) {
     }
 
     if (invoiceError) throw invoiceError;
+    halfSavedOrderId = null; // the bill exists now: never undo it
 
     // Consume One-Time Customer Unlock if invoice was created under authorization
     if (overdueStatus?.activeUnlock?.id && isSingleUseUnlock(overdueStatus.activeUnlock.unlockType)) {
@@ -1507,6 +1522,14 @@ export async function POST(request: NextRequest) {
       { status: 201 },
     );
   } catch (error: any) {
+    // Failed before the invoice was made: remove the half bill (order, items, commission, FIFO)
+    if (halfSavedOrderId) {
+      try {
+        await undoHalfSavedOrder(halfSavedOrderId);
+      } catch (undoErr) {
+        console.error("Could not undo half-saved order", halfSavedOrderId, undoErr);
+      }
+    }
     if (error instanceof z.ZodError) {
       return NextResponse.json(
         { error: error.issues[0].message },

@@ -138,7 +138,21 @@ export async function postNewInvoice(
       if (data?.inProgress) return res; // keep the save ID: the first save is still running
     }
 
-    // The server answered with an error: this save is finished (not saved), start fresh next time
+    if (res.status >= 500) {
+      // Server error: the bill may be saved already (a step after the invoice failed), or the
+      // server undid a half save. KEEP the save ID: pressing Save again either returns the
+      // saved bill or saves it fresh — never a second bill.
+      const data = await res.clone().json().catch(() => ({} as any));
+      return jsonResponse(
+        {
+          ...data,
+          error: `${data?.error || "Server error"}. Press Save again — it will not make a duplicate bill.`,
+        },
+        res.status
+      );
+    }
+
+    // Rejected (wrong data, customer blocked, …): nothing was saved, start fresh next time
     forget();
     return res;
   }

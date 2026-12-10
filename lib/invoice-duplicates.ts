@@ -7,9 +7,47 @@
 //    and quantities, same amount within the last few minutes → the page asks the user
 //    to confirm before a second bill is made.
 import { supabaseAdmin } from "@/lib/supabase-admin";
+import { rebuildFifoCostsSafe } from "@/lib/fifo-rebuild";
 
 /** How far back the "possible duplicate" check looks. */
 export const DUPLICATE_WINDOW_MINUTES = 15;
+
+/** An order with no invoice older than this is a save that stopped half way (not still running). */
+export const HALF_SAVED_AFTER_MS = 3 * 60 * 1000;
+
+/**
+ * Undo a bill save that stopped before its invoice was made: delete the rep commission,
+ * order items and order, then rebuild FIFO for those products so the stock cost layers get
+ * back the quantity the half save took. An order that has an invoice is never touched.
+ */
+export async function undoHalfSavedOrder(orderDbId: string): Promise<{ undone: boolean; reason?: string }> {
+  const { data: inv, error: invErr } = await supabaseAdmin
+    .from("invoices")
+    .select("id")
+    .eq("order_id", orderDbId)
+    .limit(1)
+    .maybeSingle();
+  if (invErr) throw invErr;
+  if (inv) return { undone: false, reason: "This order has an invoice — it is a real bill." };
+
+  const { data: items, error: itemsReadErr } = await supabaseAdmin
+    .from("order_items")
+    .select("product_id")
+    .eq("order_id", orderDbId);
+  if (itemsReadErr) throw itemsReadErr;
+  const productIds = [...new Set((items || []).map((i: any) => i.product_id).filter(Boolean))] as string[];
+
+  const { error: commErr } = await supabaseAdmin.from("rep_commissions").delete().eq("order_id", orderDbId);
+  if (commErr) throw commErr;
+  const { error: itemsErr } = await supabaseAdmin.from("order_items").delete().eq("order_id", orderDbId);
+  if (itemsErr) throw itemsErr;
+  const { error: orderErr } = await supabaseAdmin.from("orders").delete().eq("id", orderDbId);
+  if (orderErr) throw orderErr;
+
+  // FIFO rebuild skips orders without an invoice and recounts remaining stock per layer
+  if (productIds.length > 0) await rebuildFifoCostsSafe(productIds);
+  return { undone: true };
+}
 
 /** True when the database has no orders.client_request_id column yet (SQL not run). */
 export function isMissingColumnError(err: { code?: string; message?: string } | null | undefined): boolean {
@@ -24,7 +62,7 @@ export function isMissingColumnError(err: { code?: string; message?: string } | 
 export type ExistingRequestResult =
   | { state: "done"; order: { id: string; order_id: string }; invoice: Record<string, any> }
   | { state: "in_progress" }
-  | { state: "failed"; orderId: string };
+  | { state: "failed"; orderId: string; orderDbId: string };
 
 /**
  * Bill already made for this clientRequestId? Waits a few seconds when the first request
@@ -46,7 +84,9 @@ export async function findExistingByClientRequestId(clientRequestId: string): Pr
 
   // Order without invoice for a long time: the first save stopped half way
   const ageMs = Date.now() - new Date(order.created_at).getTime();
-  return ageMs > 2 * 60 * 1000 ? { state: "failed", orderId: order.order_id } : { state: "in_progress" };
+  return ageMs > HALF_SAVED_AFTER_MS
+    ? { state: "failed", orderId: order.order_id, orderDbId: order.id }
+    : { state: "in_progress" };
 }
 
 export interface PossibleDuplicate {
