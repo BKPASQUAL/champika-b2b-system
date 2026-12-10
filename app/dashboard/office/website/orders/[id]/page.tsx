@@ -280,7 +280,7 @@ export default function WebsiteOrderPage() {
             <tbody className="divide-y">
               {o.items.map((i) => (
                 <tr key={i.id}>
-                  <td className="px-5 py-3">
+                  <td className="px-3 py-3 sm:px-5">
                     <div className="flex items-center gap-3">
                       <span className="flex h-11 w-11 shrink-0 items-center justify-center overflow-hidden rounded-md border bg-muted">
                         {i.image && (
@@ -288,8 +288,13 @@ export default function WebsiteOrderPage() {
                           <img src={i.image} alt="" className="h-full w-full object-contain" />
                         )}
                       </span>
-                      <div>
-                        <div className="font-medium">{i.name}</div>
+                      <div className="min-w-0">
+                        <div className="font-medium wrap-break-word">{i.name}</div>
+                        {/* Phones: qty × price under the name (own column from sm up) */}
+                        <div className="text-xs text-muted-foreground sm:hidden">
+                          {i.qty} × {rs(i.unitPrice)}
+                          {i.mrp && i.mrp > i.unitPrice && <span className="ml-1 line-through">{rs(i.mrp)}</span>}
+                        </div>
                         {i.sku && <div className="text-xs text-muted-foreground">{i.sku}</div>}
                         {i.kind === "special" && (
                           <span className="mt-0.5 inline-block rounded bg-amber-100 px-1.5 py-0.5 text-[11px] font-semibold text-amber-800">
@@ -302,11 +307,11 @@ export default function WebsiteOrderPage() {
                       </div>
                     </div>
                   </td>
-                  <td className="whitespace-nowrap px-3 py-3 text-right text-muted-foreground">
+                  <td className="hidden whitespace-nowrap px-3 py-3 text-right text-muted-foreground sm:table-cell">
                     {i.qty} × {rs(i.unitPrice)}
                     {i.mrp && i.mrp > i.unitPrice && <div className="text-xs line-through">{rs(i.mrp)}</div>}
                   </td>
-                  <td className="whitespace-nowrap px-5 py-3 text-right font-semibold">{rs(i.lineTotal)}</td>
+                  <td className="whitespace-nowrap px-3 py-3 text-right font-semibold sm:px-5">{rs(i.lineTotal)}</td>
                 </tr>
               ))}
             </tbody>
