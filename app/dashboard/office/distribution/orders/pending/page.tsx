@@ -64,6 +64,7 @@ import { printBulkInvoices } from "@/app/lib/invoice-print";
 import { useOrderPortal } from "@/app/dashboard/office/distribution/orders/_components/useOrderPortal";
 import { OrderAnalyticsDialog } from "@/app/dashboard/office/distribution/orders/_components/OrderAnalyticsDialog";
 import { getUserBusinessContext } from "@/app/middleware/businessAuth";
+import { BulkApprove } from "@/app/dashboard/office/distribution/orders/_components/BulkApprove";
 
 interface ParsedReturnMeta {
   invoiceNo: string;
@@ -502,7 +503,16 @@ export default function DistributionPendingOrdersPage() {
             </div>
           )}
           {selectedOrders.length > 0 && (
-            <div className="flex gap-2 animate-in fade-in zoom-in duration-300">
+            <div className="flex flex-wrap gap-2 animate-in fade-in zoom-in duration-300">
+              <BulkApprove
+                orderIds={filteredOrders
+                  .filter((o) => !o.isReturn && selectedOrders.includes(o.id))
+                  .map((o) => o.id)}
+                onApproved={(ids) => {
+                  setSelectedOrders((prev) => prev.filter((id) => !ids.includes(id)));
+                  refetchOrders();
+                }}
+              />
               {isAdmin && (
                 <Button
                   variant="outline"

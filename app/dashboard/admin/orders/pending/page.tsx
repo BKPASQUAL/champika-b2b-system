@@ -59,6 +59,7 @@ import {
   downloadLoadingSummary,
   printLoadingSummary,
 } from "@/app/dashboard/office/distribution/orders/loading/print-loading-summary";
+import { BulkApprove } from "@/app/dashboard/office/distribution/orders/_components/BulkApprove";
 import { printBulkInvoices } from "@/app/lib/invoice-print";
 
 interface ParsedReturnMeta {
@@ -492,7 +493,16 @@ export default function PendingOrdersPage() {
             </div>
           )}
           {selectedOrders.length > 0 && (
-            <div className="flex gap-2 animate-in fade-in zoom-in duration-300">
+            <div className="flex flex-wrap gap-2 animate-in fade-in zoom-in duration-300">
+              <BulkApprove
+                orderIds={filteredOrders
+                  .filter((o) => !o.isReturn && selectedOrders.includes(o.id))
+                  .map((o) => o.id)}
+                onApproved={(ids) => {
+                  setSelectedOrders((prev) => prev.filter((id) => !ids.includes(id)));
+                  refetchOrders();
+                }}
+              />
               <Button
                 variant="outline"
                 onClick={() => {
