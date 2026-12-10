@@ -156,10 +156,11 @@ export default function ProcessOrderPage({
   const [showCancelRequestDialog, setShowCancelRequestDialog] = useState(false);
   const [cancelReason, setCancelReason] = useState("");
 
-  const fetchOrder = async () => {
+  // silent: refresh in the background after a save (no full-page spinner)
+  const fetchOrder = async (opts?: { silent?: boolean }) => {
     try {
-      setLoading(true);
-      const res = await fetch(`/api/orders/${id}`);
+      if (!opts?.silent) setLoading(true);
+      const res = await fetch(`/api/orders/${id}`, { cache: "no-store" });
       if (!res.ok) throw new Error("Failed to load order");
       const data = await res.json();
       setOrder(data);
@@ -393,6 +394,12 @@ export default function ProcessOrderPage({
     const saveReturns = override?.returnsList ?? returnsList;
     const saveDeletedReturnIds = override?.deletedReturnIds ?? deletedReturnIds;
 
+    // Show the change at once (remove / qty / restore); the server answer confirms it
+    if (override) {
+      setItems(saveItems);
+      setReturnsList(saveReturns);
+    }
+
     // Recalculate Grand Total (minus non-exchange returns)
     const returnsDeduction = (saveReturns || []).reduce(
       (sum, r) => {
@@ -434,9 +441,10 @@ export default function ProcessOrderPage({
       setIsEditing(false);
       setDeletedItemIds([]);
       setDeletedReturnIds([]);
-      fetchOrder(); // Refresh to get exact server state
+      fetchOrder({ silent: true }); // Refresh to get exact server state
     } catch (error: any) {
       toast.error(error.message || "Failed to save changes");
+      fetchOrder({ silent: true }); // undo the on-screen change
     } finally {
       setProcessing(false);
     }
@@ -446,7 +454,7 @@ export default function ProcessOrderPage({
     setIsEditing(false);
     setDeletedItemIds([]);
     setDeletedReturnIds([]);
-    fetchOrder(); // Revert changes
+    fetchOrder({ silent: true }); // Revert changes
   };
 
   // --- Calculations ---
@@ -533,7 +541,7 @@ export default function ProcessOrderPage({
       toast.success("Cancellation request submitted successfully");
       setShowCancelRequestDialog(false);
       setCancelReason("");
-      fetchOrder();
+      fetchOrder({ silent: true });
     } catch (error: any) {
       toast.error(error.message || "Failed to request cancellation");
     } finally {

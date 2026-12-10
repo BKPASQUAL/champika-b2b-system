@@ -36,7 +36,14 @@ import {
   Boxes,
   FolderPlus,
   Folder,
+  MoreHorizontal,
 } from "lucide-react";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
 import { toast } from "sonner";
 import { getUserBusinessContext } from "@/app/middleware/businessAuth";
 import { useOrderPortal } from "@/app/dashboard/office/distribution/orders/_components/useOrderPortal";
@@ -358,59 +365,69 @@ export default function DistributionApprovedOrdersPage() {
   }
 
   return (
-    <div className="space-y-4">
+    <div className={`space-y-3 sm:space-y-4 ${selectedOrderIds.length > 0 ? "pb-28 md:pb-0" : ""}`}>
       {/* Header */}
       <div>
-        <h1 className="text-2xl font-bold tracking-tight">Approved Orders</h1>
-        <p className="text-sm text-muted-foreground">
+        <h1 className="text-xl sm:text-2xl font-bold tracking-tight">Approved Orders</h1>
+        <p className="text-xs sm:text-sm text-muted-foreground">
           Assign approved orders to lorries, then move them to Processing.
         </p>
       </div>
 
       {/* Stats */}
-      <div className="grid grid-cols-3 gap-3">
-        <div className="rounded-xl border bg-card px-4 py-3 flex items-center gap-3">
-          <div className="rounded-lg bg-slate-100 p-2">
+      <div className="grid grid-cols-3 gap-2 sm:gap-3">
+        <div className="rounded-xl border bg-card p-2.5 sm:px-4 sm:py-3 flex flex-col sm:flex-row items-start sm:items-center gap-1 sm:gap-3 min-w-0">
+          <div className="hidden sm:block rounded-lg bg-slate-100 p-2">
             <Boxes className="h-5 w-5 text-slate-500" />
           </div>
-          <div>
-            <p className="text-xs text-muted-foreground">Total Approved</p>
-            <p className="text-xl font-bold">{orders.length}</p>
+          <div className="min-w-0">
+            <p className="flex items-center gap-1 text-[11px] sm:text-xs text-muted-foreground">
+              <Boxes className="h-3.5 w-3.5 text-slate-500 sm:hidden" />
+              <span className="sm:hidden">Approved</span>
+              <span className="hidden sm:inline">Total Approved</span>
+            </p>
+            <p className="text-lg sm:text-xl font-bold leading-tight">{orders.length}</p>
           </div>
         </div>
-        <div className="rounded-xl border bg-card px-4 py-3 flex items-center gap-3">
-          <div className="rounded-lg bg-teal-50 p-2">
+        <div className="rounded-xl border bg-card p-2.5 sm:px-4 sm:py-3 flex flex-col sm:flex-row items-start sm:items-center gap-1 sm:gap-3 min-w-0">
+          <div className="hidden sm:block rounded-lg bg-teal-50 p-2">
             <Truck className="h-5 w-5 text-teal-600" />
           </div>
-          <div>
-            <p className="text-xs text-muted-foreground">Assigned</p>
-            <p className="text-xl font-bold text-teal-700">{totalAssigned}</p>
+          <div className="min-w-0">
+            <p className="flex items-center gap-1 text-[11px] sm:text-xs text-muted-foreground">
+              <Truck className="h-3.5 w-3.5 text-teal-600 sm:hidden" />
+              Assigned
+            </p>
+            <p className="text-lg sm:text-xl font-bold leading-tight text-teal-700">{totalAssigned}</p>
           </div>
         </div>
-        <div className="rounded-xl border bg-card px-4 py-3 flex items-center gap-3">
-          <div className="rounded-lg bg-amber-50 p-2">
+        <div className="rounded-xl border bg-card p-2.5 sm:px-4 sm:py-3 flex flex-col sm:flex-row items-start sm:items-center gap-1 sm:gap-3 min-w-0">
+          <div className="hidden sm:block rounded-lg bg-amber-50 p-2">
             <AlertCircle className="h-5 w-5 text-amber-500" />
           </div>
-          <div>
-            <p className="text-xs text-muted-foreground">Unassigned</p>
-            <p className="text-xl font-bold text-amber-600">{totalUnassigned}</p>
+          <div className="min-w-0">
+            <p className="flex items-center gap-1 text-[11px] sm:text-xs text-muted-foreground">
+              <AlertCircle className="h-3.5 w-3.5 text-amber-500 sm:hidden" />
+              Unassigned
+            </p>
+            <p className="text-lg sm:text-xl font-bold leading-tight text-amber-600">{totalUnassigned}</p>
           </div>
         </div>
       </div>
 
       {/* Two-column layout */}
-      <div className="grid grid-cols-1 lg:grid-cols-5 gap-4 items-start">
+      <div className="grid grid-cols-1 lg:grid-cols-5 gap-3 sm:gap-4 items-start">
 
         {/* LEFT: Unassigned Orders */}
-        <div className="lg:col-span-3 space-y-4">
-          <Card className="border-0 sm:border shadow-none sm:shadow-sm bg-transparent sm:bg-card">
-            <CardHeader className="px-0 sm:px-6 pb-2 pt-4 space-y-4">
+        <div className="lg:col-span-3 space-y-4 min-w-0">
+          <Card className="min-w-0 gap-2 py-0 sm:gap-4 sm:py-4 border-0 sm:border shadow-none sm:shadow-sm bg-transparent sm:bg-card">
+            <CardHeader className="grid-cols-1 min-w-0 px-0 sm:px-6 pb-1 sm:pb-2 pt-0 sm:pt-4 space-y-3 sm:space-y-4">
               <div className="flex items-center justify-between gap-2">
                 <h2 className="font-semibold text-sm text-muted-foreground uppercase tracking-wide">
                   Approved Orders ({unassignedOrders.length})
                 </h2>
                 {selectedOrderIds.length > 0 && (
-                  <div className="flex items-center gap-2">
+                  <div className="hidden md:flex flex-wrap items-center justify-end gap-2">
                     <Button
                       size="sm"
                       variant="outline"
@@ -466,7 +483,7 @@ export default function DistributionApprovedOrdersPage() {
 
             <CardContent className="px-0 sm:px-6 pt-0">
               {unassignedOrders.length === 0 ? (
-                <div className="rounded-xl border-2 border-dashed border-slate-200 py-12 flex flex-col items-center justify-center gap-2 text-muted-foreground bg-slate-50">
+                <div className="rounded-xl border-2 border-dashed border-slate-200 py-8 sm:py-12 px-4 text-center flex flex-col items-center justify-center gap-2 text-muted-foreground bg-slate-50">
                   {orders.length === 0 ? (
                     <>
                       <AlertCircle className="h-10 w-10 opacity-20" />
@@ -597,24 +614,27 @@ export default function DistributionApprovedOrdersPage() {
                             <FileText className="h-3 w-3" />
                             {order.invoiceNo}
                           </div>
-                          <p className="text-sm font-medium truncate mt-1">{order.shopName}</p>
-                          <div className="flex items-center justify-between mt-1">
-                            <div className="flex items-center gap-1 bg-slate-50 border border-slate-100 px-1.5 py-0.5 rounded text-[10px]">
-                              {order.salesRep}
-                            </div>
-                            <span className="text-xs font-bold text-slate-900">LKR {order.totalAmount.toLocaleString()}</span>
+                          <p className="text-sm font-semibold text-slate-900 leading-snug line-clamp-2 wrap-break-word mt-1">{order.shopName}</p>
+                          <div className="flex items-center justify-between gap-2 mt-1">
+                            <span className="flex min-w-0 items-center gap-1 text-[11px] text-slate-600">
+                              <span className="flex h-4 w-4 shrink-0 items-center justify-center rounded-full bg-slate-100 border border-slate-200 text-[9px] font-bold">
+                                {order.salesRep?.charAt(0).toUpperCase()}
+                              </span>
+                              <span className="truncate">{order.salesRep}</span>
+                            </span>
+                            <span className="shrink-0 text-sm font-bold text-slate-900">LKR {order.totalAmount.toLocaleString()}</span>
                           </div>
                         </div>
                         <Button
                           size="sm"
                           variant="outline"
-                          className="h-8 text-xs px-2 shrink-0 border-indigo-200 text-indigo-700"
+                          className="h-9 text-xs px-2.5 gap-1 shrink-0 self-center border-indigo-200 text-indigo-700"
                           onClick={(e) => {
                             e.stopPropagation();
                             openAssign([order.id]);
                           }}
                         >
-                          <Truck className="h-3.5 w-3.5" />
+                          <Truck className="h-3.5 w-3.5" /> Assign
                         </Button>
                       </div>
                     ))}
@@ -625,17 +645,17 @@ export default function DistributionApprovedOrdersPage() {
           </Card>
         </div>
 
-        {/* RIGHT: All Lorries */}
-        <div className="lg:col-span-2 space-y-4">
-          <Card className="border-0 sm:border shadow-none sm:shadow-sm bg-transparent sm:bg-card">
-            <CardHeader className="px-0 sm:px-4 pb-2 pt-4">
+        {/* RIGHT: All Lorries (tablet: lorries + folders cards in 2 columns) */}
+        <div className="lg:col-span-2 space-y-3 sm:space-y-4 min-w-0">
+          <Card className="min-w-0 gap-2 py-0 sm:gap-4 sm:py-4 border-0 sm:border shadow-none sm:shadow-sm bg-transparent sm:bg-card">
+            <CardHeader className="px-0 sm:px-4 pb-1 sm:pb-2 pt-2 sm:pt-4">
               <h2 className="font-semibold text-sm text-muted-foreground uppercase tracking-wide">
                 Lorries ({lorries.length})
               </h2>
             </CardHeader>
-            <CardContent className="px-0 sm:px-4 pt-0 space-y-3">
+            <CardContent className="px-0 sm:px-4 pt-0 grid grid-cols-1 gap-2.5 md:grid-cols-2 md:items-start lg:grid-cols-1">
               {lorries.length === 0 ? (
-                <div className="rounded-xl border-2 border-dashed border-slate-200 py-12 flex flex-col items-center justify-center gap-3 text-muted-foreground bg-slate-50">
+                <div className="md:col-span-2 lg:col-span-1 rounded-xl border-2 border-dashed border-slate-200 py-12 flex flex-col items-center justify-center gap-3 text-muted-foreground bg-slate-50">
                   <Truck className="h-10 w-10 opacity-20" />
                   <p className="text-sm">No lorries configured</p>
                 </div>
@@ -708,7 +728,7 @@ export default function DistributionApprovedOrdersPage() {
                       )}
 
                       {!hasOrders && (
-                        <div className="px-4 py-2">
+                        <div className="px-4 py-1.5">
                           <p className="text-xs text-muted-foreground">No orders assigned</p>
                         </div>
                       )}
@@ -720,15 +740,15 @@ export default function DistributionApprovedOrdersPage() {
           </Card>
 
           {/* Folders (groups not yet assigned to a lorry) */}
-          <Card className="border-0 sm:border shadow-none sm:shadow-sm bg-transparent sm:bg-card">
-            <CardHeader className="px-0 sm:px-4 pb-2 pt-4">
+          <Card className="min-w-0 gap-2 py-0 sm:gap-4 sm:py-4 border-0 sm:border shadow-none sm:shadow-sm bg-transparent sm:bg-card">
+            <CardHeader className="px-0 sm:px-4 pb-1 sm:pb-2 pt-2 sm:pt-4">
               <h2 className="font-semibold text-sm text-muted-foreground uppercase tracking-wide">
                 Folders ({folderGroups.length})
               </h2>
             </CardHeader>
-            <CardContent className="px-0 sm:px-4 pt-0 space-y-3">
+            <CardContent className="px-0 sm:px-4 pt-0 grid grid-cols-1 gap-2.5 md:grid-cols-2 md:items-start lg:grid-cols-1">
               {folderGroups.length === 0 ? (
-                <div className="rounded-xl border-2 border-dashed border-slate-200 py-8 flex flex-col items-center justify-center gap-2 text-muted-foreground bg-slate-50">
+                <div className="md:col-span-2 lg:col-span-1 rounded-xl border-2 border-dashed border-slate-200 py-6 sm:py-8 flex flex-col items-center justify-center gap-2 text-muted-foreground bg-slate-50">
                   <Folder className="h-8 w-8 opacity-20" />
                   <p className="text-xs">No folders yet</p>
                 </div>
@@ -805,6 +825,61 @@ export default function DistributionApprovedOrdersPage() {
           </Card>
         </div>
       </div>
+
+      {/* Phones: action bar fixed at the bottom while orders are selected */}
+      {selectedOrderIds.length > 0 && (
+        <div className="md:hidden fixed inset-x-0 bottom-0 z-40 border-t border-slate-200 bg-white/95 px-3 pt-2.5 pb-[calc(0.75rem+env(safe-area-inset-bottom))] shadow-[0_-6px_20px_rgba(15,23,42,0.08)] backdrop-blur animate-in slide-in-from-bottom duration-200">
+          <div className="mb-2 flex items-center gap-2 text-xs">
+            <span className="rounded-full bg-indigo-100 px-2 py-0.5 font-semibold text-indigo-800">
+              {selectedOrderIds.length} selected
+            </span>
+            <span className="font-bold tabular-nums text-slate-900">
+              LKR {unassignedOrders
+                .filter((o) => selectedOrderIds.includes(o.id))
+                .reduce((s, o) => s + (o.totalAmount || 0), 0)
+                .toLocaleString()}
+            </span>
+            <button
+              type="button"
+              onClick={() => setSelectedOrderIds([])}
+              className="ml-auto font-medium text-blue-600 active:text-blue-800"
+            >
+              Clear
+            </button>
+          </div>
+          <div className="flex gap-2">
+            <Button
+              className="h-11 flex-1 gap-1.5 bg-indigo-600 hover:bg-indigo-700 text-white text-sm"
+              onClick={() => openAssign(selectedOrderIds)}
+            >
+              <Truck className="h-4 w-4" />
+              Assign to Lorry ({selectedOrderIds.length})
+            </Button>
+            <DropdownMenu>
+              <DropdownMenuTrigger asChild>
+                <Button variant="outline" className="h-11 px-3.5 border-slate-300" disabled={folderBusy || addToFolderBusy}>
+                  {folderBusy || addToFolderBusy ? (
+                    <Loader2 className="h-4 w-4 animate-spin" />
+                  ) : (
+                    <MoreHorizontal className="h-4 w-4" />
+                  )}
+                  <span className="ml-1.5">Folder</span>
+                </Button>
+              </DropdownMenuTrigger>
+              <DropdownMenuContent align="end" side="top" className="w-56">
+                <DropdownMenuItem onClick={() => handleCreateFolder(selectedOrderIds)} className="py-2.5">
+                  <FolderPlus className="h-4 w-4 mr-2" /> Create Folder ({selectedOrderIds.length})
+                </DropdownMenuItem>
+                {folderGroups.length > 0 && (
+                  <DropdownMenuItem onClick={() => openAddToFolder(selectedOrderIds)} className="py-2.5">
+                    <Folder className="h-4 w-4 mr-2 text-indigo-600" /> Add to Folder ({selectedOrderIds.length})
+                  </DropdownMenuItem>
+                )}
+              </DropdownMenuContent>
+            </DropdownMenu>
+          </div>
+        </div>
+      )}
 
       {/* Assign Lorry Dialog */}
       <Dialog open={assignOpen} onOpenChange={setAssignOpen}>

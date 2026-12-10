@@ -737,14 +737,33 @@ export async function PATCH(
       }
 
       // 3. Update existing items → adjust stock by diff
-      for (const updItem of items) {
-        const { data: oldItem } = await supabaseAdmin
+      // One query for all current rows (was one query per item, even unchanged ones)
+      const updIds = items.map((it: any) => it.id).filter(Boolean);
+      const oldItemsById = new Map<string, any>();
+      if (updIds.length > 0) {
+        const { data: oldRows } = await supabaseAdmin
           .from("order_items")
-          .select("product_id, quantity, free_quantity, unit_price, total_price, discount_percent")
-          .eq("id", updItem.id)
-          .single();
+          .select("id, product_id, quantity, free_quantity, unit_price, total_price, discount_percent, discount_amount")
+          .in("id", updIds);
+        (oldRows || []).forEach((r: any) => oldItemsById.set(r.id, r));
+      }
+      const near = (a: unknown, b: unknown) => Math.abs((Number(a) || 0) - (Number(b) || 0)) < 0.005;
+
+      for (const updItem of items) {
+        const oldItem = oldItemsById.get(updItem.id);
 
         if (oldItem) {
+          // Nothing changed on this line: no stock move, no write
+          if (
+            near(oldItem.quantity, updItem.qty) &&
+            near(oldItem.free_quantity, updItem.free) &&
+            near(oldItem.unit_price, updItem.price) &&
+            near(oldItem.total_price, updItem.total) &&
+            near(oldItem.discount_percent, updItem.discountPercent) &&
+            near(oldItem.discount_amount, updItem.discountAmount)
+          ) {
+            continue;
+          }
           const oldDiscount = lineDiscountPercent(oldItem);
           const newDiscount = Number(updItem.discountPercent) || 0;
           if (
