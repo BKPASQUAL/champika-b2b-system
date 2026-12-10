@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useState, useEffect, useRef } from "react";
+import { postNewInvoice } from "@/lib/invoice-submit";
 import { useRouter } from "next/navigation";
 import { invalidatePaymentCaches } from "@/hooks/useCachedFetch";
 import {
@@ -438,11 +439,7 @@ export default function CreateWiremanInvoicePage() {
     };
 
     try {
-      const res = await fetch("/api/invoices", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(invoiceData),
-      });
+      const res = await postNewInvoice(invoiceData);
 
       const data = await res.json();
 

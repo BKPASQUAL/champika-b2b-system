@@ -2,6 +2,7 @@
 "use client";
 
 import React, { useState, useEffect, useRef } from "react";
+import { postNewInvoice } from "@/lib/invoice-submit";
 import { useRouter, useSearchParams } from "next/navigation";
 import {
   ArrowLeft,
@@ -911,11 +912,7 @@ export default function CreateRetailInvoicePage() {
     };
 
     try {
-      const res = await fetch("/api/invoices", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(invoiceData),
-      });
+      const res = await postNewInvoice(invoiceData, { checkDuplicate: false });
 
       const data = await res.json();
 

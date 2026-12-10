@@ -1,6 +1,7 @@
 "use client";
 
 import { getAgencySupplierKeyword } from "@/app/config/business-constants";
+import { postNewInvoice } from "@/lib/invoice-submit";
 import React, { useState, useEffect, useRef } from "react";
 import { useRouter } from "next/navigation";
 import {
@@ -1004,11 +1005,7 @@ export default function CreateOrderPage() {
       await new Promise((r) => setTimeout(r, 600));
       setSubmitStep(2);
 
-      const res = await fetch("/api/invoices", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(orderData),
-      });
+      const res = await postNewInvoice(orderData);
 
       const data = await res.json();
       if (!res.ok) throw new Error(data.error || "Failed to place order");

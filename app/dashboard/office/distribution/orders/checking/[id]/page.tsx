@@ -602,9 +602,6 @@ export default function CheckOrderPage({
                 <FileText className="h-3.5 w-3.5" />
                 {order.invoiceNo || "N/A"}
               </span>
-              <Badge className="bg-purple-600 hover:bg-purple-700 text-[10px] sm:text-xs px-2 max-w-full truncate">
-                {order.orderId}
-              </Badge>
               {lastCheckedInvoice && lastCheckedInvoice !== order.invoiceNo && (
                 <span className="flex items-center gap-1.5 text-[11px] sm:text-xs text-emerald-700 bg-emerald-50 border border-emerald-200 px-2 py-0.5 rounded font-medium">
                   <CheckCircle2 className="h-3 w-3" />

@@ -6,6 +6,41 @@ import { triggerAgencyBillsForInvoice } from "@/app/lib/inter-branch-billing";
 import { getOrCreateActiveRepBook, getNextInvoiceNumber, getNextOrangeManualRef } from "@/lib/invoice-books";
 import { checkCustomerOverdueStatus, markCustomerUnlockAsUsed, isSingleUseUnlock } from "@/lib/customer-overdue";
 import { sortLayersFifo } from "@/lib/fifo-rebuild";
+import {
+  findExistingByClientRequestId,
+  findPossibleDuplicate,
+  isMissingColumnError,
+  type ExistingRequestResult,
+} from "@/lib/invoice-duplicates";
+
+/** Answer for a save that was already received: the existing bill, same shape as a new one. */
+function existingRequestResponse(existing: ExistingRequestResult) {
+  if (existing.state === "done") {
+    return NextResponse.json(
+      {
+        message: "This bill was already saved",
+        alreadySaved: true,
+        invoiceNo: existing.invoice.invoice_no,
+        manualInvoiceNo: existing.invoice.manual_invoice_no || null,
+        orderId: existing.order.order_id,
+        data: existing.invoice,
+      },
+      { status: 200 }
+    );
+  }
+  if (existing.state === "in_progress") {
+    return NextResponse.json(
+      { error: "This bill is still being saved. Wait a few seconds, then press Save again.", inProgress: true },
+      { status: 409 }
+    );
+  }
+  return NextResponse.json(
+    {
+      error: `An earlier save of this bill stopped half way (order ${existing.orderId}). Please ask the office to check that order before saving again.`,
+    },
+    { status: 409 }
+  );
+}
 
 // --- Validation Schemas ---
 
@@ -411,6 +446,37 @@ export async function POST(request: NextRequest) {
     const body = await request.json();
     const val = invoiceSchema.parse(body);
 
+    // -------------------------------------------------------------
+    // 0. Duplicate bill protection (see lib/invoice-duplicates.ts)
+    // -------------------------------------------------------------
+    // a) Same save received again (weak connection / double tap / retry): return that bill.
+    const clientRequestId: string | null =
+      typeof body.clientRequestId === "string" && body.clientRequestId.length > 0 && body.clientRequestId.length <= 100
+        ? body.clientRequestId
+        : null;
+    if (clientRequestId) {
+      const existing = await findExistingByClientRequestId(clientRequestId);
+      if (existing) return existingRequestResponse(existing);
+    }
+
+    // b) Same customer, same items and amount a few minutes ago: ask the user first.
+    if (body.checkDuplicate === true && body.allowDuplicate !== true) {
+      const dup = await findPossibleDuplicate({
+        customerId: val.customerId,
+        grandTotal: val.grandTotal,
+        items: val.items,
+      });
+      if (dup) {
+        return NextResponse.json(
+          {
+            error: `A bill with the same items and amount was already made for this customer (${dup.invoiceNo}).`,
+            possibleDuplicate: dup,
+          },
+          { status: 409 }
+        );
+      }
+    }
+
     // Duplicate manual invoice number check
     if (val.manual_invoice_no) {
       const { data: dup } = await supabaseAdmin
@@ -513,23 +579,39 @@ export async function POST(request: NextRequest) {
       combinedNotes = `[PRINT_FORMAT:MRP]` + combinedNotes;
     }
 
-    const { data: orderData, error: orderError } = await supabaseAdmin
+    const orderRow = {
+      order_id: orderId,
+      customer_id: val.customerId,
+      sales_rep_id: val.salesRepId,
+      order_date: invoiceDate,
+      status: val.orderStatus,
+      total_amount: val.grandTotal,
+      notes: combinedNotes || null,
+      created_by: val.userId || val.salesRepId,
+      business_id: resolvedBusinessId,
+      extra_discount_percent: val.extraDiscountPercent,
+      extra_discount_amount: val.extraDiscountAmount,
+    };
+    let { data: orderData, error: orderError } = await supabaseAdmin
       .from("orders")
-      .insert({
-        order_id: orderId,
-        customer_id: val.customerId,
-        sales_rep_id: val.salesRepId,
-        order_date: invoiceDate,
-        status: val.orderStatus,
-        total_amount: val.grandTotal,
-        notes: combinedNotes || null,
-        created_by: val.userId || val.salesRepId,
-        business_id: resolvedBusinessId,
-        extra_discount_percent: val.extraDiscountPercent,
-        extra_discount_amount: val.extraDiscountAmount,
-      })
+      .insert(clientRequestId ? { ...orderRow, client_request_id: clientRequestId } : orderRow)
       .select()
       .single();
+
+    // The same save arrived twice at the same moment: the other one won, return its bill
+    if (orderError?.code === "23505" && clientRequestId && /client_request_id/.test(orderError.message || "")) {
+      const existing = await findExistingByClientRequestId(clientRequestId);
+      if (existing) return existingRequestResponse(existing);
+    }
+    // Column not added yet (add-order-client-request-id.sql not run): save without it
+    if (orderError && clientRequestId && isMissingColumnError(orderError)) {
+      console.warn("orders.client_request_id missing — run add-order-client-request-id.sql");
+      ({ data: orderData, error: orderError } = await supabaseAdmin
+        .from("orders")
+        .insert(orderRow)
+        .select()
+        .single());
+    }
 
     if (orderError) throw orderError;
 

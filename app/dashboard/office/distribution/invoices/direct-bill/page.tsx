@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useState, useEffect, useRef } from "react";
+import { postNewInvoice } from "@/lib/invoice-submit";
 import { useRouter } from "next/navigation";
 import { invalidatePaymentCaches } from "@/hooks/useCachedFetch";
 import {
@@ -388,10 +389,7 @@ export default function DirectBillPage() {
     setSubmitting(true);
     try {
       const user = getUserBusinessContext();
-      const res = await fetch("/api/invoices", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
+      const res = await postNewInvoice({
           businessId: distributionBusinessId,
           customerId,
           salesRepId: null, // Direct Distribution Bill - Not assigned to rep, uses continuous CHD direct sequence
@@ -407,7 +405,6 @@ export default function DirectBillPage() {
           userId: user?.id || null,
           performedByName: user?.name || null,
           performedByEmail: user?.email || null,
-        }),
       });
 
       const data = await res.json();
