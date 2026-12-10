@@ -5,6 +5,55 @@ import { triggerAgencyBillsForInvoice } from "@/app/lib/inter-branch-billing";
 import { BUSINESS_IDS } from "@/app/config/business-constants";
 import { createServerClient } from "@supabase/ssr";
 import { cookies } from "next/headers";
+import { createSupabaseServerClient } from "@/lib/supabase-server";
+import { evaluatePayToLorryPromisesForLoad, PayToLorryPromiseResult } from "@/lib/customer-overdue";
+import { sendPushToAdmins } from "@/lib/push-notify";
+
+/**
+ * After a load closes: mark each "pay to lorry" promise on it kept or broken.
+ * Broken ones end the unlock, ban the customer from "pay to lorry", and alert Admin.
+ */
+async function checkPayToLorryPromisesOnClose(loadId: string): Promise<PayToLorryPromiseResult[]> {
+  const { data: deliveredOrders } = await supabaseAdmin
+    .from("orders")
+    .select("id")
+    .eq("load_id", loadId)
+    .eq("status", "Delivered");
+  const orderIds = (deliveredOrders || []).map((o: any) => o.id);
+  if (orderIds.length === 0) return [];
+
+  const { data: invs } = await supabaseAdmin.from("invoices").select("id").in("order_id", orderIds);
+  const deliveredInvoiceIds = (invs || []).map((i: any) => i.id);
+
+  let closedByName: string | null = null;
+  try {
+    const supabase = await createSupabaseServerClient();
+    const { data: { user } } = await supabase.auth.getUser();
+    if (user) {
+      const { data: prof } = await supabaseAdmin.from("profiles").select("full_name").eq("id", user.id).maybeSingle();
+      closedByName = prof?.full_name || null;
+    }
+  } catch {}
+
+  const results = await evaluatePayToLorryPromisesForLoad({ loadId, deliveredInvoiceIds, closedByName });
+
+  const broken = results.filter((r) => r.outcome === "broken");
+  if (broken.length > 0) {
+    const lines = broken.map(
+      (b) =>
+        `${b.customerName || "Customer"}: ${b.unpaidBills.map((x) => x.invoiceNo).join(", ")} (LKR ${b.unpaidBills
+          .reduce((s, x) => s + x.dueAmount, 0)
+          .toLocaleString()})`
+    );
+    await sendPushToAdmins({
+      title: `Pay to lorry promise broken (${broken.length})`,
+      body: `Lorry came back without the promised money. ${lines.join(" · ")}`,
+      tag: `pay-to-lorry-broken-${loadId}`,
+      route: "/dashboard/admin/invoices/unlock-requests",
+    });
+  }
+  return results;
+}
 
 const CHAMPIKA_BUSINESS_IDS = [
   BUSINESS_IDS.CHAMPIKA_RETAIL,
@@ -320,6 +369,15 @@ export async function POST(request: NextRequest) {
         .eq("id", loadId);
 
       if (loadError) throw loadError;
+
+      // "Pay to lorry": judge the promises of invoices delivered on this load
+      let payToLorry: PayToLorryPromiseResult[] = [];
+      try {
+        payToLorry = await checkPayToLorryPromisesOnClose(loadId);
+      } catch (err) {
+        console.error("Pay to lorry promise check failed (non-critical):", err);
+      }
+      return NextResponse.json({ message: "Reconciliation successful", payToLorry });
     }
 
     return NextResponse.json({ message: "Reconciliation successful" });

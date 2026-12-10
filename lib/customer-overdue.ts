@@ -1,6 +1,10 @@
 import { supabaseAdmin } from "@/lib/supabase-admin";
 import { BUSINESS_IDS } from "@/app/config/business-constants";
-import { PAY_ON_DELIVERY_MAX_INVOICES, PAY_ON_DELIVERY_VALID_HOURS } from "@/lib/customer-unlock-constants";
+import {
+  PAY_ON_DELIVERY_MAX_INVOICES,
+  PAY_ON_DELIVERY_VALID_HOURS,
+  PAY_ON_DELIVERY_BROKEN_BAN_DAYS,
+} from "@/lib/customer-unlock-constants";
 
 export type CustomerUnlockType = "one_time" | "7_days" | "14_days" | "pay_on_delivery";
 
@@ -17,7 +21,7 @@ export interface PromisedLorryInvoice {
   daysOverdue: number;
 }
 
-export { PAY_ON_DELIVERY_MAX_INVOICES, PAY_ON_DELIVERY_VALID_HOURS };
+export { PAY_ON_DELIVERY_MAX_INVOICES, PAY_ON_DELIVERY_VALID_HOURS, PAY_ON_DELIVERY_BROKEN_BAN_DAYS };
 
 /** Max invoices an unlock allows (null = unlimited within its time window). */
 export function getUnlockInvoiceLimit(type?: string | null): number | null {
@@ -81,6 +85,24 @@ export interface PendingCustomerUnlock {
   requestedByName?: string;
 }
 
+export interface OpenPayToLorryPromise {
+  requestId: string;
+  requestedAt: string;
+  requestedByName?: string | null;
+  /** Promised bills that are still unpaid. */
+  unpaidBills: Array<{ id: string; invoiceNo: string; dueAmount: number }>;
+  unpaidTotal: number;
+}
+
+export interface PayToLorryBan {
+  requestId: string;
+  brokenAt: string;
+  /** "pay to lorry" is allowed again after this time. */
+  until: string;
+  requestedByName?: string | null;
+  unpaidBills: Array<{ id: string; invoiceNo: string; dueAmount: number }>;
+}
+
 export interface CustomerOverdueStatusResult {
   customerId: string;
   customerName: string;
@@ -93,6 +115,13 @@ export interface CustomerOverdueStatusResult {
   overdueInvoices: OverdueInvoiceDetail[];
   activeUnlock: ActiveCustomerUnlock | null;
   pendingRequest: PendingCustomerUnlock | null;
+  /**
+   * An earlier "pay to lorry" promise whose bills are not all paid yet. While set, a new
+   * "pay to lorry" unlock is not allowed for this customer — only Admin can unlock.
+   */
+  openPayToLorryPromise?: OpenPayToLorryPromise | null;
+  /** Set while the customer is banned from "pay to lorry" after a broken promise. */
+  payToLorryBan?: PayToLorryBan | null;
   isFeatureDisabled?: boolean;
   isUserExempt?: boolean;
   enforcementMode?: "enforced" | "globally_disabled" | "user_exempt" | "business_exempt" | "walkin_exempt";
@@ -583,6 +612,49 @@ export async function checkCustomerOverdueStatus(
     }
   }
 
+  // 3c. One open "pay to lorry" promise per customer: a new one is allowed only after every
+  // bill promised earlier is paid. A promised bill still in the overdue list is unpaid.
+  let openPayToLorryPromise: OpenPayToLorryPromise | null = null;
+  for (const req of allRequests) {
+    if (req.unlock_type !== "pay_on_delivery" || req.status === "rejected") continue;
+    const unpaidBills = getPromisedInvoices(req)
+      .map((p) => overdueInvoices.find((o) => o.id === p.id))
+      .filter((o): o is OverdueInvoiceDetail => Boolean(o))
+      .map((o) => ({ id: o.id, invoiceNo: o.invoiceNo, dueAmount: o.dueAmount }));
+    if (unpaidBills.length === 0) continue;
+    if (!openPayToLorryPromise || new Date(req.created_at) > new Date(openPayToLorryPromise.requestedAt)) {
+      openPayToLorryPromise = {
+        requestId: req.id,
+        requestedAt: req.created_at,
+        requestedByName: req.requested_by_name,
+        unpaidBills,
+        unpaidTotal: Math.round(unpaidBills.reduce((s, b) => s + b.dueAmount, 0) * 100) / 100,
+      };
+    }
+  }
+
+  // 3d. Broken promise ban: no "pay to lorry" for PAY_ON_DELIVERY_BROKEN_BAN_DAYS after the
+  // lorry came back without the promised money.
+  let payToLorryBan: PayToLorryBan | null = null;
+  for (const req of allRequests) {
+    if (req.unlock_type !== "pay_on_delivery" || req.status === "rejected") continue;
+    const details = (req.overdue_details as any) || {};
+    if (details.promise_status !== "broken" || !details.broken_at) continue;
+    const until = new Date(
+      new Date(details.broken_at).getTime() + PAY_ON_DELIVERY_BROKEN_BAN_DAYS * 24 * 60 * 60 * 1000
+    );
+    if (until <= now) continue;
+    if (!payToLorryBan || until > new Date(payToLorryBan.until)) {
+      payToLorryBan = {
+        requestId: req.id,
+        brokenAt: details.broken_at,
+        until: until.toISOString(),
+        requestedByName: req.requested_by_name,
+        unpaidBills: Array.isArray(details.promise_unpaid_bills) ? details.promise_unpaid_bills : [],
+      };
+    }
+  }
+
   // 4. Check system configuration and user-specific exemption rules
   const blockingConfig = await getOverdueBlockingConfig();
   const { isEnforced, reason: enforcementMode } = isOverdueBlockingEnforcedForUser(
@@ -627,6 +699,8 @@ export async function checkCustomerOverdueStatus(
     overdueInvoices,
     activeUnlock,
     pendingRequest,
+    openPayToLorryPromise,
+    payToLorryBan,
     isFeatureDisabled: enforcementMode === "globally_disabled",
     isUserExempt: enforcementMode === "user_exempt",
     enforcementMode,
@@ -912,7 +986,12 @@ async function recordPayToLorryInvoice(unlockId: string, invoiceId: string): Pro
     if (!usedIds.includes(invoiceId)) usedIds.push(invoiceId);
     const nowIso = new Date().toISOString();
     return {
-      status: (usedIds.length >= PAY_ON_DELIVERY_MAX_INVOICES ? "used" : "approved") as CustomerUnlockStatus,
+      // A broken/expired unlock stays ended; otherwise it is used up at the invoice limit
+      status: (rec.status !== "approved"
+        ? rec.status
+        : usedIds.length >= PAY_ON_DELIVERY_MAX_INVOICES
+        ? "used"
+        : "approved") as CustomerUnlockStatus,
       used_at: nowIso,
       used_in_invoice_id: rec.used_in_invoice_id || invoiceId, // first invoice
       overdue_details: { ...((rec.overdue_details as Record<string, unknown>) || {}), used_invoice_ids: usedIds },
@@ -920,29 +999,171 @@ async function recordPayToLorryInvoice(unlockId: string, invoiceId: string): Pro
     };
   };
 
+  await updateUnlockRecordSafely(unlockId, apply);
+}
+
+/**
+ * Read-modify-write of one unlock record without losing a change made at the same moment:
+ * the write only lands if `updated_at` is unchanged since the read, otherwise it re-reads
+ * and tries again. Falls back to the settings store when the table is unavailable.
+ */
+async function updateUnlockRecordSafely(
+  unlockId: string,
+  apply: (rec: CustomerUnlockRequestRecord) => Partial<CustomerUnlockRequestRecord> | null
+): Promise<boolean> {
+  let tableAvailable = false;
   try {
-    const { data, error } = await supabaseAdmin
-      .from("customer_unlock_requests")
-      .select("*")
-      .eq("id", unlockId)
-      .maybeSingle();
-    if (!error && data) {
-      await supabaseAdmin
+    for (let attempt = 0; attempt < 6; attempt++) {
+      const { data, error } = await supabaseAdmin
         .from("customer_unlock_requests")
-        .update(apply(data as CustomerUnlockRequestRecord))
+        .select("*")
+        .eq("id", unlockId)
+        .maybeSingle();
+      if (error || !data) break;
+      tableAvailable = true;
+
+      const changes = apply(data as CustomerUnlockRequestRecord);
+      if (!changes) return true; // nothing to change
+
+      // Always move updated_at forward so a concurrent writer sees the change
+      const nextUpdatedAt = new Date(
+        Math.max(Date.now(), new Date(data.updated_at || 0).getTime() + 1)
+      ).toISOString();
+      let query = supabaseAdmin
+        .from("customer_unlock_requests")
+        .update({ ...changes, updated_at: nextUpdatedAt })
         .eq("id", unlockId);
-      return;
+      query = data.updated_at ? query.eq("updated_at", data.updated_at) : query.is("updated_at", null);
+      const { data: written, error: writeErr } = await query.select("id");
+      if (writeErr) throw writeErr;
+      if (written && written.length > 0) return true;
+      // Someone else changed the record in between — read again and retry
+      await new Promise((r) => setTimeout(r, 40 + Math.random() * 80));
     }
-  } catch {}
+    if (tableAvailable) {
+      console.error(`Unlock ${unlockId}: gave up after repeated concurrent changes`);
+      return false;
+    }
+  } catch (err) {
+    if (tableAvailable) {
+      console.error("Failed to update unlock record:", err);
+      return false;
+    }
+  }
 
   try {
     const existing = await getRequestsFromSettings();
     const idx = existing.findIndex((r) => r.id === unlockId);
     if (idx !== -1) {
-      existing[idx] = { ...existing[idx], ...apply(existing[idx]) };
+      const changes = apply(existing[idx]);
+      if (!changes) return true;
+      existing[idx] = { ...existing[idx], ...changes, updated_at: new Date().toISOString() };
       await saveRequestsToSettings(existing);
+      return true;
     }
   } catch {}
+  return false;
+}
+
+/** Promise outcome stored in overdue_details.promise_status by the load reconciliation. */
+export type PayToLorryPromiseStatus = "kept" | "broken";
+
+export interface PayToLorryPromiseResult {
+  requestId: string;
+  customerId: string;
+  customerName: string | null;
+  requestedByName: string | null;
+  outcome: PayToLorryPromiseStatus;
+  unpaidBills: Array<{ id: string; invoiceNo: string; dueAmount: number }>;
+}
+
+/**
+ * Load closed: judge every "pay to lorry" promise whose new invoice was DELIVERED on this load.
+ * All promised bills paid → "kept". Any still unpaid → "broken": the unlock ends at once (status
+ * expired), and the customer cannot use "pay to lorry" for PAY_ON_DELIVERY_BROKEN_BAN_DAYS.
+ * Promises already judged are left as they are.
+ */
+export async function evaluatePayToLorryPromisesForLoad(params: {
+  loadId: string;
+  deliveredInvoiceIds: string[];
+  closedByName?: string | null;
+}): Promise<PayToLorryPromiseResult[]> {
+  const delivered = new Set(params.deliveredInvoiceIds);
+  if (delivered.size === 0) return [];
+
+  const { data: unlocks, error } = await supabaseAdmin
+    .from("customer_unlock_requests")
+    .select("*")
+    .eq("unlock_type", "pay_on_delivery")
+    .neq("status", "rejected");
+  if (error || !unlocks) return [];
+
+  const relevant = (unlocks as CustomerUnlockRequestRecord[]).filter(
+    (u) =>
+      !(u.overdue_details as any)?.promise_status &&
+      getUsedInvoiceIds(u).some((id) => delivered.has(id))
+  );
+  if (relevant.length === 0) return [];
+
+  const billIds = Array.from(new Set(relevant.flatMap((u) => getPromisedInvoices(u).map((p) => p.id))));
+  const billMap = new Map<string, { due: number; paid: boolean; invoiceNo: string }>();
+  if (billIds.length > 0) {
+    const { data: bills } = await supabaseAdmin
+      .from("invoices")
+      .select("id, invoice_no, manual_invoice_no, status, due_amount, total_amount, paid_amount")
+      .in("id", billIds);
+    (bills || []).forEach((b: any) => {
+      const due = Number(b.due_amount ?? Math.max(0, Number(b.total_amount || 0) - Number(b.paid_amount || 0)));
+      billMap.set(b.id, {
+        due: Math.round(due * 100) / 100,
+        paid: b.status === "Paid" || due <= 0.01,
+        invoiceNo: b.manual_invoice_no || b.invoice_no || "",
+      });
+    });
+  }
+
+  const results: PayToLorryPromiseResult[] = [];
+  const nowIso = new Date().toISOString();
+  for (const u of relevant) {
+    const unpaidBills = getPromisedInvoices(u)
+      .map((p) => {
+        const b = billMap.get(p.id);
+        // A deleted bill counts as settled
+        if (!b || b.paid) return null;
+        return { id: p.id, invoiceNo: b.invoiceNo || p.invoiceNo, dueAmount: b.due };
+      })
+      .filter((x): x is { id: string; invoiceNo: string; dueAmount: number } => Boolean(x));
+    const outcome: PayToLorryPromiseStatus = unpaidBills.length > 0 ? "broken" : "kept";
+
+    const ok = await updateUnlockRecordSafely(u.id, (rec) => {
+      const details = (rec.overdue_details as Record<string, unknown>) || {};
+      if (details.promise_status) return null; // judged by another close meanwhile
+      return {
+        // Broken: end the unlock now so no more invoices can be made under it
+        status: outcome === "broken" && rec.status === "approved" ? "expired" : rec.status,
+        overdue_details: {
+          ...details,
+          promise_status: outcome,
+          promise_checked_at: nowIso,
+          promise_load_id: params.loadId,
+          promise_checked_by: params.closedByName || null,
+          promise_unpaid_bills: unpaidBills,
+          ...(outcome === "broken" ? { broken_at: nowIso } : {}),
+        },
+      };
+    });
+    if (ok) {
+      results.push({
+        requestId: u.id,
+        customerId: u.customer_id,
+        customerName: u.customer_name || null,
+        requestedByName: u.requested_by_name || null,
+        outcome,
+        unpaidBills,
+      });
+    }
+  }
+  return results;
 }
 
 /**

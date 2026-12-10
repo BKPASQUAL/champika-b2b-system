@@ -236,22 +236,58 @@ export async function GET(
 
     // B4. "Pay to lorry" promises: invoices on this load created under a pay-to-lorry unlock,
     // and the overdue bills the customer promised to pay to the driver.
+    type PromisedWithState = PromisedLorryInvoice & { currentDue: number; collected: number; isPaid: boolean };
     const payToLorryByInvoice: Record<
       string,
       { requestedByName: string | null; reason: string; createdAt: string; promised: PromisedLorryInvoice[] }
     > = {};
+    // One entry per promise, for the "Promised vs Collected" panel on reconciliation
+    const payToLorryPromises: Array<{
+      unlockId: string;
+      customerId: string;
+      customerName: string | null;
+      requestedByName: string | null;
+      createdAt: string;
+      invoiceNos: string[];
+      promised: PromisedWithState[];
+      promisedTotal: number;
+      collectedTotal: number;
+      /** Set once the load was closed: kept / broken */
+      promiseStatus: "kept" | "broken" | null;
+    }> = [];
     const promisedBillIds = new Set<string>();
     const loadInvoiceIds = new Set(Object.values(invoicesMap).map((i) => i.id));
     if (loadInvoiceIds.size > 0 && customerIds.length > 0) {
       // One unlock can cover up to 4 invoices, so match on every invoice it was used for
       const { data: lorryUnlocks } = await supabaseAdmin
         .from("customer_unlock_requests")
-        .select("used_in_invoice_id, requested_by_name, reason, created_at, overdue_details")
+        .select("id, customer_id, customer_name, status, used_in_invoice_id, requested_by_name, reason, created_at, overdue_details")
         .eq("unlock_type", "pay_on_delivery")
+        .neq("status", "rejected")
         .in("customer_id", customerIds);
-      (lorryUnlocks || []).forEach((u: any) => {
-        const onThisLoad = getUsedInvoiceIds(u).filter((invId) => loadInvoiceIds.has(invId));
-        if (onThisLoad.length === 0) return;
+
+      const onLoad = (lorryUnlocks || [])
+        .map((u: any) => ({ u, onThisLoad: getUsedInvoiceIds(u).filter((invId) => loadInvoiceIds.has(invId)) }))
+        .filter((x) => x.onThisLoad.length > 0);
+
+      // Current balance of every promised bill (to show what was collected)
+      const billIds = Array.from(new Set(onLoad.flatMap(({ u }) => getPromisedInvoices(u).map((p) => p.id))));
+      const billNow = new Map<string, { due: number; paid: boolean }>();
+      if (billIds.length > 0) {
+        const { data: bills } = await supabaseAdmin
+          .from("invoices")
+          .select("id, status, due_amount, total_amount, paid_amount")
+          .in("id", billIds);
+        (bills || []).forEach((b: any) => {
+          const due = Number(b.due_amount ?? Math.max(0, Number(b.total_amount || 0) - Number(b.paid_amount || 0)));
+          billNow.set(b.id, { due: Math.round(due * 100) / 100, paid: b.status === "Paid" || due <= 0.01 });
+        });
+      }
+      const invNoById = new Map<string, string>(
+        Object.values(invoicesMap).map((i) => [i.id, i.invoice_no] as [string, string])
+      );
+
+      onLoad.forEach(({ u, onThisLoad }) => {
         const promised = getPromisedInvoices(u);
         promised.forEach((p) => promisedBillIds.add(p.id));
         onThisLoad.forEach((invId) => {
@@ -261,6 +297,30 @@ export async function GET(
             createdAt: u.created_at,
             promised,
           };
+        });
+
+        const withState: PromisedWithState[] = promised.map((p) => {
+          const now = billNow.get(p.id);
+          const currentDue = now ? (now.paid ? 0 : now.due) : 0;
+          return {
+            ...p,
+            currentDue,
+            collected: Math.max(0, Math.round((p.dueAmount - currentDue) * 100) / 100),
+            isPaid: now ? now.paid : true,
+          };
+        });
+        const status = (u.overdue_details as any)?.promise_status;
+        payToLorryPromises.push({
+          unlockId: u.id,
+          customerId: u.customer_id,
+          customerName: u.customer_name || null,
+          requestedByName: u.requested_by_name || null,
+          createdAt: u.created_at,
+          invoiceNos: onThisLoad.map((id) => invNoById.get(id) || "").filter(Boolean),
+          promised: withState,
+          promisedTotal: Math.round(withState.reduce((s, p) => s + p.dueAmount, 0) * 100) / 100,
+          collectedTotal: Math.round(withState.reduce((s, p) => s + p.collected, 0) * 100) / 100,
+          promiseStatus: status === "kept" || status === "broken" ? status : null,
         });
       });
     }
@@ -272,6 +332,7 @@ export async function GET(
 
     // 3. Format Response
     const formattedResponse = {
+      payToLorryPromises,
       id: loadingSheet.id,
       loadId: loadingSheet.load_id,
       lorryNumber: loadingSheet.lorry_number,

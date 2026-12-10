@@ -78,6 +78,7 @@ import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { ExpenseFormDialog } from "@/app/dashboard/admin/expenses/_components/ExpenseDialogs";
 import { ExpenseFormData } from "@/app/dashboard/admin/expenses/types";
 import { cn } from "@/lib/utils";
+import { PayToLorryReconcilePanel } from "@/components/PayToLorryReconcilePanel";
 import { BUSINESS_IDS } from "@/app/config/business-constants";
 import { getOrderPortal } from "@/app/dashboard/office/distribution/orders/_components/useOrderPortal";
 
@@ -207,6 +208,23 @@ export default function OfficeReconcileLoadPage({
   const [loading, setLoading] = useState(true);
   const [submitting, setSubmitting] = useState(false);
   const [loadDetails, setLoadDetails] = useState<any>(null);
+  const [refreshingPromises, setRefreshingPromises] = useState(false);
+
+  // "Pay to lorry": reload promised vs collected after payments are entered
+  const refreshPromises = async () => {
+    setRefreshingPromises(true);
+    try {
+      const r = await fetch(`/api/orders/loading/history/${id}`, { cache: "no-store" });
+      if (r.ok) {
+        const d = await r.json();
+        setLoadDetails((prev: any) => (prev ? { ...prev, payToLorryPromises: d.payToLorryPromises || [] } : d));
+      }
+    } catch {
+      toast.error("Could not refresh pay to lorry collections");
+    } finally {
+      setRefreshingPromises(false);
+    }
+  };
   const [orders, setOrders] = useState<OrderItem[]>([]);
   const [loadExpenses, setLoadExpenses] = useState<ExpenseItem[]>([]);
   const [currentUser, setCurrentUser] = useState<{ id: string; name: string } | null>(null);
@@ -488,6 +506,18 @@ export default function OfficeReconcileLoadPage({
         body: JSON.stringify(payload),
       });
       if (!res.ok) throw new Error();
+      const closeResult = await res.json().catch(() => ({}));
+
+      // "Pay to lorry" promises judged on close
+      const broken = (closeResult?.payToLorry || []).filter((p: any) => p.outcome === "broken");
+      if (broken.length > 0) {
+        toast.error(
+          `Pay to lorry promise broken: ${broken
+            .map((b: any) => b.customerName || "Customer")
+            .join(", ")}. Customer locked and Admin notified.`,
+          { duration: 10000 }
+        );
+      }
 
       // File cancel requests (order is in Loading now, so the API accepts it)
       const failed: string[] = [];
@@ -1117,7 +1147,13 @@ export default function OfficeReconcileLoadPage({
           </div>
 
           {/* Right: Order Table */}
-          <div className="lg:col-span-2 min-w-0">
+          <div className="lg:col-span-2 min-w-0 space-y-4 sm:space-y-5">
+            <PayToLorryReconcilePanel
+              promises={loadDetails?.payToLorryPromises || []}
+              isCompleted={isCompleted}
+              onRefresh={refreshPromises}
+              refreshing={refreshingPromises}
+            />
             <Card>
               <CardHeader className="pb-3">
                 <div className="flex flex-col sm:flex-row sm:items-start sm:justify-between gap-2">

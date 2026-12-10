@@ -57,6 +57,7 @@ import { toast } from "sonner";
 import Link from "next/link";
 import { cn } from "@/lib/utils";
 import { CustomerUnlockRequestRecord, CustomerUnlockType, OverdueBlockingConfig } from "@/lib/customer-overdue";
+import { PAY_ON_DELIVERY_BROKEN_BAN_DAYS } from "@/lib/customer-unlock-constants";
 
 interface InvoiceUnlockRequest {
   id: string;
@@ -465,8 +466,16 @@ export default function AdminInvoiceUnlockRequestsPage() {
 
   const pendingCustRequests = customerRequests.filter((r) => r.status === "pending");
   const processedCustRequests = customerRequests.filter((r) => r.status !== "pending");
-  const payToLorryRequests = customerRequests.filter((r) => r.unlock_type === "pay_on_delivery");
+  // System-cancelled duplicates (made at the same moment) are left out
+  const payToLorryRequests = customerRequests.filter(
+    (r) => r.unlock_type === "pay_on_delivery" && r.status !== "rejected"
+  );
   const payToLorryNotPaid = payToLorryRequests.filter((r) => r.pay_to_lorry && !r.pay_to_lorry.allPaid).length;
+  const promiseStatusOf = (r: { overdue_details?: Record<string, unknown> | null }) =>
+    ((r.overdue_details as any)?.promise_status as "kept" | "broken" | undefined) || null;
+  const payToLorryBroken = payToLorryRequests.filter(
+    (r) => promiseStatusOf(r) === "broken" && !r.pay_to_lorry?.allPaid
+  ).length;
 
   const pendingInvRequests = invoiceRequests.filter((r) => r.status === "pending");
   const processedInvRequests = invoiceRequests.filter((r) => r.status !== "pending");
@@ -784,11 +793,18 @@ export default function AdminInvoiceUnlockRequestsPage() {
                     delivery lorry. Each overdue bill can be used only once. Check that the promised bills were paid.
                   </CardDescription>
                 </div>
-                {payToLorryNotPaid > 0 && (
-                  <Badge className="bg-amber-500 hover:bg-amber-600 text-white font-semibold">
-                    {payToLorryNotPaid} not paid yet
-                  </Badge>
-                )}
+                <div className="flex items-center gap-1.5 flex-wrap">
+                  {payToLorryBroken > 0 && (
+                    <Badge className="bg-red-600 hover:bg-red-700 text-white font-semibold">
+                      {payToLorryBroken} broken promise{payToLorryBroken > 1 ? "s" : ""}
+                    </Badge>
+                  )}
+                  {payToLorryNotPaid > 0 && (
+                    <Badge className="bg-amber-500 hover:bg-amber-600 text-white font-semibold">
+                      {payToLorryNotPaid} not paid yet
+                    </Badge>
+                  )}
+                </div>
               </div>
             </CardHeader>
             <CardContent className="pt-4">
@@ -906,8 +922,26 @@ export default function AdminInvoiceUnlockRequestsPage() {
                               )}
                             </TableCell>
                             <TableCell>
-                              {track?.allPaid ? (
-                                <Badge className="bg-emerald-600 text-white text-[10px]">Collected</Badge>
+                              {promiseStatusOf(req) === "broken" ? (
+                                <div className="space-y-0.5">
+                                  <Badge className="bg-red-600 text-white text-[10px]">Broken</Badge>
+                                  <span className="block text-[10px] text-red-800">
+                                    Lorry came back without the money
+                                    {(req.overdue_details as any)?.broken_at
+                                      ? ` on ${new Date((req.overdue_details as any).broken_at).toLocaleDateString("en-GB")}`
+                                      : ""}
+                                    . No pay to lorry for {PAY_ON_DELIVERY_BROKEN_BAN_DAYS} days.
+                                  </span>
+                                  {track?.allPaid ? (
+                                    <span className="block text-[10px] font-semibold text-emerald-700">Paid later</span>
+                                  ) : (
+                                    <span className="block text-[10px] font-mono text-red-700">LKR {fmt(stillDue)} due</span>
+                                  )}
+                                </div>
+                              ) : track?.allPaid ? (
+                                <Badge className="bg-emerald-600 text-white text-[10px]">
+                                  {promiseStatusOf(req) === "kept" ? "Kept · Collected" : "Collected"}
+                                </Badge>
                               ) : (
                                 <div className="space-y-0.5">
                                   <Badge className="bg-amber-500 text-white text-[10px]">Not paid yet</Badge>

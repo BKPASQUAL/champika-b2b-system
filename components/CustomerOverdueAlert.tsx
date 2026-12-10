@@ -37,7 +37,11 @@ import {
 } from "@/components/ui/select";
 import { toast } from "sonner";
 import type { CustomerOverdueStatusResult, CustomerUnlockType, OverdueInvoiceDetail } from "@/lib/customer-overdue";
-import { PAY_ON_DELIVERY_MAX_INVOICES } from "@/lib/customer-unlock-constants";
+import {
+  PAY_ON_DELIVERY_MAX_INVOICES,
+  PAY_ON_DELIVERY_MIN_SHARE,
+  checkPayToLorryCoverage,
+} from "@/lib/customer-unlock-constants";
 
 interface InvoiceDetailModalData {
   id: string;
@@ -230,6 +234,10 @@ export function CustomerOverdueAlert({
 
   // Case 2: Customer has 60+ days overdue bills and is BLOCKED
   if (status.hasOverdue && status.isBlocked) {
+    // "Pay to lorry" is not allowed while an earlier promise is unpaid or after a broken one
+    const lorryBlocked = Boolean(status.openPayToLorryPromise || status.payToLorryBan);
+    const coverage = checkPayToLorryCoverage(status.overdueInvoices, promisedIds);
+
     const handleRequestSubmit = async () => {
       if (!reason.trim()) {
         toast.error("Please enter a reason for the unlock request");
@@ -237,6 +245,10 @@ export function CustomerOverdueAlert({
       }
       if (isPayToLorry && promisedIds.length === 0) {
         toast.error("Select the overdue bill(s) the customer will pay to the lorry");
+        return;
+      }
+      if (isPayToLorry && !coverage.ok) {
+        toast.error(coverage.message || "Promise does not cover enough of the overdue amount");
         return;
       }
 
@@ -517,13 +529,71 @@ export function CustomerOverdueAlert({
                 </Select>
               </div>
 
+              {/* Pay to lorry: banned after a broken promise */}
+              {isPayToLorry && status.payToLorryBan && (
+                <div className="text-[11px] text-red-900 bg-red-50 border border-red-300 rounded-md p-2.5 space-y-1.5">
+                  <p className="font-semibold">
+                    Not allowed: this customer broke a &quot;pay to lorry&quot; promise on{" "}
+                    {new Date(status.payToLorryBan.brokenAt).toLocaleDateString("en-GB")} (the lorry came back
+                    without the money).
+                  </p>
+                  {status.payToLorryBan.unpaidBills.length > 0 && (
+                    <ul className="space-y-0.5">
+                      {status.payToLorryBan.unpaidBills.map((b) => (
+                        <li key={b.id} className="flex justify-between gap-2 font-mono">
+                          <span>{b.invoiceNo}</span>
+                          <span className="font-bold text-red-700">LKR {fmt(b.dueAmount)}</span>
+                        </li>
+                      ))}
+                    </ul>
+                  )}
+                  <p>
+                    &quot;Pay to lorry&quot; is blocked until{" "}
+                    <b>{new Date(status.payToLorryBan.until).toLocaleDateString("en-GB")}</b>. Choose another
+                    option to ask Admin.
+                  </p>
+                </div>
+              )}
+
+              {/* Pay to lorry: an earlier promise is still unpaid, so a new one is not allowed */}
+              {isPayToLorry && !status.payToLorryBan && status.openPayToLorryPromise && (
+                <div className="text-[11px] text-amber-900 bg-amber-50 border border-amber-300 rounded-md p-2.5 space-y-1.5">
+                  <p className="font-semibold">
+                    Not allowed: this customer promised to pay the lorry on{" "}
+                    {new Date(status.openPayToLorryPromise.requestedAt).toLocaleDateString("en-GB")}
+                    {status.openPayToLorryPromise.requestedByName
+                      ? ` (by ${status.openPayToLorryPromise.requestedByName})`
+                      : ""}{" "}
+                    but has not paid yet.
+                  </p>
+                  <ul className="space-y-0.5">
+                    {status.openPayToLorryPromise.unpaidBills.map((b) => (
+                      <li key={b.id} className="flex justify-between gap-2 font-mono">
+                        <span>{b.invoiceNo}</span>
+                        <span className="font-bold text-red-700">LKR {fmt(b.dueAmount)}</span>
+                      </li>
+                    ))}
+                  </ul>
+                  <p>
+                    A new &quot;pay to lorry&quot; unlock is allowed only after these bills are paid. Choose
+                    another option to ask Admin.
+                  </p>
+                </div>
+              )}
+
               {/* Pay to lorry: choose promised bills */}
-              {isPayToLorry && (
+              {isPayToLorry && !lorryBlocked && (
                 <div className="space-y-2">
                   <Label className="text-xs font-semibold flex items-center justify-between">
                     <span>Bills the customer will pay to the lorry</span>
                     <span className="text-[10px] text-muted-foreground">Select at least 1</span>
                   </Label>
+                  <p className="text-[10px] text-slate-600 leading-snug">
+                    Must include the oldest bill
+                    {coverage.oldest ? <b className="font-mono"> {coverage.oldest.invoiceNo}</b> : null}, or add up
+                    to at least <b>LKR {fmt(coverage.minAmount)}</b> ({Math.round(PAY_ON_DELIVERY_MIN_SHARE * 100)}% of
+                    the total overdue).
+                  </p>
                   <div className="space-y-1.5">
                     {status.overdueInvoices.map((inv) => {
                       const used = inv.payToLorryUsed;
@@ -551,7 +621,14 @@ export function CustomerOverdueAlert({
                           />
                           <div className="flex-1 min-w-0">
                             <div className="flex items-center justify-between gap-2 flex-wrap">
-                              <span className="font-mono font-bold text-slate-900">{inv.invoiceNo}</span>
+                              <span className="font-mono font-bold text-slate-900">
+                                {inv.invoiceNo}
+                                {coverage.oldest?.id === inv.id && (
+                                  <span className="ml-1.5 font-sans text-[9px] font-semibold uppercase tracking-wide text-red-700 bg-red-50 border border-red-200 rounded px-1 py-px">
+                                    Oldest
+                                  </span>
+                                )}
+                              </span>
                               <span className="font-mono font-bold text-red-700">LKR {fmt(inv.dueAmount)}</span>
                             </div>
                             <span className="text-[10px] text-muted-foreground">
@@ -575,7 +652,12 @@ export function CustomerOverdueAlert({
                       another option to ask Admin.
                     </p>
                   )}
-                  {promisedIds.length > 0 && (
+                  {promisedIds.length > 0 && !coverage.ok && (
+                    <p className="text-[11px] text-red-800 bg-red-50 border border-red-200 rounded-md p-2">
+                      {coverage.message}
+                    </p>
+                  )}
+                  {promisedIds.length > 0 && coverage.ok && (
                     <p className="text-[11px] text-emerald-800 font-semibold">
                       Lorry to collect: LKR{" "}
                       {fmt(
@@ -637,7 +719,11 @@ export function CustomerOverdueAlert({
               <Button
                 size="sm"
                 onClick={handleRequestSubmit}
-                disabled={submitting || !reason.trim() || (isPayToLorry && promisedIds.length === 0)}
+                disabled={
+                  submitting ||
+                  !reason.trim() ||
+                  (isPayToLorry && (promisedIds.length === 0 || lorryBlocked || !coverage.ok))
+                }
                 className={`w-full sm:w-auto text-white ${
                   isPayToLorry ? "bg-emerald-600 hover:bg-emerald-700" : "bg-red-600 hover:bg-red-700"
                 }`}
