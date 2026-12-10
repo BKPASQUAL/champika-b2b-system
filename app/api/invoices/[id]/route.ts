@@ -3,7 +3,7 @@ import { supabaseAdmin } from "@/lib/supabase-admin";
 import { getSerialsByOrderItem } from "@/lib/order-serials";
 import { z } from "zod";
 import { BUSINESS_NAMES, BUSINESS_IDS } from "@/app/config/business-constants";
-import { checkCustomerOverdueStatus, markCustomerUnlockAsUsed } from "@/lib/customer-overdue";
+import { checkCustomerOverdueStatus, markCustomerUnlockAsUsed, isSingleUseUnlock } from "@/lib/customer-overdue";
 
 // --- Validation Schemas ---
 const invoiceItemSchema = z.object({
@@ -718,9 +718,9 @@ export async function PATCH(
     ]);
 
     // Consume One-Time Customer Unlock if update was made under authorization
-    if (overdueStatus?.activeUnlock?.id && overdueStatus.activeUnlock.unlockType === "one_time") {
+    if (overdueStatus?.activeUnlock?.id && isSingleUseUnlock(overdueStatus.activeUnlock.unlockType)) {
       try {
-        await markCustomerUnlockAsUsed(overdueStatus.activeUnlock.id, id);
+        await markCustomerUnlockAsUsed(overdueStatus.activeUnlock.id, id, overdueStatus.activeUnlock.unlockType);
       } catch (unlockErr) {
         console.error("Warning marking customer unlock as used on invoice update:", unlockErr);
       }

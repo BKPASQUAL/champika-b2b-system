@@ -2,6 +2,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { supabaseAdmin } from "@/lib/supabase-admin";
 import { z } from "zod";
+import { getPromisedInvoices, getUsedInvoiceIds, PromisedLorryInvoice } from "@/lib/customer-overdue";
 
 const updateLoadingSheetSchema = z.object({
   lorryNumber: z.string().min(1, "Lorry number is required").optional(),
@@ -233,6 +234,42 @@ export async function GET(
       });
     }
 
+    // B4. "Pay to lorry" promises: invoices on this load created under a pay-to-lorry unlock,
+    // and the overdue bills the customer promised to pay to the driver.
+    const payToLorryByInvoice: Record<
+      string,
+      { requestedByName: string | null; reason: string; createdAt: string; promised: PromisedLorryInvoice[] }
+    > = {};
+    const promisedBillIds = new Set<string>();
+    const loadInvoiceIds = new Set(Object.values(invoicesMap).map((i) => i.id));
+    if (loadInvoiceIds.size > 0 && customerIds.length > 0) {
+      // One unlock can cover up to 4 invoices, so match on every invoice it was used for
+      const { data: lorryUnlocks } = await supabaseAdmin
+        .from("customer_unlock_requests")
+        .select("used_in_invoice_id, requested_by_name, reason, created_at, overdue_details")
+        .eq("unlock_type", "pay_on_delivery")
+        .in("customer_id", customerIds);
+      (lorryUnlocks || []).forEach((u: any) => {
+        const onThisLoad = getUsedInvoiceIds(u).filter((invId) => loadInvoiceIds.has(invId));
+        if (onThisLoad.length === 0) return;
+        const promised = getPromisedInvoices(u);
+        promised.forEach((p) => promisedBillIds.add(p.id));
+        onThisLoad.forEach((invId) => {
+          payToLorryByInvoice[invId] = {
+            requestedByName: u.requested_by_name || null,
+            reason: u.reason || "",
+            createdAt: u.created_at,
+            promised,
+          };
+        });
+      });
+    }
+    Object.values(customerOutstandingMap).forEach((c) =>
+      c.unpaidInvoices.forEach((inv) => {
+        inv.promisedToLorry = promisedBillIds.has(inv.id);
+      })
+    );
+
     // 3. Format Response
     const formattedResponse = {
       id: loadingSheet.id,
@@ -285,6 +322,8 @@ export async function GET(
             orderId: order.order_id,
             invoiceId: invoiceDetails?.id || null,
             invoiceNo: invoiceDetails?.invoice_no || order.invoice_no || "N/A",
+            // Set when the invoice was created under a "pay to lorry" unlock
+            payToLorry: invoiceDetails?.id ? payToLorryByInvoice[invoiceDetails.id] || null : null,
             // Set when this order is a return-note pickup (printed as a return note)
             returnNoteNumber:
               (order.notes || "").match(/\[(?:RETURN_NOTE|DAMAGE_EXCHANGE|DAMAGE_RETURN):\s*([^\]]+)\]/)?.[1]?.trim() || null,

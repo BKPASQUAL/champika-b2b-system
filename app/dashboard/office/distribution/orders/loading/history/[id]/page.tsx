@@ -66,8 +66,10 @@ import {
   downloadLoadingOutstandingReport,
   printLoadingOutstandingReport,
   shareLoadingOutstandingReport,
+  printCollectionSlips,
+  downloadCollectionSlips,
 } from "@/app/dashboard/admin/orders/loading/history/print-loading-sheet";
-import { printBulkInvoices, generateReturnsSummaryHTML } from "@/app/dashboard/office/distribution/invoices/print-utils";
+import { printBulkInvoices, generateReturnsSummaryHTML, generateCollectionSummaryHTML } from "@/app/dashboard/office/distribution/invoices/print-utils";
 import { buildReturnNotesHtml } from "@/app/lib/return-note-print";
 import { getUserBusinessContext } from "@/app/middleware/businessAuth";
 import { cn } from "@/lib/utils";
@@ -160,6 +162,8 @@ export default function DistributionLoadingSheetDetailPage({
   const [printInvoicesOpen, setPrintInvoicesOpen] = useState(false);
   const [selectedPrintIds, setSelectedPrintIds] = useState<string[]>([]);
   const [includeReturnsSummary, setIncludeReturnsSummary] = useState(true);
+  // Invoice & Collection Summary page, printed before the invoices
+  const [includeCollectionSummary, setIncludeCollectionSummary] = useState(true);
   const [selectedReturnNotes, setSelectedReturnNotes] = useState<string[]>([]);
 
   const fetchDetails = async () => {
@@ -417,6 +421,7 @@ export default function DistributionLoadingSheetDetailPage({
               setSelectedReturnNotes(loadingSheet.orders.map((o) => o.returnNoteNumber).filter((x): x is string => !!x));
               const returnsExist = (loadingSheet.orders || []).some((o: any) => (o.returns || []).length > 0);
               setIncludeReturnsSummary(returnsExist);
+              setIncludeCollectionSummary(true);
               setPrintInvoicesOpen(true);
             }}
             className="bg-purple-100 text-purple-700 hover:bg-purple-200 border border-purple-200"
@@ -464,6 +469,34 @@ export default function DistributionLoadingSheetDetailPage({
               >
                 <Share2 className="w-4 h-4 text-red-600" />
                 <span>Share Outstanding PDF</span>
+              </DropdownMenuItem>
+            </DropdownMenuContent>
+          </DropdownMenu>
+          <DropdownMenu>
+            <DropdownMenuTrigger asChild>
+              <Button
+                variant="outline"
+                className="border-emerald-200 bg-emerald-50 text-emerald-700 hover:bg-emerald-100 hover:text-emerald-800 gap-1.5"
+              >
+                <Printer className="w-4 h-4 text-emerald-600" />
+                <span>Collection Slips</span>
+                <ChevronDown className="w-3.5 h-3.5 text-emerald-600 ml-0.5" />
+              </Button>
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align="end" className="w-64">
+              <DropdownMenuItem
+                onClick={() => printCollectionSlips(loadingSheet.id)}
+                className="cursor-pointer gap-2 text-emerald-700 focus:text-emerald-800 focus:bg-emerald-50"
+              >
+                <Printer className="w-4 h-4 text-emerald-600" />
+                <span>Print Half-Letter Slips</span>
+              </DropdownMenuItem>
+              <DropdownMenuItem
+                onClick={() => downloadCollectionSlips(loadingSheet.id)}
+                className="cursor-pointer gap-2 text-emerald-700 focus:text-emerald-800 focus:bg-emerald-50"
+              >
+                <Download className="w-4 h-4 text-emerald-600" />
+                <span>Download Half-Letter Slips</span>
               </DropdownMenuItem>
             </DropdownMenuContent>
           </DropdownMenu>
@@ -871,7 +904,7 @@ export default function DistributionLoadingSheetDetailPage({
               Print Invoices & Returns Summary
             </DialogTitle>
             <DialogDescription>
-              Select items to print. {selectedPrintIds.length + selectedReturnNotes.length + (includeReturnsSummary ? 1 : 0)} item(s) selected.
+              Select items to print. {selectedPrintIds.length + selectedReturnNotes.length + (includeReturnsSummary ? 1 : 0) + (includeCollectionSummary ? 1 : 0)} item(s) selected.
             </DialogDescription>
           </DialogHeader>
 
@@ -891,10 +924,12 @@ export default function DistributionLoadingSheetDetailPage({
                   setSelectedPrintIds([]);
                   setSelectedReturnNotes([]);
                   setIncludeReturnsSummary(false);
+                  setIncludeCollectionSummary(false);
                 } else {
                   setSelectedPrintIds(allIds);
                   setSelectedReturnNotes(allNotes);
                   setIncludeReturnsSummary(returnsExist);
+                  setIncludeCollectionSummary(true);
                 }
               }}
             >
@@ -907,6 +942,26 @@ export default function DistributionLoadingSheetDetailPage({
           </div>
 
           <div className="space-y-2 max-h-72 overflow-y-auto">
+            {/* Invoice & Collection Summary (printed first, before the invoices) */}
+            <div
+              onClick={() => setIncludeCollectionSummary((prev) => !prev)}
+              className={`flex items-center gap-3 rounded-lg border px-3 py-2.5 cursor-pointer transition-colors ${
+                includeCollectionSummary ? "border-emerald-400 bg-emerald-50/60" : "border-slate-200 hover:border-emerald-200 hover:bg-slate-50"
+              }`}
+            >
+              <Checkbox checked={includeCollectionSummary} onCheckedChange={() => {}} onClick={(e) => e.stopPropagation()} />
+              <div className="flex-1 min-w-0">
+                <p className="text-sm font-bold text-emerald-950 flex items-center gap-1.5">
+                  <FileText className="w-4 h-4 text-emerald-600 shrink-0" />
+                  Invoice & Collection Summary
+                </p>
+                <p className="text-xs text-emerald-700 font-medium">All invoices, old bills due & pay-to-lorry (prints first)</p>
+              </div>
+              <Badge className="bg-emerald-200 text-emerald-800 hover:bg-emerald-200 border-none text-[10px] shrink-0">
+                Summary
+              </Badge>
+            </div>
+
             {/* Customer Exchange & Return Items Summary Option (Shown at top) */}
             {(loadingSheet.orders || []).some((o: any) => (o.returns || []).length > 0) && (
               <div
@@ -993,7 +1048,7 @@ export default function DistributionLoadingSheetDetailPage({
           <DialogFooter>
             <Button variant="outline" onClick={() => setPrintInvoicesOpen(false)}>Cancel</Button>
             <Button
-              disabled={(selectedPrintIds.length === 0 && selectedReturnNotes.length === 0 && !includeReturnsSummary) || printingInvoices}
+              disabled={(selectedPrintIds.length === 0 && selectedReturnNotes.length === 0 && !includeReturnsSummary && !includeCollectionSummary) || printingInvoices}
               onClick={async () => {
                 setPrintingInvoices(true);
                 let extraHtml = "";
@@ -1003,7 +1058,9 @@ export default function DistributionLoadingSheetDetailPage({
                 if (includeReturnsSummary && loadingSheet) {
                   extraHtml += generateReturnsSummaryHTML(loadingSheet);
                 }
-                await printBulkInvoices(selectedPrintIds, "distribution", extraHtml);
+                const leadingHtml =
+                  includeCollectionSummary && loadingSheet ? generateCollectionSummaryHTML(loadingSheet) : "";
+                await printBulkInvoices(selectedPrintIds, "distribution", extraHtml, leadingHtml);
                 setPrintingInvoices(false);
                 setPrintInvoicesOpen(false);
               }}
@@ -1012,7 +1069,7 @@ export default function DistributionLoadingSheetDetailPage({
               {printingInvoices
                 ? <Loader2 className="w-4 h-4 mr-2 animate-spin" />
                 : <Printer className="w-4 h-4 mr-2" />}
-              Print {selectedPrintIds.length + selectedReturnNotes.length + (includeReturnsSummary ? 1 : 0) > 0 ? `(${selectedPrintIds.length + selectedReturnNotes.length + (includeReturnsSummary ? 1 : 0)})` : ""}
+              Print {selectedPrintIds.length + selectedReturnNotes.length + (includeReturnsSummary ? 1 : 0) + (includeCollectionSummary ? 1 : 0) > 0 ? `(${selectedPrintIds.length + selectedReturnNotes.length + (includeReturnsSummary ? 1 : 0) + (includeCollectionSummary ? 1 : 0)})` : ""}
             </Button>
           </DialogFooter>
         </DialogContent>

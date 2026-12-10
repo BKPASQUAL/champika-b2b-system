@@ -1149,6 +1149,127 @@ export const getHalfPageDocumentWrapper = (content: string, title: string) => `
   <body>${content}</body>
   </html>`;
 
+/**
+ * Loading sheet "Invoice & Collection Summary" page (prints before the invoices):
+ * one row per invoice with old bills due and the "pay to lorry" promised amount.
+ * Uses the data from GET /api/orders/loading/history/[id].
+ */
+export const generateCollectionSummaryHTML = (loadingSheet: any): string => {
+  if (!loadingSheet || !(loadingSheet.orders || []).length) return "";
+  const money = (n: number) =>
+    (n || 0).toLocaleString("en-LK", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  const cell = "padding:5px 6px;font-size:11.5px;color:#000;border:1px solid #000;vertical-align:middle;";
+  const head = "padding:5px 6px;font-size:10px;font-weight:700;text-transform:uppercase;color:#000;border:1px solid #000;background:#f0f0f0;";
+
+  const loadInvoiceIds = new Set<string>(
+    (loadingSheet.orders || []).map((o: any) => o.invoiceId).filter(Boolean)
+  );
+
+  // Group by customer (old bills / promised amount shown once per customer)
+  const groups = new Map<string, { customer: any; orders: any[]; oldTotal: number; promisedTotal: number }>();
+  (loadingSheet.orders || []).forEach((o: any) => {
+    const key = o.customer?.id || o.customer?.shopName || o.id;
+    if (!groups.has(key)) {
+      const old = (o.customer?.unpaidInvoices || []).filter((i: any) => !loadInvoiceIds.has(i.id));
+      groups.set(key, {
+        customer: o.customer || {},
+        orders: [],
+        oldTotal: old.reduce((s: number, i: any) => s + (i.dueAmount || 0), 0),
+        promisedTotal: old
+          .filter((i: any) => i.promisedToLorry)
+          .reduce((s: number, i: any) => s + (i.dueAmount || 0), 0),
+      });
+    }
+    groups.get(key)!.orders.push(o);
+  });
+
+  let n = 0;
+  let totalInv = 0;
+  let totalOld = 0;
+  let totalPromised = 0;
+  const rows = Array.from(groups.values())
+    .map((g) => {
+      totalOld += g.oldTotal;
+      totalPromised += g.promisedTotal;
+      return g.orders
+        .map((o: any, i: number) => {
+          n++;
+          totalInv += o.totalAmount || 0;
+          const first = i === 0;
+          const promisedCell = first
+            ? g.promisedTotal > 0
+              ? `<td style="${cell}text-align:right;font-weight:700;background:#fef3c7;">${money(g.promisedTotal)}</td>`
+              : `<td style="${cell}text-align:right;">-</td>`
+            : `<td style="${cell}"></td>`;
+          return `
+        <tr>
+          <td style="${cell}text-align:center;">${n}</td>
+          <td style="${cell}font-weight:700;font-family:monospace;">${o.invoiceNo || "-"}${o.payToLorry ? " *" : ""}</td>
+          <td style="${cell}">${first ? g.customer.shopName || "-" : ""}</td>
+          <td style="${cell}">${o.salesRep?.name || "-"}</td>
+          <td style="${cell}text-align:right;">${money(o.totalAmount || 0)}</td>
+          <td style="${cell}text-align:right;">${first ? (g.oldTotal > 0 ? money(g.oldTotal) : "-") : ""}</td>
+          ${promisedCell}
+        </tr>`;
+        })
+        .join("");
+    })
+    .join("");
+
+  const dateStr = loadingSheet.loadingDate || loadingSheet.createdAt;
+  const formattedDate = dateStr ? new Date(dateStr).toLocaleDateString("en-GB") : "-";
+  const sig = "flex:1;border-top:1px solid #000;padding-top:4px;font-size:11px;color:#000;";
+
+  return `
+  <div class="invoice-page" style="page-break-after:always;width:100%;min-height:277mm;padding:12px 20px 20px;background:#fff;font-family:${FONT_STACK};color:#000;box-sizing:border-box;">
+    <div style="font-size:18px;font-weight:800;color:#000;margin-bottom:8px;">Loading Sheet - Invoice &amp; Collection Summary</div>
+    <table style="width:100%;border-collapse:collapse;margin-bottom:8px;">
+      <tr>
+        <td style="vertical-align:top;width:50%;font-size:11px;color:#000;line-height:1.5;">
+          <strong>Load Ref:</strong> ${loadingSheet.loadId || "-"}<br>
+          Lorry: ${loadingSheet.lorryNumber || "-"}
+        </td>
+        <td style="vertical-align:top;text-align:right;width:50%;font-size:11px;color:#000;line-height:1.5;">
+          <strong>Date:</strong> ${formattedDate}<br>
+          Driver: ${loadingSheet.driverName || "-"}${loadingSheet.helperName ? ` | Helper: ${loadingSheet.helperName}` : ""}
+        </td>
+      </tr>
+    </table>
+    <table style="width:100%;border-collapse:collapse;border:1.5px solid #000;">
+      <thead>
+        <tr>
+          <th style="${head}text-align:center;width:5%;">#</th>
+          <th style="${head}text-align:left;width:13%;">Invoice #</th>
+          <th style="${head}text-align:left;width:27%;">Customer</th>
+          <th style="${head}text-align:left;width:16%;">Sales Rep</th>
+          <th style="${head}text-align:right;width:13%;">Invoice Amt</th>
+          <th style="${head}text-align:right;width:13%;">Old Bills Due</th>
+          <th style="${head}text-align:right;width:13%;">Pay to Lorry</th>
+        </tr>
+      </thead>
+      <tbody>${rows}</tbody>
+      <tfoot>
+        <tr style="font-weight:700;background:#f0f0f0;">
+          <td style="${cell}" colspan="2"></td>
+          <td style="${cell}font-weight:700;">${groups.size} customer(s)</td>
+          <td style="${cell}font-weight:700;">${n} invoice(s)</td>
+          <td style="${cell}text-align:right;font-weight:700;">${money(totalInv)}</td>
+          <td style="${cell}text-align:right;font-weight:700;">${money(totalOld)}</td>
+          <td style="${cell}text-align:right;font-weight:700;">${money(totalPromised)}</td>
+        </tr>
+      </tfoot>
+    </table>
+    <div style="font-size:10px;font-style:italic;margin-top:6px;color:#000;">
+      * = invoice created under a "Pay to Lorry" unlock: the customer promised to pay the highlighted old bill(s) to the driver.
+    </div>
+    <div style="display:flex;gap:30px;margin-top:50px;">
+      <div style="${sig}">Dispatched by (Office)</div>
+      <div style="${sig}">Driver (${loadingSheet.driverName || ""})</div>
+      <div style="${sig}">Cash / Cheques received (Office)</div>
+    </div>
+  </div>`;
+};
+
 export const generateReturnsSummaryHTML = (loadingSheet: any): string => {
   if (!loadingSheet) return "";
 

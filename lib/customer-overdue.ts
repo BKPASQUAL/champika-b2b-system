@@ -1,7 +1,46 @@
 import { supabaseAdmin } from "@/lib/supabase-admin";
 import { BUSINESS_IDS } from "@/app/config/business-constants";
+import { PAY_ON_DELIVERY_MAX_INVOICES, PAY_ON_DELIVERY_VALID_HOURS } from "@/lib/customer-unlock-constants";
 
-export type CustomerUnlockType = "one_time" | "7_days" | "14_days";
+export type CustomerUnlockType = "one_time" | "7_days" | "14_days" | "pay_on_delivery";
+
+/** Unlock types that allow exactly one invoice and are consumed when it is saved. */
+export function isSingleUseUnlock(type?: string | null): boolean {
+  return type === "one_time" || type === "pay_on_delivery";
+}
+
+/** A bill the customer promised to pay to the delivery lorry (stored in overdue_details.promised_invoices). */
+export interface PromisedLorryInvoice {
+  id: string;
+  invoiceNo: string;
+  dueAmount: number;
+  daysOverdue: number;
+}
+
+export { PAY_ON_DELIVERY_MAX_INVOICES, PAY_ON_DELIVERY_VALID_HOURS };
+
+/** Max invoices an unlock allows (null = unlimited within its time window). */
+export function getUnlockInvoiceLimit(type?: string | null): number | null {
+  if (type === "pay_on_delivery") return PAY_ON_DELIVERY_MAX_INVOICES;
+  if (type === "one_time") return 1;
+  return null;
+}
+
+/** Invoices already created under an unlock (overdue_details.used_invoice_ids + used_in_invoice_id). */
+export function getUsedInvoiceIds(record: {
+  used_in_invoice_id?: string | null;
+  overdue_details?: Record<string, unknown> | null;
+}): string[] {
+  const list = (record.overdue_details as any)?.used_invoice_ids;
+  const ids = new Set<string>(Array.isArray(list) ? list.filter((x: unknown) => typeof x === "string") : []);
+  if (record.used_in_invoice_id) ids.add(record.used_in_invoice_id);
+  return Array.from(ids);
+}
+
+export function getPromisedInvoices(record: { overdue_details?: Record<string, unknown> | null }): PromisedLorryInvoice[] {
+  const list = (record.overdue_details as any)?.promised_invoices;
+  return Array.isArray(list) ? (list as PromisedLorryInvoice[]) : [];
+}
 export type CustomerUnlockStatus = "pending" | "approved" | "rejected" | "used" | "expired" | "resolved";
 
 export interface OverdueInvoiceDetail {
@@ -15,6 +54,12 @@ export interface OverdueInvoiceDetail {
   supplierNames?: string[];
   hasOrangeOrSierra?: boolean;
   thresholdDays?: number;
+  /** Set when this bill was already used for a "pay to lorry" unlock — it cannot be used again. */
+  payToLorryUsed?: {
+    requestId: string;
+    requestedAt: string;
+    requestedByName?: string | null;
+  } | null;
 }
 
 export interface ActiveCustomerUnlock {
@@ -23,6 +68,9 @@ export interface ActiveCustomerUnlock {
   approvedAt: string;
   expiresAt: string;
   approvedByName: string;
+  /** Invoices already created under this unlock / max allowed (null = no count limit). */
+  invoicesUsed?: number;
+  maxInvoices?: number | null;
 }
 
 export interface PendingCustomerUnlock {
@@ -178,6 +226,14 @@ export interface CustomerUnlockRequestRecord {
   admin_notes?: string | null;
   created_at: string;
   updated_at: string;
+  /** Live tracking added by GET /api/customer-unlock-requests for "pay to lorry" records. */
+  pay_to_lorry?: {
+    promised: Array<PromisedLorryInvoice & { currentDue: number; isPaid: boolean }>;
+    allPaid: boolean;
+    usedInvoiceNo: string | null;
+    usedInvoices?: Array<{ id: string; invoiceNo: string }>;
+    maxInvoices?: number;
+  };
   customers?: {
     shop_name?: string;
     phone?: string;
@@ -477,7 +533,14 @@ export async function checkCustomerOverdueStatus(
     if (req.status === "approved") {
       // Check if expired
       const isExpired = req.expires_at ? new Date(req.expires_at) < now : false;
-      const isOneTimeUsed = req.unlock_type === "one_time" && Boolean(req.used_at);
+      const limit = getUnlockInvoiceLimit(req.unlock_type);
+      const usedCount =
+        req.unlock_type === "pay_on_delivery"
+          ? getUsedInvoiceIds(req).length
+          : req.used_at
+          ? 1
+          : 0;
+      const isOneTimeUsed = limit !== null && usedCount >= limit;
 
       if (!isExpired && !isOneTimeUsed) {
         activeUnlock = {
@@ -486,6 +549,8 @@ export async function checkCustomerOverdueStatus(
           approvedAt: req.approved_at || req.created_at,
           expiresAt: req.expires_at || "",
           approvedByName: req.approved_by_name || "Admin",
+          invoicesUsed: usedCount,
+          maxInvoices: limit,
         };
         break; // Found active unlock
       }
@@ -497,6 +562,21 @@ export async function checkCustomerOverdueStatus(
         reason: req.reason,
         requestedByName: req.requested_by_name || undefined,
       };
+    }
+  }
+
+  // 3b. Mark bills already used for a "pay to lorry" unlock (each bill can be promised only once)
+  for (const req of allRequests) {
+    if (req.unlock_type !== "pay_on_delivery" || req.status === "rejected") continue;
+    for (const promised of getPromisedInvoices(req)) {
+      const inv = overdueInvoices.find((o) => o.id === promised.id);
+      if (inv && !inv.payToLorryUsed) {
+        inv.payToLorryUsed = {
+          requestId: req.id,
+          requestedAt: req.created_at,
+          requestedByName: req.requested_by_name,
+        };
+      }
     }
   }
 
@@ -643,6 +723,9 @@ export async function createCustomerUnlockRequest(params: {
   reason: string;
   overdueDetails?: Record<string, unknown> | null;
 }): Promise<CustomerUnlockRequestRecord> {
+  // "Pay to lorry" unlocks are approved automatically (no admin wait) and allow one invoice.
+  const isAutoApproved = params.unlockType === "pay_on_delivery";
+  const nowIso = new Date().toISOString();
   const newRecord: CustomerUnlockRequestRecord = {
     id: typeof crypto !== "undefined" && crypto.randomUUID ? crypto.randomUUID() : `cur-${Date.now()}`,
     customer_id: params.customerId,
@@ -653,11 +736,13 @@ export async function createCustomerUnlockRequest(params: {
     requested_by_role: params.requestedByRole || "rep",
     unlock_type: params.unlockType || "one_time",
     reason: params.reason,
-    status: "pending",
+    status: isAutoApproved ? "approved" : "pending",
     approved_by: null,
-    approved_by_name: null,
-    approved_at: null,
-    expires_at: null,
+    approved_by_name: isAutoApproved ? "Auto (Pay to lorry)" : null,
+    approved_at: isAutoApproved ? nowIso : null,
+    expires_at: isAutoApproved
+      ? new Date(Date.now() + PAY_ON_DELIVERY_VALID_HOURS * 60 * 60 * 1000).toISOString()
+      : null,
     used_at: null,
     used_in_invoice_id: null,
     overdue_details: params.overdueDetails || null,
@@ -681,6 +766,9 @@ export async function createCustomerUnlockRequest(params: {
         unlock_type: newRecord.unlock_type,
         reason: newRecord.reason,
         status: newRecord.status,
+        approved_by_name: newRecord.approved_by_name,
+        approved_at: newRecord.approved_at,
+        expires_at: newRecord.expires_at,
         overdue_details: newRecord.overdue_details,
       })
       .select()
@@ -719,7 +807,7 @@ export async function updateCustomerUnlockRequestStatus(params: {
   const targetType = params.unlockType || "one_time";
 
   if (params.action === "approve") {
-    if (targetType === "one_time") {
+    if (isSingleUseUnlock(targetType)) {
       // 48 hours to create the 1 invoice
       expiresAt = new Date(now.getTime() + 48 * 60 * 60 * 1000).toISOString();
     } else if (targetType === "7_days" || params.durationDays === 7) {
@@ -777,7 +865,16 @@ export async function updateCustomerUnlockRequestStatus(params: {
 /**
  * Mark a one-time unlock request as used when an invoice is successfully created.
  */
-export async function markCustomerUnlockAsUsed(unlockId: string, invoiceId: string): Promise<void> {
+export async function markCustomerUnlockAsUsed(
+  unlockId: string,
+  invoiceId: string,
+  unlockType?: CustomerUnlockType
+): Promise<void> {
+  if (unlockType === "pay_on_delivery") {
+    await recordPayToLorryInvoice(unlockId, invoiceId);
+    return;
+  }
+
   const updateFields = {
     status: "used" as CustomerUnlockStatus,
     used_at: new Date().toISOString(),
@@ -797,6 +894,49 @@ export async function markCustomerUnlockAsUsed(unlockId: string, invoiceId: stri
     const idx = existing.findIndex((r) => r.id === unlockId);
     if (idx !== -1) {
       existing[idx] = { ...existing[idx], ...updateFields };
+      await saveRequestsToSettings(existing);
+    }
+  } catch {}
+}
+
+/**
+ * "Pay to lorry" unlock: add the invoice to the unlock's list; the unlock is used up
+ * (customer locks again) once PAY_ON_DELIVERY_MAX_INVOICES invoices were created.
+ */
+async function recordPayToLorryInvoice(unlockId: string, invoiceId: string): Promise<void> {
+  const apply = (rec: CustomerUnlockRequestRecord) => {
+    const usedIds = getUsedInvoiceIds(rec);
+    if (!usedIds.includes(invoiceId)) usedIds.push(invoiceId);
+    const nowIso = new Date().toISOString();
+    return {
+      status: (usedIds.length >= PAY_ON_DELIVERY_MAX_INVOICES ? "used" : "approved") as CustomerUnlockStatus,
+      used_at: nowIso,
+      used_in_invoice_id: rec.used_in_invoice_id || invoiceId, // first invoice
+      overdue_details: { ...((rec.overdue_details as Record<string, unknown>) || {}), used_invoice_ids: usedIds },
+      updated_at: nowIso,
+    };
+  };
+
+  try {
+    const { data, error } = await supabaseAdmin
+      .from("customer_unlock_requests")
+      .select("*")
+      .eq("id", unlockId)
+      .maybeSingle();
+    if (!error && data) {
+      await supabaseAdmin
+        .from("customer_unlock_requests")
+        .update(apply(data as CustomerUnlockRequestRecord))
+        .eq("id", unlockId);
+      return;
+    }
+  } catch {}
+
+  try {
+    const existing = await getRequestsFromSettings();
+    const idx = existing.findIndex((r) => r.id === unlockId);
+    if (idx !== -1) {
+      existing[idx] = { ...existing[idx], ...apply(existing[idx]) };
       await saveRequestsToSettings(existing);
     }
   } catch {}

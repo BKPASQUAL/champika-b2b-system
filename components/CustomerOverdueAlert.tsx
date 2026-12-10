@@ -19,6 +19,7 @@ import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Textarea } from "@/components/ui/textarea";
 import { Label } from "@/components/ui/label";
+import { Checkbox } from "@/components/ui/checkbox";
 import {
   Dialog,
   DialogContent,
@@ -35,7 +36,8 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { toast } from "sonner";
-import { CustomerOverdueStatusResult, CustomerUnlockType, OverdueInvoiceDetail } from "@/lib/customer-overdue";
+import type { CustomerOverdueStatusResult, CustomerUnlockType, OverdueInvoiceDetail } from "@/lib/customer-overdue";
+import { PAY_ON_DELIVERY_MAX_INVOICES } from "@/lib/customer-unlock-constants";
 
 interface InvoiceDetailModalData {
   id: string;
@@ -86,6 +88,22 @@ interface CustomerOverdueAlertProps {
   } | null;
 }
 
+// Ready-made reasons the rep can tap instead of typing (they can still edit or type their own)
+const PAY_TO_LORRY_REASONS = [
+  "Customer promised to pay the overdue bill in cash to the lorry on delivery.",
+  "Customer will give a cheque for the overdue bill to the lorry on delivery.",
+  "Customer will pay the overdue bill to the driver when the goods arrive.",
+  "Customer agreed to settle the old bill with this delivery (cash/cheque to lorry).",
+];
+
+const ADMIN_UNLOCK_REASONS = [
+  "Customer promised payment by cheque within this week.",
+  "Customer will pay the overdue bill by bank transfer soon.",
+  "Urgent order needed by the customer; payment is being arranged.",
+  "Good long-term customer; payment delay is temporary.",
+  "Payment already made, waiting for it to be updated in the system.",
+];
+
 const fmt = (n: number) =>
   n.toLocaleString(undefined, {
     minimumFractionDigits: 2,
@@ -102,6 +120,9 @@ export function CustomerOverdueAlert({
   const [unlockType, setUnlockType] = useState<CustomerUnlockType>("one_time");
   const [reason, setReason] = useState("");
   const [submitting, setSubmitting] = useState(false);
+  // "Pay to lorry": overdue bills the customer promised to pay on delivery
+  const [promisedIds, setPromisedIds] = useState<string[]>([]);
+  const isPayToLorry = unlockType === "pay_on_delivery";
 
   // Invoice Quick View Modal State
   const [viewInvoiceModalOpen, setViewInvoiceModalOpen] = useState(false);
@@ -144,7 +165,9 @@ export function CustomerOverdueAlert({
   // Case 1: Active Approved Unlock
   if (status.activeUnlock) {
     const unlockLabel =
-      status.activeUnlock.unlockType === "one_time"
+      status.activeUnlock.unlockType === "pay_on_delivery"
+        ? `Pay to Lorry · ${status.activeUnlock.invoicesUsed ?? 0} of ${status.activeUnlock.maxInvoices ?? PAY_ON_DELIVERY_MAX_INVOICES} Invoices Used`
+        : status.activeUnlock.unlockType === "one_time"
         ? "One-Time Invoice Creation"
         : status.activeUnlock.unlockType === "7_days"
         ? "7 Days Temporary Grace Period"
@@ -167,7 +190,9 @@ export function CustomerOverdueAlert({
           <div className="space-y-0.5 min-w-0 flex-1">
             <div className="flex items-center gap-2 flex-wrap">
               <span className="font-semibold text-xs sm:text-sm">
-                Admin Temporary Invoicing Unlock Active
+                {status.activeUnlock.unlockType === "pay_on_delivery"
+                  ? "Temporary Unlock Active: Customer Pays Overdue Bill to Lorry"
+                  : "Admin Temporary Invoicing Unlock Active"}
               </span>
               <Badge className="bg-emerald-600 hover:bg-emerald-700 text-white text-[10px] sm:text-[11px] font-normal border-none whitespace-nowrap">
                 {unlockLabel}
@@ -175,7 +200,13 @@ export function CustomerOverdueAlert({
             </div>
             <p className="text-xs text-emerald-800 break-words">
               Approved by <strong>{status.activeUnlock.approvedByName}</strong> · Valid until:{" "}
-              <strong>{formattedExpiry}</strong>. Invoicing is authorized.
+              <strong>{formattedExpiry}</strong>.{" "}
+              {status.activeUnlock.unlockType === "pay_on_delivery"
+                ? `You can create ${Math.max(
+                    0,
+                    (status.activeUnlock.maxInvoices ?? PAY_ON_DELIVERY_MAX_INVOICES) - (status.activeUnlock.invoicesUsed ?? 0)
+                  )} more invoice(s). It locks again after ${status.activeUnlock.maxInvoices ?? PAY_ON_DELIVERY_MAX_INVOICES} invoices are saved.`
+                : "Invoicing is authorized."}
             </p>
           </div>
         </div>
@@ -188,6 +219,10 @@ export function CustomerOverdueAlert({
     const handleRequestSubmit = async () => {
       if (!reason.trim()) {
         toast.error("Please enter a reason for the unlock request");
+        return;
+      }
+      if (isPayToLorry && promisedIds.length === 0) {
+        toast.error("Select the overdue bill(s) the customer will pay to the lorry");
         return;
       }
 
@@ -223,6 +258,7 @@ export function CustomerOverdueAlert({
             requestedByRole: requesterRole,
             unlockType,
             reason: reason.trim(),
+            promisedInvoiceIds: isPayToLorry ? promisedIds : undefined,
             overdueDetails: {
               totalOverdueAmount: status.totalOverdueAmount,
               oldestDaysOverdue: status.oldestDaysOverdue,
@@ -234,9 +270,14 @@ export function CustomerOverdueAlert({
         const data = await res.json();
         if (!res.ok) throw new Error(data.error || "Failed to submit unlock request");
 
-        toast.success("Unlock request submitted to Admin successfully!");
+        toast.success(
+          isPayToLorry
+            ? `Customer unlocked for up to ${PAY_ON_DELIVERY_MAX_INVOICES} invoices. The lorry must collect the promised bill(s).`
+            : "Unlock request submitted to Admin successfully!"
+        );
         setDialogOpen(false);
         setReason("");
+        setPromisedIds([]);
         if (onStatusUpdated) onStatusUpdated();
       } catch (err: any) {
         toast.error(err.message || "Failed to submit request");
@@ -284,7 +325,7 @@ export function CustomerOverdueAlert({
                   className="w-full sm:w-auto bg-red-600 hover:bg-red-700 text-white text-xs font-semibold shadow-sm flex items-center justify-center gap-1.5 h-8 px-3"
                 >
                   <KeyRound className="h-3.5 w-3.5" />
-                  Request Admin Unlock
+                  Request Unlock
                 </Button>
               )}
             </div>
@@ -386,10 +427,10 @@ export function CustomerOverdueAlert({
             <DialogHeader>
               <DialogTitle className="flex items-center gap-2 text-red-900 text-base sm:text-lg">
                 <KeyRound className="h-5 w-5 text-red-600 shrink-0" />
-                <span>Request Admin Invoicing Unlock</span>
+                <span>Request Invoicing Unlock</span>
               </DialogTitle>
               <DialogDescription className="text-xs break-words">
-                Request temporary authorization from Admin to create invoice(s) for{" "}
+                Request temporary authorization to create invoice(s) for{" "}
                 <strong className="text-slate-900">{status.customerName}</strong> despite overdue balance.
               </DialogDescription>
             </DialogHeader>
@@ -422,6 +463,14 @@ export function CustomerOverdueAlert({
                     <SelectValue placeholder="Select unlock type" />
                   </SelectTrigger>
                   <SelectContent className="max-w-[90vw] sm:max-w-md">
+                    <SelectItem value="pay_on_delivery">
+                      <div className="flex flex-col text-left py-0.5">
+                        <span className="font-medium text-xs">Customer Will Pay Overdue Bill to Lorry</span>
+                        <span className="text-[10px] text-muted-foreground whitespace-normal">
+                          Instant unlock (no admin wait) for up to {PAY_ON_DELIVERY_MAX_INVOICES} invoices; each overdue bill can be used only once
+                        </span>
+                      </div>
+                    </SelectItem>
                     <SelectItem value="one_time">
                       <div className="flex flex-col text-left py-0.5">
                         <span className="font-medium text-xs">One-Time Invoice Creation</span>
@@ -450,14 +499,106 @@ export function CustomerOverdueAlert({
                 </Select>
               </div>
 
+              {/* Pay to lorry: choose promised bills */}
+              {isPayToLorry && (
+                <div className="space-y-2">
+                  <Label className="text-xs font-semibold flex items-center justify-between">
+                    <span>Bills the customer will pay to the lorry</span>
+                    <span className="text-[10px] text-muted-foreground">Select at least 1</span>
+                  </Label>
+                  <div className="space-y-1.5">
+                    {status.overdueInvoices.map((inv) => {
+                      const used = inv.payToLorryUsed;
+                      const checked = promisedIds.includes(inv.id);
+                      return (
+                        <label
+                          key={inv.id}
+                          className={`flex items-start gap-2.5 p-2.5 rounded-lg border text-xs ${
+                            used
+                              ? "bg-slate-50 border-slate-200 opacity-70 cursor-not-allowed"
+                              : checked
+                              ? "bg-emerald-50 border-emerald-300 cursor-pointer"
+                              : "bg-white border-slate-200 hover:border-emerald-300 cursor-pointer"
+                          }`}
+                        >
+                          <Checkbox
+                            className="mt-0.5"
+                            checked={checked}
+                            disabled={Boolean(used)}
+                            onCheckedChange={(v) =>
+                              setPromisedIds((prev) =>
+                                v ? [...prev, inv.id] : prev.filter((x) => x !== inv.id)
+                              )
+                            }
+                          />
+                          <div className="flex-1 min-w-0">
+                            <div className="flex items-center justify-between gap-2 flex-wrap">
+                              <span className="font-mono font-bold text-slate-900">{inv.invoiceNo}</span>
+                              <span className="font-mono font-bold text-red-700">LKR {fmt(inv.dueAmount)}</span>
+                            </div>
+                            <span className="text-[10px] text-muted-foreground">
+                              {inv.invoiceDate} · {inv.daysOverdue}d overdue
+                            </span>
+                            {used && (
+                              <span className="block text-[10px] font-semibold text-amber-700 mt-0.5">
+                                Already used for &quot;pay to lorry&quot; on{" "}
+                                {new Date(used.requestedAt).toLocaleDateString("en-GB")}
+                                {used.requestedByName ? ` by ${used.requestedByName}` : ""}. Only Admin can unlock.
+                              </span>
+                            )}
+                          </div>
+                        </label>
+                      );
+                    })}
+                  </div>
+                  {status.overdueInvoices.every((inv) => inv.payToLorryUsed) && (
+                    <p className="text-[11px] text-amber-800 bg-amber-50 border border-amber-200 rounded-md p-2">
+                      All overdue bills were already used for a &quot;pay to lorry&quot; unlock. Choose
+                      another option to ask Admin.
+                    </p>
+                  )}
+                  {promisedIds.length > 0 && (
+                    <p className="text-[11px] text-emerald-800 font-semibold">
+                      Lorry to collect: LKR{" "}
+                      {fmt(
+                        status.overdueInvoices
+                          .filter((i) => promisedIds.includes(i.id))
+                          .reduce((s, i) => s + i.dueAmount, 0)
+                      )}
+                    </p>
+                  )}
+                </div>
+              )}
+
               {/* Reason Input */}
               <div className="space-y-1.5">
                 <Label className="text-xs font-semibold flex items-center justify-between">
                   <span>Reason for Request</span>
-                  <span className="text-[10px] text-muted-foreground">Required</span>
+                  <span className="text-[10px] text-muted-foreground">Required · tap a message or type your own</span>
                 </Label>
+                <div className="flex flex-wrap gap-1.5">
+                  {(isPayToLorry ? PAY_TO_LORRY_REASONS : ADMIN_UNLOCK_REASONS).map((msg) => {
+                    const selected = reason === msg;
+                    return (
+                      <button
+                        key={msg}
+                        type="button"
+                        onClick={() => setReason(selected ? "" : msg)}
+                        className={`text-left text-[11px] leading-snug px-2.5 py-1.5 rounded-lg border transition-colors ${
+                          selected
+                            ? isPayToLorry
+                              ? "bg-emerald-600 border-emerald-600 text-white"
+                              : "bg-red-600 border-red-600 text-white"
+                            : "bg-white border-slate-200 text-slate-700 hover:border-slate-400 hover:bg-slate-50"
+                        }`}
+                      >
+                        {msg}
+                      </button>
+                    );
+                  })}
+                </div>
                 <Textarea
-                  placeholder="Explain why this customer should be unlocked (e.g. customer promised payment by cheque tomorrow, urgent delivery requested, etc.)"
+                  placeholder="Or type a custom reason (e.g. customer promised payment by cheque tomorrow, urgent delivery requested, etc.)"
                   value={reason}
                   onChange={(e) => setReason(e.target.value)}
                   className="text-xs min-h-[90px]"
@@ -478,14 +619,18 @@ export function CustomerOverdueAlert({
               <Button
                 size="sm"
                 onClick={handleRequestSubmit}
-                disabled={submitting || !reason.trim()}
-                className="w-full sm:w-auto bg-red-600 hover:bg-red-700 text-white"
+                disabled={submitting || !reason.trim() || (isPayToLorry && promisedIds.length === 0)}
+                className={`w-full sm:w-auto text-white ${
+                  isPayToLorry ? "bg-emerald-600 hover:bg-emerald-700" : "bg-red-600 hover:bg-red-700"
+                }`}
               >
                 {submitting ? (
                   <>
                     <Loader2 className="h-3.5 w-3.5 mr-1.5 animate-spin" />
                     Submitting...
                   </>
+                ) : isPayToLorry ? (
+                  `Unlock Now (up to ${PAY_ON_DELIVERY_MAX_INVOICES} Invoices)`
                 ) : (
                   "Submit to Admin"
                 )}

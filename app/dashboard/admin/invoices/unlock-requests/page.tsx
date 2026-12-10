@@ -465,6 +465,8 @@ export default function AdminInvoiceUnlockRequestsPage() {
 
   const pendingCustRequests = customerRequests.filter((r) => r.status === "pending");
   const processedCustRequests = customerRequests.filter((r) => r.status !== "pending");
+  const payToLorryRequests = customerRequests.filter((r) => r.unlock_type === "pay_on_delivery");
+  const payToLorryNotPaid = payToLorryRequests.filter((r) => r.pay_to_lorry && !r.pay_to_lorry.allPaid).length;
 
   const pendingInvRequests = invoiceRequests.filter((r) => r.status === "pending");
   const processedInvRequests = invoiceRequests.filter((r) => r.status !== "pending");
@@ -669,7 +671,9 @@ export default function AdminInvoiceUnlockRequestsPage() {
                                 }
                                 variant="outline"
                               >
-                                {req.unlock_type === "one_time"
+                                {req.unlock_type === "pay_on_delivery"
+                                ? "Pay to Lorry (auto)"
+                                : req.unlock_type === "one_time"
                                   ? "One-Time Creation"
                                   : req.unlock_type === "7_days"
                                   ? "7 Days Grace"
@@ -766,6 +770,164 @@ export default function AdminInvoiceUnlockRequestsPage() {
             </CardContent>
           </Card>
 
+          {/* Pay to Lorry auto-unlocks (no admin approval needed) */}
+          <Card className="border-emerald-200 shadow-sm">
+            <CardHeader className="bg-emerald-50/40 rounded-t-xl border-b border-emerald-100">
+              <div className="flex items-center justify-between gap-2 flex-wrap">
+                <div>
+                  <CardTitle className="text-base font-bold flex items-center gap-2 text-emerald-950">
+                    <ShieldCheck className="w-5 h-5 text-emerald-600" />
+                    Pay to Lorry Unlocks ({payToLorryRequests.length})
+                  </CardTitle>
+                  <CardDescription className="text-xs text-emerald-900/80">
+                    Reps unlocked these customers instantly because the customer promised to pay the overdue bill to the
+                    delivery lorry. Each overdue bill can be used only once. Check that the promised bills were paid.
+                  </CardDescription>
+                </div>
+                {payToLorryNotPaid > 0 && (
+                  <Badge className="bg-amber-500 hover:bg-amber-600 text-white font-semibold">
+                    {payToLorryNotPaid} not paid yet
+                  </Badge>
+                )}
+              </div>
+            </CardHeader>
+            <CardContent className="pt-4">
+              <div className="border rounded-md overflow-x-auto">
+                <Table>
+                  <TableHeader>
+                    <TableRow>
+                      <TableHead>Customer</TableHead>
+                      <TableHead>Rep / Time</TableHead>
+                      <TableHead>Promised Bills (to collect)</TableHead>
+                      <TableHead>New Invoices (max 4)</TableHead>
+                      <TableHead>Collection</TableHead>
+                      <TableHead>Reason</TableHead>
+                    </TableRow>
+                  </TableHeader>
+                  <TableBody>
+                    {customerLoading ? (
+                      <TableRow>
+                        <TableCell colSpan={6} className="text-center py-6 text-muted-foreground text-xs">
+                          <Loader2 className="w-5 h-5 animate-spin mx-auto mb-1 text-emerald-600" />
+                          Loading...
+                        </TableCell>
+                      </TableRow>
+                    ) : payToLorryRequests.length === 0 ? (
+                      <TableRow>
+                        <TableCell colSpan={6} className="text-center py-6 text-muted-foreground text-xs">
+                          No &quot;pay to lorry&quot; unlocks yet.
+                        </TableCell>
+                      </TableRow>
+                    ) : (
+                      payToLorryRequests.map((req) => {
+                        const track = req.pay_to_lorry;
+                        const promised = track?.promised || [];
+                        const promisedTotal = promised.reduce((s, p) => s + (p.dueAmount || 0), 0);
+                        const stillDue = promised.reduce((s, p) => s + (p.isPaid ? 0 : p.currentDue || 0), 0);
+                        return (
+                          <TableRow key={req.id}>
+                            <TableCell>
+                              <span className="font-bold text-slate-900 text-xs block">{req.customer_name}</span>
+                              {req.customers?.phone && (
+                                <span className="text-[11px] text-muted-foreground block">{req.customers.phone}</span>
+                              )}
+                            </TableCell>
+                            <TableCell className="text-xs whitespace-nowrap">
+                              <span className="font-medium text-slate-800 flex items-center gap-1">
+                                <User className="w-3 h-3 text-muted-foreground" />
+                                {req.requested_by_name || "Rep"}
+                              </span>
+                              <span className="text-[11px] text-muted-foreground">
+                                {new Date(req.created_at).toLocaleDateString("en-GB", {
+                                  day: "2-digit",
+                                  month: "short",
+                                  year: "numeric",
+                                  hour: "2-digit",
+                                  minute: "2-digit",
+                                })}
+                              </span>
+                            </TableCell>
+                            <TableCell>
+                              <div className="flex flex-col gap-1">
+                                {promised.map((p) => (
+                                  <a
+                                    key={p.id}
+                                    href={`/invoice/${p.id}`}
+                                    target="_blank"
+                                    rel="noopener noreferrer"
+                                    className="inline-flex items-center gap-1.5 text-[11px] font-mono hover:underline"
+                                  >
+                                    <span className="font-bold text-slate-900">{p.invoiceNo}</span>
+                                    <span className="text-slate-600">LKR {fmt(p.dueAmount)}</span>
+                                    {p.isPaid ? (
+                                      <Badge className="bg-emerald-100 text-emerald-800 border-emerald-300 text-[9px] px-1 py-0 font-sans">
+                                        PAID
+                                      </Badge>
+                                    ) : (
+                                      <Badge className="bg-red-100 text-red-800 border-red-300 text-[9px] px-1 py-0 font-sans">
+                                        DUE {fmt(p.currentDue)}
+                                      </Badge>
+                                    )}
+                                  </a>
+                                ))}
+                                <span className="text-[10px] text-muted-foreground">
+                                  Promised total: LKR {fmt(promisedTotal)}
+                                </span>
+                              </div>
+                            </TableCell>
+                            <TableCell className="text-xs">
+                              {(track?.usedInvoices?.length || 0) > 0 ? (
+                                <div className="flex flex-col gap-0.5">
+                                  {track!.usedInvoices!.map((u) => (
+                                    <a
+                                      key={u.id}
+                                      href={`/invoice/${u.id}`}
+                                      target="_blank"
+                                      rel="noopener noreferrer"
+                                      className="font-mono font-bold text-blue-700 hover:underline inline-flex items-center gap-1"
+                                    >
+                                      {u.invoiceNo}
+                                      <ExternalLink className="w-3 h-3" />
+                                    </a>
+                                  ))}
+                                  <span className="text-[10px] text-muted-foreground">
+                                    {track!.usedInvoices!.length} of {track?.maxInvoices || 4} used
+                                    {req.status === "approved" ? " · still unlocked" : ""}
+                                  </span>
+                                </div>
+                              ) : req.status === "approved" ? (
+                                <Badge variant="outline" className="bg-emerald-50 text-emerald-700 border-emerald-300 text-[10px]">
+                                  Unlocked · not used yet
+                                </Badge>
+                              ) : (
+                                <Badge variant="outline" className="bg-slate-100 text-slate-600 border-slate-300 text-[10px]">
+                                  {req.status === "expired" ? "Expired · not used" : req.status.toUpperCase()}
+                                </Badge>
+                              )}
+                            </TableCell>
+                            <TableCell>
+                              {track?.allPaid ? (
+                                <Badge className="bg-emerald-600 text-white text-[10px]">Collected</Badge>
+                              ) : (
+                                <div className="space-y-0.5">
+                                  <Badge className="bg-amber-500 text-white text-[10px]">Not paid yet</Badge>
+                                  <span className="block text-[10px] font-mono text-red-700">LKR {fmt(stillDue)}</span>
+                                </div>
+                              )}
+                            </TableCell>
+                            <TableCell className="text-xs text-slate-700 max-w-xs">
+                              <span className="italic">&quot;{req.reason}&quot;</span>
+                            </TableCell>
+                          </TableRow>
+                        );
+                      })
+                    )}
+                  </TableBody>
+                </Table>
+              </div>
+            </CardContent>
+          </Card>
+
           {/* Processed / History Log */}
           <Card>
             <CardHeader>
@@ -804,7 +966,9 @@ export default function AdminInvoiceUnlockRequestsPage() {
                           <TableCell className="text-xs">{req.requested_by_name || "Rep"}</TableCell>
                           <TableCell>
                             <span className="text-xs font-medium">
-                              {req.unlock_type === "one_time"
+                              {req.unlock_type === "pay_on_delivery"
+                                ? "Pay to Lorry (auto)"
+                                : req.unlock_type === "one_time"
                                 ? "One-Time Creation"
                                 : req.unlock_type === "7_days"
                                 ? "7 Days Grace"

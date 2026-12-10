@@ -11,13 +11,14 @@ import {
   generateInvoiceHTML,
   generateHalfPageInvoiceHTML,
   generateReturnsSummaryHTML,
+  generateCollectionSummaryHTML,
   getDocumentWrapper,
   getHalfPageDocumentWrapper,
   DIVISIONS,
 } from "./invoice-html";
 
 export type { DivisionConfig } from "./invoice-html";
-export { DIVISIONS, generateInvoiceHTML, generateReturnsSummaryHTML };
+export { DIVISIONS, generateInvoiceHTML, generateReturnsSummaryHTML, generateCollectionSummaryHTML };
 
 // ── iframe print helper ─────────────────────────────────────────────────────
 const printHTML = (htmlContent: string) => {
@@ -129,13 +130,15 @@ export const printHalfPageInvoice = async (
 export const printBulkInvoices = async (
   invoiceIds: string[],
   divisionKey: keyof typeof DIVISIONS = "distribution",
-  extraHtml?: string
+  extraHtml?: string,
+  /** Printed BEFORE the invoices (e.g. the loading sheet collection summary). */
+  leadingHtml?: string
 ) => {
-  if (!invoiceIds?.length && !extraHtml) {
+  if (!invoiceIds?.length && !extraHtml && !leadingHtml) {
     toast.error("No items selected for printing");
     return;
   }
-  const count = (invoiceIds?.length || 0) + (extraHtml ? 1 : 0);
+  const count = (invoiceIds?.length || 0) + (extraHtml ? 1 : 0) + (leadingHtml ? 1 : 0);
   const tid = toast.loading(`Preparing ${count} document(s)...`);
   try {
     let invoicesHtml = "";
@@ -154,7 +157,7 @@ export const printBulkInvoices = async (
         )
       ).join("");
     }
-    const fullHtml = invoicesHtml + (extraHtml || "");
+    const fullHtml = (leadingHtml || "") + invoicesHtml + (extraHtml || "");
     printHTML(getDocumentWrapper(fullHtml, "Bulk Invoices"));
     toast.dismiss(tid);
     toast.success("Printing started");

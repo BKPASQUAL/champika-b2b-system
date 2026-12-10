@@ -79,6 +79,7 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { cn } from "@/lib/utils";
+import { PayToLorryOrderNotice } from "@/components/PayToLorryOrderNotice";
 import { toast } from "sonner";
 import {
   AlertDialog,
@@ -1905,6 +1906,8 @@ export default function ViewOrderPage({
               )}
             </CardContent>
           </Card>
+
+          <PayToLorryOrderNotice customerId={order.customerId} invoiceId={order.invoiceId} />
 
           {invoicesLoaded && (
             <Card

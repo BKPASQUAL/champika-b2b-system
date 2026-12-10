@@ -4,7 +4,7 @@ import { z } from "zod";
 import { BUSINESS_IDS, BUSINESS_NAMES } from "@/app/config/business-constants";
 import { triggerAgencyBillsForInvoice } from "@/app/lib/inter-branch-billing";
 import { getOrCreateActiveRepBook, getNextInvoiceNumber, getNextOrangeManualRef } from "@/lib/invoice-books";
-import { checkCustomerOverdueStatus, markCustomerUnlockAsUsed } from "@/lib/customer-overdue";
+import { checkCustomerOverdueStatus, markCustomerUnlockAsUsed, isSingleUseUnlock } from "@/lib/customer-overdue";
 import { sortLayersFifo } from "@/lib/fifo-rebuild";
 
 // --- Validation Schemas ---
@@ -823,9 +823,9 @@ export async function POST(request: NextRequest) {
     if (invoiceError) throw invoiceError;
 
     // Consume One-Time Customer Unlock if invoice was created under authorization
-    if (overdueStatus?.activeUnlock?.id && overdueStatus.activeUnlock.unlockType === "one_time") {
+    if (overdueStatus?.activeUnlock?.id && isSingleUseUnlock(overdueStatus.activeUnlock.unlockType)) {
       try {
-        await markCustomerUnlockAsUsed(overdueStatus.activeUnlock.id, invoiceData.id);
+        await markCustomerUnlockAsUsed(overdueStatus.activeUnlock.id, invoiceData.id, overdueStatus.activeUnlock.unlockType);
       } catch (unlockErr) {
         console.error("Warning marking customer unlock as used:", unlockErr);
       }

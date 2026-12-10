@@ -720,3 +720,244 @@ export const shareLoadingOutstandingReport = async (loadId: string) => {
   }
 };
 
+
+// ─────────────────────────────────────────────────────────────────────────────
+// Collection Slips: one half-letter slip per customer with old bills (2 per Letter page):
+// the old bills to collect ("pay to lorry" promises highlighted) and
+// blank lines for the driver to fill in.
+// ─────────────────────────────────────────────────────────────────────────────
+
+const money = (n: number) =>
+  (n || 0).toLocaleString("en-LK", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+
+const daysSince = (iso?: string) =>
+  iso ? Math.max(0, Math.floor((Date.now() - new Date(iso).getTime()) / 86400000)) : 0;
+
+interface SlipCustomer {
+  customer: any;
+  orders: any[];
+  loadTotal: number;
+  oldBills: any[];
+  oldTotal: number;
+  promisedTotal: number;
+}
+
+const groupLoadByCustomer = (data: any): SlipCustomer[] => {
+  const loadInvoiceIds = new Set<string>(
+    (data.orders || []).map((o: any) => o.invoiceId).filter(Boolean)
+  );
+  const map = new Map<string, SlipCustomer>();
+  (data.orders || []).forEach((order: any) => {
+    const key = order.customer?.id || order.customer?.shopName || order.id;
+    if (!map.has(key)) {
+      // Old bills = delivered unpaid invoices that are NOT part of this load
+      const oldBills = (order.customer?.unpaidInvoices || [])
+        .filter((inv: any) => !loadInvoiceIds.has(inv.id))
+        .sort((a: any, b: any) => {
+          if (a.promisedToLorry !== b.promisedToLorry) return a.promisedToLorry ? -1 : 1;
+          return new Date(a.createdAt).getTime() - new Date(b.createdAt).getTime();
+        });
+      map.set(key, {
+        customer: order.customer || {},
+        orders: [],
+        loadTotal: 0,
+        oldBills,
+        oldTotal: oldBills.reduce((s: number, i: any) => s + (i.dueAmount || 0), 0),
+        promisedTotal: oldBills
+          .filter((i: any) => i.promisedToLorry)
+          .reduce((s: number, i: any) => s + (i.dueAmount || 0), 0),
+      });
+    }
+    const entry = map.get(key)!;
+    entry.orders.push(order);
+    entry.loadTotal += order.totalAmount || 0;
+  });
+  return Array.from(map.values());
+};
+
+const generateCollectionSlipsPDF = async (loadId: string) => {
+  const res = await fetch(`/api/orders/loading/history/${loadId}`);
+  if (!res.ok) throw new Error("Failed to load loading sheet details");
+  const data = await res.json();
+
+  // Only customers with old unpaid bills need a collection slip
+  const customers = groupLoadByCustomer(data).filter((c) => c.oldBills.length > 0);
+  if (customers.length === 0) {
+    toast.info("No customers on this loading sheet have old bills to collect.");
+    return null;
+  }
+
+  // Letter paper (8.5 x 11 in), 2 half-letter slips per sheet
+  const doc = new jsPDF({ orientation: "portrait", unit: "mm", format: "letter" });
+  const pageWidth = doc.internal.pageSize.width; // 215.9
+  const pageHeight = doc.internal.pageSize.height; // 279.4
+  const margin = 10;
+  const loadDate = new Date(data.loadingDate || data.createdAt).toLocaleDateString("en-GB");
+  const AMBER: [number, number, number] = [254, 243, 199];
+  const AMBER_TEXT: [number, number, number] = [146, 64, 14];
+
+  // ── HALF-LETTER SLIPS (one per customer, 2 per Letter page) ──────────────
+  const half = pageHeight / 2;
+  const MAX_OLD_ROWS = 11;
+
+  customers.forEach((c, idx) => {
+    const top = idx % 2 === 0 ? 0 : half;
+    if (idx % 2 === 0) {
+      if (idx > 0) doc.addPage(); // slips start on page 1 (summary prints with the invoices)
+      // dashed cut line between the two halves
+      doc.setLineDashPattern([2, 2], 0);
+      doc.setDrawColor(150);
+      doc.line(4, half, pageWidth - 4, half);
+      doc.setLineDashPattern([], 0);
+      doc.setDrawColor(0);
+    }
+
+    let sy = top + 10;
+    const cust = c.customer;
+    const anyPromise = c.promisedTotal > 0;
+
+    // Header
+    doc.setFont("helvetica", "bold");
+    doc.setFontSize(11);
+    doc.text("PAYMENT COLLECTION SLIP", margin, sy);
+    doc.setFontSize(8);
+    doc.setFont("helvetica", "normal");
+    doc.text(`${data.loadId}  |  ${loadDate}  |  Lorry ${data.lorryNumber || "-"}  |  ${data.driverName || ""}`, pageWidth - margin, sy, { align: "right" });
+
+    sy += 6;
+    doc.setFont("helvetica", "bold");
+    doc.setFontSize(10);
+    doc.text(`${idx + 1}. ${cust.shopName || "-"}`, margin, sy);
+    doc.setFont("helvetica", "normal");
+    doc.setFontSize(8);
+    const contact = [cust.ownerName, cust.phone].filter(Boolean).join("  |  ");
+    if (contact) doc.text(contact, pageWidth - margin, sy, { align: "right" });
+    sy += 4;
+    const addr = [cust.address, cust.route ? `Route: ${cust.route}` : ""].filter(Boolean).join("  |  ");
+    if (addr) {
+      doc.setTextColor(90);
+      doc.text(doc.splitTextToSize(addr, pageWidth - margin * 2)[0], margin, sy);
+      doc.setTextColor(0);
+      sy += 1;
+    }
+
+    // Old bills to collect (pay-to-lorry promised bills first, highlighted)
+    if (c.oldBills.length > 0) {
+      const shown = c.oldBills.slice(0, MAX_OLD_ROWS);
+      const oldRows = shown.map((inv: any) => [
+        inv.invoiceNo + (inv.promisedToLorry ? "  (PROMISED)" : ""),
+        inv.createdAt ? new Date(inv.createdAt).toLocaleDateString("en-GB") : "-",
+        `${daysSince(inv.createdAt)} days`,
+        money(inv.dueAmount || 0),
+      ]);
+      if (c.oldBills.length > MAX_OLD_ROWS) {
+        const rest = c.oldBills.slice(MAX_OLD_ROWS);
+        oldRows.push([`+${rest.length} more bill(s)`, "", "", money(rest.reduce((s: number, i: any) => s + (i.dueAmount || 0), 0))]);
+      }
+      autoTable(doc, {
+        startY: sy + 3,
+        margin: { left: margin, right: margin },
+        head: [["Old bills to collect", "Date", "Age", "Due (LKR)"]],
+        body: oldRows,
+        foot: [[anyPromise ? `PAY TO LORRY: ${money(c.promisedTotal)}` : "", "", "Total old bills", money(c.oldTotal)]],
+        theme: "grid",
+        styles: { fontSize: 8, cellPadding: 1.3, textColor: 0, lineColor: [180, 180, 180], lineWidth: 0.1 },
+        headStyles: { fillColor: [235, 235, 235], textColor: 0, fontStyle: "bold" },
+        footStyles: { fillColor: [245, 245, 245], textColor: 0, fontStyle: "bold" },
+        columnStyles: { 0: { cellWidth: 62, fontStyle: "bold" }, 1: { cellWidth: 35 }, 2: { cellWidth: 40 }, 3: { halign: "right" } },
+        didParseCell(cell) {
+          if (cell.section === "body" && shown[cell.row.index]?.promisedToLorry) {
+            cell.cell.styles.fillColor = AMBER;
+            cell.cell.styles.textColor = AMBER_TEXT;
+            cell.cell.styles.fontStyle = "bold";
+          }
+          if (cell.section === "foot") {
+            if (cell.column.index === 3) cell.cell.styles.halign = "right";
+            if (cell.column.index === 0 && anyPromise) cell.cell.styles.textColor = AMBER_TEXT;
+          }
+        },
+      });
+      sy = (doc as any).lastAutoTable.finalY;
+    } else {
+      sy += 4;
+      doc.setFontSize(8);
+      doc.setFont("helvetica", "italic");
+      doc.text("No old unpaid bills.", margin, sy);
+      doc.setFont("helvetica", "normal");
+    }
+
+    // Write-in section, anchored to the bottom of the half page
+    const by = top + half - 24;
+    doc.setFontSize(8);
+    doc.setFont("helvetica", "normal");
+    doc.text("Amount received: LKR ______________________", margin, by);
+    doc.text("[  ] Cash    [  ] Cheque", margin + 82, by);
+    doc.text("Cheque No / Date: ____________________", pageWidth - margin, by, { align: "right" });
+    if (anyPromise) {
+      doc.setFont("helvetica", "bold");
+      doc.setTextColor(...AMBER_TEXT);
+      doc.text(`Customer promised to pay LKR ${money(c.promisedTotal)} to the lorry on this delivery.`, margin, by + 6);
+      doc.setTextColor(0);
+      doc.setFont("helvetica", "normal");
+    }
+    const sigY = by + 15;
+    doc.setLineWidth(0.2);
+    doc.line(margin, sigY, margin + 55, sigY);
+    doc.text("Customer signature & stamp", margin, sigY + 4);
+    doc.line(pageWidth - margin - 55, sigY, pageWidth - margin, sigY);
+    doc.text(`Driver (${data.driverName || ""})`, pageWidth - margin - 55, sigY + 4);
+
+    // Guard: if tables ran past the write-in area, note it (rare: rows are capped)
+    if (sy > by - 3) {
+      doc.setFontSize(6.5);
+      doc.setTextColor(150);
+      doc.text("(list shortened)", pageWidth - margin, by - 3, { align: "right" });
+      doc.setTextColor(0);
+    }
+  });
+
+  return { doc, loadId: data.loadId, count: customers.length };
+};
+
+export const printCollectionSlips = async (loadId: string) => {
+  try {
+    const result = await generateCollectionSlipsPDF(loadId);
+    if (!result) return;
+    result.doc.autoPrint();
+    const blob = result.doc.output("blob");
+    const blobUrl = URL.createObjectURL(blob);
+    const iframe = document.createElement("iframe");
+    iframe.style.position = "fixed";
+    iframe.style.width = "0px";
+    iframe.style.height = "0px";
+    iframe.style.border = "none";
+    iframe.src = blobUrl;
+    document.body.appendChild(iframe);
+    iframe.onload = () => {
+      if (iframe.contentWindow) {
+        iframe.contentWindow.focus();
+        iframe.contentWindow.print();
+      }
+    };
+    setTimeout(() => {
+      document.body.removeChild(iframe);
+      URL.revokeObjectURL(blobUrl);
+    }, 60000);
+    toast.success(`Collection slips ready (${result.count} customers)`);
+  } catch (error) {
+    console.error(error);
+    toast.error("Failed to print collection slips");
+  }
+};
+
+export const downloadCollectionSlips = async (loadId: string) => {
+  try {
+    const result = await generateCollectionSlipsPDF(loadId);
+    if (!result) return;
+    result.doc.save(`Collection_Slips_${result.loadId}.pdf`);
+    toast.success("Collection slips downloaded");
+  } catch (error) {
+    console.error(error);
+    toast.error("Failed to download collection slips");
+  }
+};
