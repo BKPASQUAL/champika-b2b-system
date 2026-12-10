@@ -37,7 +37,14 @@ import {
   XCircle,
   Sparkles,
   BarChart3,
+  MoreHorizontal,
 } from "lucide-react";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
 import {
   Table,
   TableBody,
@@ -283,6 +290,15 @@ export default function DistributionPendingOrdersPage() {
     return names.sort();
   }, [unifiedItems]);
 
+  // Orders per rep, shown on the rep filter buttons
+  const repCounts = useMemo(() => {
+    const m = new Map<string, number>();
+    unifiedItems.forEach((o) => {
+      if (o.salesRep) m.set(o.salesRep, (m.get(o.salesRep) || 0) + 1);
+    });
+    return m;
+  }, [unifiedItems]);
+
   const activeRep = useMemo(() => {
     if (!selectedRep || selectedRep === "all") return "all";
     if (salesReps.includes(selectedRep)) return selectedRep;
@@ -457,19 +473,69 @@ export default function DistributionPendingOrdersPage() {
     );
   }
 
+  // Selected orders that are real orders (return notes are handled one by one)
+  const selectedOrderIdsForActions = () =>
+    filteredOrders.filter((o) => !o.isReturn && selectedOrders.includes(o.id)).map((o) => o.id);
+
+  const handleAnalytics = () => {
+    if (selectedOrderIdsForActions().length === 0) {
+      toast.error("Select orders to analyse");
+      return;
+    }
+    setShowAnalytics(true);
+  };
+
+  const handlePrintInvoices = () => {
+    const invoiceIds = filteredOrders
+      .filter((o) => !o.isReturn && selectedOrders.includes(o.id) && o.invoiceId)
+      .map((o) => o.invoiceId as string);
+    if (invoiceIds.length === 0) {
+      toast.error("No invoices found for the selected orders.");
+      return;
+    }
+    printBulkInvoices(invoiceIds, "distribution");
+  };
+
+  const handlePrintSummary = () => {
+    const ids = selectedOrderIdsForActions();
+    if (ids.length === 0) {
+      toast.error("Select orders to generate summary");
+      return;
+    }
+    printLoadingSummary(ids, { title: "PENDING ORDERS — ITEMS SUMMARY REPORT" });
+  };
+
+  const handleDownloadSummary = () => {
+    const ids = selectedOrderIdsForActions();
+    if (ids.length === 0) {
+      toast.error("Select orders to download summary");
+      return;
+    }
+    downloadLoadingSummary(ids, {
+      title: "PENDING ORDERS — ITEMS SUMMARY REPORT",
+      filePrefix: "Pending_Summary",
+    });
+  };
+
+  const handleBulkApproved = (ids: string[]) => {
+    setSelectedOrders((prev) => prev.filter((id) => !ids.includes(id)));
+    refetchOrders();
+  };
+
   return (
-    <div className="">
+    // Phones: room at the bottom for the fixed action bar
+    <div className={selectedOrders.length > 0 ? "pb-32 md:pb-0" : ""}>
       {/* Header Section */}
-      <div className="flex flex-col gap-2 md:flex-row md:items-start md:justify-between mb-2">
+      <div className="flex flex-col gap-2 lg:flex-row lg:items-start lg:justify-between mb-2">
         <div>
           <h1 className="text-2xl font-bold tracking-tight">Pending Orders</h1>
           <p className="text-muted-foreground text-sm">
             Orders waiting for approval or processing.
           </p>
         </div>
-        <div className="flex flex-col items-start md:items-end gap-2">
+        <div className="flex flex-col items-start lg:items-end gap-2">
           {filteredOrders.length > 0 && (
-            <div className="flex flex-wrap items-center gap-1.5 py-1.5 px-3 bg-slate-50 rounded-lg border border-slate-100 text-xs">
+            <div className="hidden lg:flex flex-wrap items-center gap-1.5 py-1.5 px-3 bg-slate-50 rounded-lg border border-slate-100 text-xs">
               <div className="flex items-center gap-1.5 font-semibold text-slate-700 shrink-0">
                 <span>{filteredOrders.length} order{filteredOrders.length !== 1 ? "s" : ""}</span>
                 <span className="text-slate-400">·</span>
@@ -503,88 +569,27 @@ export default function DistributionPendingOrdersPage() {
             </div>
           )}
           {selectedOrders.length > 0 && (
-            <div className="flex flex-wrap gap-2 animate-in fade-in zoom-in duration-300">
-              <BulkApprove
-                orderIds={filteredOrders
-                  .filter((o) => !o.isReturn && selectedOrders.includes(o.id))
-                  .map((o) => o.id)}
-                onApproved={(ids) => {
-                  setSelectedOrders((prev) => prev.filter((id) => !ids.includes(id)));
-                  refetchOrders();
-                }}
-              />
+            <div className="hidden md:flex flex-wrap gap-2 animate-in fade-in zoom-in duration-300">
+              <BulkApprove orderIds={selectedOrderIdsForActions()} onApproved={handleBulkApproved} />
               {isAdmin && (
                 <Button
                   variant="outline"
-                  onClick={() => {
-                    const ids = filteredOrders
-                      .filter((o) => !o.isReturn && selectedOrders.includes(o.id))
-                      .map((o) => o.id);
-                    if (ids.length === 0) {
-                      toast.error("Select orders to analyse");
-                      return;
-                    }
-                    setShowAnalytics(true);
-                  }}
+                  onClick={handleAnalytics}
                   className="bg-sky-50 border-sky-200 text-sky-800 hover:bg-sky-100"
                 >
                   <BarChart3 className="w-4 h-4 mr-2" />
                   Analytics ({selectedOrders.length})
                 </Button>
               )}
-              <Button
-                variant="outline"
-                onClick={() => {
-                  const invoiceIds = filteredOrders
-                    .filter((o) => !o.isReturn && selectedOrders.includes(o.id) && o.invoiceId)
-                    .map((o) => o.invoiceId as string);
-                  if (invoiceIds.length === 0) {
-                    toast.error("No invoices found for the selected orders.");
-                    return;
-                  }
-                  printBulkInvoices(invoiceIds, "distribution");
-                }}
-                className="bg-white border-slate-200"
-              >
+              <Button variant="outline" onClick={handlePrintInvoices} className="bg-white border-slate-200">
                 <Printer className="w-4 h-4 mr-2" />
                 Print Invoices ({selectedOrders.length})
               </Button>
-              <Button
-                variant="outline"
-                onClick={() => {
-                  const selectedOrderIds = filteredOrders
-                    .filter((o) => !o.isReturn && selectedOrders.includes(o.id))
-                    .map((o) => o.id);
-                  if (selectedOrderIds.length === 0) {
-                    toast.error("Select orders to generate summary");
-                    return;
-                  }
-                  printLoadingSummary(selectedOrderIds, {
-                    title: "PENDING ORDERS — ITEMS SUMMARY REPORT",
-                  });
-                }}
-                className="bg-white border-slate-200"
-              >
+              <Button variant="outline" onClick={handlePrintSummary} className="bg-white border-slate-200">
                 <Printer className="w-4 h-4 mr-2" />
                 Print Summary ({selectedOrders.length})
               </Button>
-              <Button
-                variant="outline"
-                onClick={() => {
-                  const selectedOrderIds = filteredOrders
-                    .filter((o) => !o.isReturn && selectedOrders.includes(o.id))
-                    .map((o) => o.id);
-                  if (selectedOrderIds.length === 0) {
-                    toast.error("Select orders to download summary");
-                    return;
-                  }
-                  downloadLoadingSummary(selectedOrderIds, {
-                    title: "PENDING ORDERS — ITEMS SUMMARY REPORT",
-                    filePrefix: "Pending_Summary",
-                  });
-                }}
-                className="bg-white border-slate-200"
-              >
+              <Button variant="outline" onClick={handleDownloadSummary} className="bg-white border-slate-200">
                 <Download className="w-4 h-4 mr-2" />
                 Download Summary ({selectedOrders.length})
               </Button>
@@ -592,6 +597,90 @@ export default function DistributionPendingOrdersPage() {
           )}
         </div>
       </div>
+
+      {/* Phones: summary card */}
+      {filteredOrders.length > 0 && (
+        <div className="lg:hidden mb-2 rounded-xl border border-slate-200 bg-white p-3 md:p-4 shadow-sm">
+          <div className="grid grid-cols-[auto_1fr] items-end gap-4">
+            <div>
+              <p className="text-[10px] font-semibold uppercase tracking-wide text-muted-foreground">Orders</p>
+              <p className="text-2xl font-bold leading-tight text-slate-900">{filteredOrders.length}</p>
+            </div>
+            <div className="text-right min-w-0">
+              <p className="text-[10px] font-semibold uppercase tracking-wide text-muted-foreground">Total value</p>
+              <p className="text-lg font-bold leading-tight text-slate-900 tabular-nums truncate">
+                LKR {totalAmount.toLocaleString()}
+              </p>
+            </div>
+          </div>
+          {repTotals.length > 0 && (
+            <div className="mt-2 space-y-1 border-t border-slate-100 pt-2 md:grid md:grid-cols-2 md:gap-x-8 md:gap-y-1 md:space-y-0">
+              {repTotals.map(([rep, total]) => (
+                <div key={rep} className="flex items-center justify-between gap-2 text-xs">
+                  <span className="flex min-w-0 items-center gap-1.5 text-slate-600">
+                    <User className="h-3.5 w-3.5 shrink-0 text-orange-400" />
+                    <span className="truncate">{rep}</span>
+                  </span>
+                  <span className="shrink-0 font-semibold tabular-nums text-slate-800">
+                    LKR {total.toLocaleString()}
+                  </span>
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+      )}
+
+      {/* Phones: action bar fixed at the bottom while orders are selected */}
+      {selectedOrders.length > 0 && (
+        <div className="md:hidden fixed inset-x-0 bottom-0 z-40 border-t border-slate-200 bg-white/95 px-3 pt-2.5 pb-[calc(0.75rem+env(safe-area-inset-bottom))] shadow-[0_-6px_20px_rgba(15,23,42,0.08)] backdrop-blur animate-in slide-in-from-bottom duration-200">
+          <div className="mb-2 flex items-center gap-2 text-xs">
+            <span className="rounded-full bg-yellow-100 px-2 py-0.5 font-semibold text-yellow-800">
+              {selectedOrders.length} selected
+            </span>
+            <span className="font-bold tabular-nums text-slate-900">LKR {selectedTotal.toLocaleString()}</span>
+            <button
+              type="button"
+              onClick={() => setSelectedOrders([])}
+              className="ml-auto font-medium text-blue-600 active:text-blue-800"
+            >
+              Clear
+            </button>
+          </div>
+          <div className="flex gap-2">
+            <BulkApprove
+              compact
+              className="h-11 flex-1 text-sm"
+              orderIds={selectedOrderIdsForActions()}
+              onApproved={handleBulkApproved}
+            />
+            <DropdownMenu>
+              <DropdownMenuTrigger asChild>
+                <Button variant="outline" className="h-11 px-4 border-slate-300">
+                  <MoreHorizontal className="h-4 w-4 mr-1.5" />
+                  More
+                </Button>
+              </DropdownMenuTrigger>
+              <DropdownMenuContent align="end" side="top" className="w-60">
+                {isAdmin && (
+                  <DropdownMenuItem onClick={handleAnalytics} className="py-2.5">
+                    <BarChart3 className="h-4 w-4 mr-2 text-sky-700" /> Analytics ({selectedOrders.length})
+                  </DropdownMenuItem>
+                )}
+                <DropdownMenuItem onClick={handlePrintInvoices} className="py-2.5">
+                  <Printer className="h-4 w-4 mr-2" /> Print Invoices ({selectedOrders.length})
+                </DropdownMenuItem>
+                <DropdownMenuItem onClick={handlePrintSummary} className="py-2.5">
+                  <Printer className="h-4 w-4 mr-2" /> Print Summary ({selectedOrders.length})
+                </DropdownMenuItem>
+                <DropdownMenuItem onClick={handleDownloadSummary} className="py-2.5">
+                  <Download className="h-4 w-4 mr-2" /> Download Summary ({selectedOrders.length})
+                </DropdownMenuItem>
+              </DropdownMenuContent>
+            </DropdownMenu>
+          </div>
+        </div>
+      )}
 
       <OrderAnalyticsDialog
         open={showAnalytics}
@@ -603,11 +692,12 @@ export default function DistributionPendingOrdersPage() {
       />
 
       {/* Main Content Card */}
-      <Card className="border-0 sm:border shadow-none sm:shadow-sm bg-transparent sm:bg-card">
-        <CardHeader className="px-0 sm:px-6 pb-2 pt-2">
-          <div className="flex flex-col gap-2">
-            <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
-              <div className="relative flex-1">
+      <Card className="min-w-0 gap-2 py-0 sm:gap-4 sm:py-4 border-0 sm:border shadow-none sm:shadow-sm bg-transparent sm:bg-card">
+        <CardHeader className="grid-cols-1 px-0 sm:px-6 pb-1 sm:pb-2 pt-0 sm:pt-2 min-w-0">
+          <div className="flex flex-col gap-2 min-w-0">
+            {/* Phones: search on its own row, sort + direction side by side below */}
+            <div className="grid grid-cols-[minmax(0,1fr)_auto] gap-2 sm:flex sm:flex-row sm:items-center">
+              <div className="relative col-span-2 sm:flex-1">
                 <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
                 <Input
                   placeholder="Search Invoice, Order ID or Shop..."
@@ -633,7 +723,7 @@ export default function DistributionPendingOrdersPage() {
                 variant="outline"
                 size="sm"
                 onClick={() => setSortDirection((d) => (d === "asc" ? "desc" : "asc"))}
-                className="bg-white border-slate-200 gap-1.5 shrink-0"
+                className="bg-white border-slate-200 gap-1.5 shrink-0 h-9 px-3"
               >
                 {sortDirection === "desc" ? (
                   <><ArrowDown className="h-3.5 w-3.5" /> Desc</>
@@ -644,29 +734,75 @@ export default function DistributionPendingOrdersPage() {
             </div>
 
             {/* Sales Rep filter pills */}
-            <div className="flex items-center gap-1.5 flex-wrap">
+            {/* Phones: rep filter as a dropdown */}
+            <Select value={activeRep} onValueChange={(v) => setSelectedRep(v)}>
+              <SelectTrigger
+                className={`w-full md:hidden ${
+                  activeRep !== "all"
+                    ? "bg-orange-50 border-orange-300 text-orange-800 font-semibold"
+                    : "bg-white border-slate-200"
+                }`}
+              >
+                <span className="flex min-w-0 items-center gap-2">
+                  <User className="h-4 w-4 shrink-0 text-orange-500" />
+                  <span className="truncate">
+                    {activeRep === "all" ? "All reps" : activeRep}
+                  </span>
+                  <span className="shrink-0 rounded-full bg-slate-100 px-1.5 text-[11px] font-bold tabular-nums text-slate-700">
+                    {activeRep === "all" ? unifiedItems.length : repCounts.get(activeRep) || 0}
+                  </span>
+                </span>
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="all">
+                  All reps ({unifiedItems.length})
+                </SelectItem>
+                {salesReps.map((rep) => (
+                  <SelectItem key={rep} value={rep}>
+                    {rep} ({repCounts.get(rep) || 0})
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+
+            {/* Tablet / desktop: every rep as a button, with order counts */}
+            <div className="hidden md:flex flex-wrap items-center gap-1.5">
               <button
                 onClick={() => setSelectedRep("all")}
-                className={`px-3 py-1 rounded-full text-xs font-medium border transition-all ${
+                className={`flex items-center gap-1.5 px-3 py-1.5 md:py-1 rounded-full text-xs font-medium border transition-all ${
                   activeRep === "all"
                     ? "bg-slate-800 text-white border-slate-800"
                     : "bg-white text-slate-600 border-slate-200 hover:border-slate-400"
                 }`}
               >
                 All
+                <span
+                  className={`rounded-full px-1.5 text-[10px] font-bold tabular-nums ${
+                    activeRep === "all" ? "bg-white/20 text-white" : "bg-slate-100 text-slate-600"
+                  }`}
+                >
+                  {unifiedItems.length}
+                </span>
               </button>
               {salesReps.map((rep) => (
                 <button
                   key={rep}
                   onClick={() => setSelectedRep(activeRep === rep ? "all" : rep)}
-                  className={`flex items-center gap-1 px-3 py-1 rounded-full text-xs font-medium border transition-all ${
+                  className={`flex max-w-full items-center gap-1 px-3 py-1.5 md:py-1 rounded-full text-xs font-medium border transition-all ${
                     activeRep === rep
                       ? "bg-orange-600 text-white border-orange-600"
                       : "bg-white text-orange-700 border-orange-200 hover:border-orange-400 hover:bg-orange-50"
                   }`}
                 >
-                  <User className="h-3 w-3" />
-                  {rep}
+                  <User className="h-3 w-3 shrink-0" />
+                  <span className="truncate">{rep}</span>
+                  <span
+                    className={`ml-0.5 shrink-0 rounded-full px-1.5 text-[10px] font-bold tabular-nums ${
+                      activeRep === rep ? "bg-white/25 text-white" : "bg-orange-100 text-orange-800"
+                    }`}
+                  >
+                    {repCounts.get(rep) || 0}
+                  </span>
                 </button>
               ))}
             </div>
@@ -675,7 +811,7 @@ export default function DistributionPendingOrdersPage() {
 
         <CardContent className="px-0 sm:px-6 pt-0">
           {/* --- MOBILE VIEW --- */}
-          <div className="flex flex-col gap-3 md:hidden">
+          <div className="flex flex-col gap-3 md:gap-2 lg:hidden">
             {/* Mobile: select all */}
             {filteredOrders.length > 0 && (
               <div
@@ -688,7 +824,7 @@ export default function DistributionPendingOrdersPage() {
                     toggleSelectAll();
                   }
                 }}
-                className="flex cursor-pointer select-none items-center gap-3 rounded-lg border border-slate-200 bg-white px-4 py-2.5 text-sm font-medium text-slate-700 shadow-sm active:bg-slate-50"
+                className="flex cursor-pointer select-none items-center gap-3 rounded-lg border border-slate-200 bg-white px-4 py-2.5 md:col-span-2 text-sm font-medium text-slate-700 shadow-sm active:bg-slate-50"
               >
                 <Checkbox checked={filteredOrders.length > 0 && selectedOrders.length === filteredOrders.length} tabIndex={-1} className="pointer-events-none" />
                 <span>{filteredOrders.length > 0 && selectedOrders.length === filteredOrders.length ? "Deselect all" : "Select all"}</span>
@@ -698,7 +834,7 @@ export default function DistributionPendingOrdersPage() {
               </div>
             )}
             {filteredOrders.length === 0 ? (
-              <div className="text-center py-12 text-muted-foreground bg-slate-50 rounded-lg border border-dashed">
+              <div className="text-center py-12 text-muted-foreground bg-slate-50 rounded-lg border border-dashed md:col-span-2">
                 <div className="flex flex-col items-center justify-center">
                   <AlertCircle className="h-10 w-10 text-muted-foreground/20 mb-3" />
                   <p>No pending orders found.</p>
@@ -708,7 +844,7 @@ export default function DistributionPendingOrdersPage() {
               groupedOrders.map(([routeName, routeOrders]) => (
                 <React.Fragment key={routeName}>
                   {/* Route group header */}
-                  <div className="flex items-center gap-2 px-1 pt-1">
+                  <div className="flex items-center gap-2 px-1 pt-1 md:col-span-2">
                     <MapPin className="h-3.5 w-3.5 text-blue-600 shrink-0" />
                     <span className="text-xs font-bold text-blue-800 uppercase tracking-wide">{routeName}</span>
                     <span className="text-xs text-blue-500 ml-auto">{routeOrders.length} order{routeOrders.length !== 1 ? "s" : ""}</span>
@@ -719,7 +855,7 @@ export default function DistributionPendingOrdersPage() {
                     return (
                       <div
                         key={order.id}
-                        className={`bg-white border rounded-xl p-4 shadow-sm flex flex-col gap-3 transition-all duration-200 ${
+                        className={`bg-white border rounded-xl p-4 md:px-4 md:py-3 shadow-sm flex flex-col gap-3 md:flex-row md:items-center md:gap-4 transition-all duration-200 ${
                           order.isReturn
                             ? "border-amber-200 bg-amber-50/15"
                             : isSelected
@@ -727,21 +863,21 @@ export default function DistributionPendingOrdersPage() {
                             : "border-slate-200"
                         }`}
                       >
-                        <div className="flex items-start gap-3">
+                        <div className="flex items-start gap-3 md:flex-1 md:min-w-0 md:items-center">
                           <Checkbox
                             checked={isSelected}
                             onCheckedChange={() => toggleSelect(order.id)}
                             className="mt-1"
                           />
                           <div
-                            className="flex-1 min-w-0 cursor-pointer"
+                            className="flex-1 min-w-0 cursor-pointer md:grid md:grid-cols-[minmax(0,1fr)_auto] md:items-center md:gap-x-6"
                             onClick={() => {
                               if (order.isReturn) router.push(`${returnsPath}/${order.id}`);
                               else router.push(`${basePath}/orders/${order.id}`);
                             }}
                           >
-                            <div className="flex items-center justify-between mb-1">
-                              <div className="flex items-center gap-2 flex-wrap">
+                            <div className="flex items-start justify-between gap-2 mb-1 md:col-start-1 md:mb-0.5">
+                              <div className="flex min-w-0 items-center gap-x-2 gap-y-1 flex-wrap">
                                 {order.isReturn ? (
                                   <div className="flex items-center gap-1 font-mono font-bold text-amber-800 bg-amber-100 border border-amber-300 px-2 py-0.5 rounded text-xs">
                                     <Undo2 className="h-3 w-3" />
@@ -767,30 +903,31 @@ export default function DistributionPendingOrdersPage() {
 
                               <Badge
                                 variant="outline"
-                                className="bg-yellow-50 text-yellow-700 border-yellow-200 shrink-0"
+                                className="bg-yellow-50 text-yellow-700 border-yellow-200 shrink-0 md:max-lg:hidden"
                               >
                                 Pending
                               </Badge>
                             </div>
 
-                            <div className="flex justify-between items-start gap-2 mt-1">
-                              <div className="flex flex-col min-w-0">
-                                <p className="text-sm font-bold text-slate-900 truncate">
-                                  {order.shopName}
-                                </p>
-                                <div className="flex items-center gap-2 text-xs text-muted-foreground">
+                            {/* Shop name gets the full width (wraps to 2 lines); date + rep below */}
+                            <div className="mt-1 min-w-0 md:col-start-1 md:mt-0">
+                              <p className="text-sm font-bold text-slate-900 leading-snug line-clamp-2 wrap-break-word">
+                                {order.shopName}
+                              </p>
+                              <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted-foreground">
+                                <span className="flex items-center gap-1">
                                   <Calendar className="h-3 w-3" />
                                   {new Date(order.date).toLocaleDateString()}
-                                </div>
-                              </div>
-                              <div className="flex items-center gap-1.5 shrink-0 bg-slate-50 border border-slate-100 text-slate-600 px-2 py-1 rounded text-xs font-medium">
-                                <User className="h-3 w-3" />
-                                <span>{order.salesRep}</span>
+                                </span>
+                                <span className="flex min-w-0 items-center gap-1 font-medium text-slate-600">
+                                  <User className="h-3 w-3 shrink-0" />
+                                  <span className="truncate">{order.salesRep}</span>
+                                </span>
                               </div>
                             </div>
 
                             {order.isReturn && order.productName && (
-                              <div className="bg-white/80 p-2 rounded border border-amber-200 mt-2 text-xs">
+                              <div className="bg-white/80 p-2 rounded border border-amber-200 mt-2 text-xs md:col-start-1 md:mt-1.5 md:py-1.5">
                                 <p className="font-medium text-slate-900">{order.productName}</p>
                                 <div className="flex items-center justify-between text-[11px] text-slate-600 mt-1">
                                   <span>
@@ -806,7 +943,7 @@ export default function DistributionPendingOrdersPage() {
                               </div>
                             )}
 
-                            <div className="grid grid-cols-2 gap-2 text-sm border-t pt-2 mt-2">
+                            <div className="grid grid-cols-2 gap-2 text-sm border-t pt-2 mt-2 md:col-start-2 md:row-start-1 md:row-span-3 md:self-center md:mt-0 md:border-t-0 md:pt-0 md:gap-6">
                               <div>
                                 <p className="text-xs text-muted-foreground">Items</p>
                                 <p className="font-medium">{order.itemCount}</p>
@@ -823,7 +960,7 @@ export default function DistributionPendingOrdersPage() {
 
                         <Button
                           size="sm"
-                          className="w-full mt-1 bg-yellow-600 hover:bg-yellow-700 text-white h-9"
+                          className="w-full mt-1 md:mt-0 md:w-auto md:shrink-0 md:px-4 bg-yellow-600 hover:bg-yellow-700 text-white h-9"
                           disabled={selectedOrders.length > 0 && !selectedOrders.includes(order.id)}
                           onClick={() => {
                             if (order.isReturn) router.push(`${returnsPath}/${order.id}`);
@@ -841,7 +978,7 @@ export default function DistributionPendingOrdersPage() {
           </div>
 
           {/* --- DESKTOP VIEW --- */}
-          <div className="hidden md:block rounded-md border bg-white overflow-hidden">
+          <div className="hidden lg:block rounded-md border bg-white overflow-hidden">
             <Table>
               <TableHeader className="bg-slate-50">
                 <TableRow>

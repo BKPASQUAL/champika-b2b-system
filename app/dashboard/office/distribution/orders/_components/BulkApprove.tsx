@@ -24,9 +24,13 @@ interface Props {
   orderIds: string[];
   /** Called with the ids that were approved */
   onApproved: (approvedIds: string[]) => void;
+  /** Extra classes for the trigger button (e.g. full width on phones) */
+  className?: string;
+  /** Short label "Approve (n)" for tight spaces */
+  compact?: boolean;
 }
 
-export function BulkApprove({ orderIds, onApproved }: Props) {
+export function BulkApprove({ orderIds, onApproved, className, compact }: Props) {
   const [open, setOpen] = useState(false);
   const [checking, setChecking] = useState(false);
   const [approving, setApproving] = useState(false);
@@ -89,9 +93,9 @@ export function BulkApprove({ orderIds, onApproved }: Props) {
 
   return (
     <>
-      <Button onClick={openDialog} className="bg-green-600 hover:bg-green-700 text-white">
+      <Button onClick={openDialog} className={`bg-green-600 hover:bg-green-700 text-white ${className || ""}`}>
         <CheckCircle2 className="w-4 h-4 mr-2" />
-        Bulk Approve ({orderIds.length})
+        {compact ? "Approve" : "Bulk Approve"} ({orderIds.length})
       </Button>
 
       <Dialog open={open} onOpenChange={(o) => !approving && setOpen(o)}>
