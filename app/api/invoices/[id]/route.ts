@@ -446,6 +446,7 @@ export async function PATCH(
     const invoiceOrder = Array.isArray(currentInvoice.orders) ? currentInvoice.orders[0] : currentInvoice.orders;
     const invoiceBusinessId = body.businessId || invoiceOrder?.business_id || currentInvoice.business_id || null;
     const isDistribution = invoiceBusinessId === BUSINESS_IDS.CHAMPIKA_DISTRIBUTION;
+    const isOrangeAgency = invoiceBusinessId === BUSINESS_IDS.ORANGE_AGENCY;
     const isRepPortal =
       body.performedByRole === "rep" ||
       body.source === "rep" ||
@@ -456,7 +457,7 @@ export async function PATCH(
     const isReconciliationEdit = body.fromReconciliation === true;
 
     let overdueStatus: any = null;
-    if ((isDistribution || isRepPortal) && !isReconciliationEdit) {
+    if ((isDistribution || isOrangeAgency || isRepPortal) && !isReconciliationEdit) {
       const requesterUserId = val.salesRepId || body.userId || body.performedById || null;
       overdueStatus = await checkCustomerOverdueStatus(val.customerId, {
         userId: requesterUserId,

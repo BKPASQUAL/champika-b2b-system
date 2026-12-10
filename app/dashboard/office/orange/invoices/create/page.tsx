@@ -63,6 +63,8 @@ import { cn } from "@/lib/utils";
 import { toast } from "sonner";
 import { getUserBusinessContext } from "@/app/middleware/businessAuth";
 import { BUSINESS_IDS } from "@/app/config/business-constants";
+import { CustomerOverdueAlert } from "@/components/CustomerOverdueAlert";
+import type { CustomerOverdueStatusResult } from "@/lib/customer-overdue";
 import { printInvoice, downloadInvoice } from "../print-utils";
 import { DocumentAttachments } from "@/components/ui/DocumentAttachments";
 import { CustomerDialogs } from "../../customers/_components/CustomerDialogs";
@@ -176,6 +178,33 @@ export default function CreateInvoicePage() {
       .catch(() => {});
   }, []);
   const [isIncorrect, setIsIncorrect] = useState(false);
+
+  // Customer overdue block (60d Orange) + unlock requests — same rules as Distribution
+  const [customerOverdueStatus, setCustomerOverdueStatus] = useState<CustomerOverdueStatusResult | null>(null);
+  const [overdueLoading, setOverdueLoading] = useState(false);
+  const fetchCustomerOverdueStatus = async (cId: string) => {
+    setOverdueLoading(true);
+    try {
+      const user = getUserBusinessContext();
+      const params = new URLSearchParams();
+      if (user?.id) params.set("userId", user.id);
+      if (user?.role) params.set("role", user.role);
+      params.set("businessId", BUSINESS_IDS.ORANGE_AGENCY);
+      const res = await fetch(`/api/customers/${cId}/overdue-status?${params.toString()}`);
+      setCustomerOverdueStatus(res.ok ? await res.json() : null);
+    } catch (err) {
+      console.error("Error checking customer overdue status:", err);
+      setCustomerOverdueStatus(null);
+    } finally {
+      setOverdueLoading(false);
+    }
+  };
+  useEffect(() => {
+    if (customerId) fetchCustomerOverdueStatus(customerId);
+    else setCustomerOverdueStatus(null);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [customerId]);
+  const isCustomerBlocked = Boolean(customerOverdueStatus?.isBlocked);
 
   // Temporary Upload Link & Sync State
   const [tempInvoiceId, setTempInvoiceId] = useState(() => {
@@ -630,6 +659,13 @@ export default function CreateInvoicePage() {
       toast.error("Business context missing.");
       return;
     }
+    if (isCustomerBlocked) {
+      toast.error(
+        customerOverdueStatus?.blockReason ||
+          "Invoicing blocked: customer has overdue bills. Settle the bills or request an unlock."
+      );
+      return;
+    }
 
     if (!noManualRef && !manualInvoiceNo.trim()) {
       toast.error("Enter the manual invoice number, or tick 'Auto number'.");
@@ -777,7 +813,7 @@ export default function CreateInvoicePage() {
           <Button
             variant="outline"
             onClick={() => handleSaveAction("download")}
-            disabled={items.length === 0 || loading}
+            disabled={items.length === 0 || loading || isCustomerBlocked}
           >
             {loading ? <Loader2 className="w-4 h-4 mr-2 animate-spin" /> : <Download className="w-4 h-4 mr-2" />}
             Save & Download
@@ -785,14 +821,14 @@ export default function CreateInvoicePage() {
           <Button
             variant="outline"
             onClick={() => handleSaveAction("print")}
-            disabled={items.length === 0 || loading}
+            disabled={items.length === 0 || loading || isCustomerBlocked}
           >
             {loading ? <Loader2 className="w-4 h-4 mr-2 animate-spin" /> : <Printer className="w-4 h-4 mr-2" />}
             Save & Print
           </Button>
           <Button
             onClick={() => handleSaveAction("save")}
-            disabled={items.length === 0 || loading}
+            disabled={items.length === 0 || loading || isCustomerBlocked}
             className="bg-orange-600 hover:bg-orange-700"
           >
             {loading ? <Loader2 className="w-4 h-4 mr-2 animate-spin" /> : <Save className="w-4 h-4 mr-2" />}
@@ -939,10 +975,38 @@ export default function CreateInvoicePage() {
                   />
                 </div>
               </div>
+
+              {/* Overdue block warning + Request Unlock (incl. Pay to Lorry) */}
+              <CustomerOverdueAlert
+                status={customerOverdueStatus}
+                loading={overdueLoading}
+                onStatusUpdated={() => customerId && fetchCustomerOverdueStatus(customerId)}
+                currentUser={
+                  currentUser
+                    ? {
+                        id: currentUser.id,
+                        name: currentUser.name,
+                        email: currentUser.email,
+                        role: getUserBusinessContext()?.role || "office",
+                      }
+                    : null
+                }
+              />
             </CardContent>
           </Card>
 
           {/* 2. Add Items */}
+          {isCustomerBlocked ? (
+            <Card className="border-2 border-dashed border-red-300 bg-red-50/40">
+              <CardContent className="py-10 text-center space-y-2">
+                <p className="font-bold text-red-900">Product Selection & Invoicing Locked</p>
+                <p className="text-sm text-red-800/80">
+                  Products are hidden for <strong>{customerOverdueStatus?.customerName}</strong> because of unsettled overdue bills.
+                  Use <strong>Request Unlock</strong> above, or settle the overdue bills.
+                </p>
+              </CardContent>
+            </Card>
+          ) : (
           <Card className={editingItemId ? "border-orange-500 border-2" : ""}>
             <CardHeader>
               <CardTitle>{editingItemId ? "Edit Item" : "Add Products"}</CardTitle>
@@ -1206,6 +1270,7 @@ export default function CreateInvoicePage() {
               </div>
             </CardContent>
           </Card>
+          )}
 
           {/* 3. Items Table */}
           <Card>
@@ -1407,7 +1472,7 @@ export default function CreateInvoicePage() {
               <div className="border-t pt-4 space-y-3 mt-4">
                 <Button
                   onClick={() => handleSaveAction("save")}
-                  disabled={items.length === 0 || loading}
+                  disabled={items.length === 0 || loading || isCustomerBlocked}
                   className="w-full bg-orange-600 hover:bg-orange-700 text-white font-medium"
                 >
                   {loading ? <Loader2 className="w-4 h-4 mr-2 animate-spin" /> : <Save className="w-4 h-4 mr-2" />}
@@ -1418,7 +1483,7 @@ export default function CreateInvoicePage() {
                     variant="outline"
                     type="button"
                     onClick={() => handleSaveAction("print")}
-                    disabled={items.length === 0 || loading}
+                    disabled={items.length === 0 || loading || isCustomerBlocked}
                     className="w-full text-xs"
                   >
                     {loading ? <Loader2 className="w-3 h-3 mr-1 animate-spin" /> : <Printer className="w-3 h-3 mr-1" />}
@@ -1428,7 +1493,7 @@ export default function CreateInvoicePage() {
                     variant="outline"
                     type="button"
                     onClick={() => handleSaveAction("download")}
-                    disabled={items.length === 0 || loading}
+                    disabled={items.length === 0 || loading || isCustomerBlocked}
                     className="w-full text-xs"
                   >
                     {loading ? <Loader2 className="w-3 h-3 mr-1 animate-spin" /> : <Download className="w-3 h-3 mr-1" />}

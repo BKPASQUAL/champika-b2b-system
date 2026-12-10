@@ -441,6 +441,7 @@ export async function POST(request: NextRequest) {
     }
 
     const isDistribution = resolvedBusinessId === BUSINESS_IDS.CHAMPIKA_DISTRIBUTION;
+    const isOrangeAgency = resolvedBusinessId === BUSINESS_IDS.ORANGE_AGENCY;
     const isRepPortal =
       body.performedByRole === "rep" ||
       body.source === "rep" ||
@@ -448,11 +449,11 @@ export async function POST(request: NextRequest) {
 
     // -------------------------------------------------------------
     // Customer Overdue Invoicing Block Check (60d Orange/Sierra, 90d Others)
-    // ONLY enforced for Champika Hardware Distribution and Sales Rep portals.
-    // Retail (always allowed), Sierra, Orange, Wireman, and Walk-in customers are EXEMPT.
+    // Enforced for Champika Hardware Distribution, Orange Agency and Sales Rep portals.
+    // Retail (always allowed), Sierra, Wireman, and Walk-in customers are EXEMPT.
     // -------------------------------------------------------------
     let overdueStatus: any = null;
-    if (isDistribution || isRepPortal) {
+    if (isDistribution || isOrangeAgency || isRepPortal) {
       const requesterUserId = val.salesRepId || body.userId || body.salesRepId || null;
       overdueStatus = await checkCustomerOverdueStatus(val.customerId, {
         userId: requesterUserId,

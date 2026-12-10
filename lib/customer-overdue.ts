@@ -297,8 +297,8 @@ export function isWalkInOrGuestCustomer(customerName?: string | null): boolean {
 /**
  * Determines whether customer overdue invoicing blocking applies to a given business and role context.
  * Rule:
- *  - Overdue invoicing block ONLY applies to Champika Hardware Distribution and Sales Rep portals.
- *  - Retail Division (Champika Retail), Sierra Agency, Orange Agency, and Wireman Agency are EXEMPT.
+ *  - Overdue invoicing block ONLY applies to Champika Hardware Distribution, Orange Agency and Sales Rep portals.
+ *  - Retail Division (Champika Retail), Sierra Agency and Wireman Agency are EXEMPT.
  */
 export function isOverdueBlockingEnforcedForBusiness(
   businessId?: string | null,
@@ -315,8 +315,11 @@ export function isOverdueBlockingEnforcedForBusiness(
 
   // If businessId is provided:
   if (businessId) {
-    // Only Champika Distribution is subject to overdue blocking
-    return businessId === BUSINESS_IDS.CHAMPIKA_DISTRIBUTION;
+    // Champika Distribution and Orange Agency are subject to overdue blocking
+    return (
+      businessId === BUSINESS_IDS.CHAMPIKA_DISTRIBUTION ||
+      businessId === BUSINESS_IDS.ORANGE_AGENCY
+    );
   }
 
   // If no businessId provided and not rep, default to true (e.g. general distribution queries)
@@ -336,8 +339,8 @@ export interface CheckCustomerOverdueContext {
  * Rule:
  *  - Overdue ≥ 60 days for invoices containing Orange (Orel Corporation) or Sierra Cables Plc items
  *  - Overdue ≥ 90 days for invoices containing only other suppliers
- *  - Overdue blocking ONLY applies to Champika Hardware Distribution and Sales Rep portals.
- *  - Retail Division, Sierra Agency, Orange Agency, Wireman Agency, and Walk-in customers are ALWAYS EXEMPT.
+ *  - Overdue blocking ONLY applies to Champika Hardware Distribution, Orange Agency and Sales Rep portals.
+ *  - Retail Division, Sierra Agency, Wireman Agency, and Walk-in customers are ALWAYS EXEMPT.
  */
 export async function checkCustomerOverdueStatus(
   customerId: string,
@@ -380,8 +383,8 @@ export async function checkCustomerOverdueStatus(
   }
 
   // 1b. Business-level Exemption:
-  // Overdue invoicing blocking ONLY applies to Champika Hardware Distribution and Rep portals.
-  // Retail, Sierra, Orange, and Wireman are EXEMPT.
+  // Overdue invoicing blocking ONLY applies to Champika Hardware Distribution, Orange Agency and Rep portals.
+  // Retail, Sierra, and Wireman are EXEMPT.
   const targetBusinessId = userContext?.businessId || customer.business_id || null;
   const isBusinessEnforced = isOverdueBlockingEnforcedForBusiness(
     targetBusinessId,

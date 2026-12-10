@@ -82,6 +82,8 @@ import { cn } from "@/lib/utils";
 import { toast } from "sonner";
 import { getUserBusinessContext } from "@/app/middleware/businessAuth";
 import { BUSINESS_IDS } from "@/app/config/business-constants";
+import { CustomerOverdueAlert } from "@/components/CustomerOverdueAlert";
+import type { CustomerOverdueStatusResult } from "@/lib/customer-overdue";
 
 interface Product {
   id: string;
@@ -169,6 +171,33 @@ export default function OrangeEditInvoicePage({
 
   // Form
   const [customerId, setCustomerId] = useState<string | null>(null);
+
+  // Customer overdue block (60d Orange) + unlock requests — same rules as Distribution
+  const [customerOverdueStatus, setCustomerOverdueStatus] = useState<CustomerOverdueStatusResult | null>(null);
+  const [overdueLoading, setOverdueLoading] = useState(false);
+  const fetchCustomerOverdueStatus = async (cId: string) => {
+    setOverdueLoading(true);
+    try {
+      const user = getUserBusinessContext();
+      const params = new URLSearchParams();
+      if (user?.id) params.set("userId", user.id);
+      if (user?.role) params.set("role", user.role);
+      params.set("businessId", BUSINESS_IDS.ORANGE_AGENCY);
+      const res = await fetch(`/api/customers/${cId}/overdue-status?${params.toString()}`);
+      setCustomerOverdueStatus(res.ok ? await res.json() : null);
+    } catch (err) {
+      console.error("Error checking customer overdue status:", err);
+      setCustomerOverdueStatus(null);
+    } finally {
+      setOverdueLoading(false);
+    }
+  };
+  useEffect(() => {
+    if (customerId) fetchCustomerOverdueStatus(customerId);
+    else setCustomerOverdueStatus(null);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [customerId]);
+  const isCustomerBlocked = Boolean(customerOverdueStatus?.isBlocked);
   const [invoiceDate, setInvoiceDate] = useState(new Date().toISOString().split("T")[0]);
 
   // Popover states
@@ -548,6 +577,13 @@ export default function OrangeEditInvoicePage({
     if (isReadOnly) { toast.error("This invoice is locked and cannot be edited."); return; }
     if (!customerId) { toast.error("Please select a customer."); return; }
     if (items.length === 0) { toast.error("Please add items to the invoice."); return; }
+    if (isCustomerBlocked) {
+      toast.error(
+        customerOverdueStatus?.blockReason ||
+          "Invoice update is blocked: customer has overdue bills. Settle the bills or request an unlock."
+      );
+      return;
+    }
 
     setSaving(true);
     const userId = currentUser?.id || (() => {
@@ -775,6 +811,16 @@ export default function OrangeEditInvoicePage({
                   />
                 </div>
               </div>
+
+              {/* Overdue block warning + Request Unlock (incl. Pay to Lorry) */}
+              {!isReadOnly && (
+                <CustomerOverdueAlert
+                  status={customerOverdueStatus}
+                  loading={overdueLoading}
+                  onStatusUpdated={() => customerId && fetchCustomerOverdueStatus(customerId)}
+                  currentUser={currentUser ? { ...currentUser, role: currentUser.role || "office" } : null}
+                />
+              )}
             </CardContent>
           </Card>
 
