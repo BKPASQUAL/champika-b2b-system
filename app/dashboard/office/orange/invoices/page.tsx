@@ -1,6 +1,7 @@
 "use client";
 
-import React, { useState, useMemo, useEffect } from "react";
+import React, { useState, useMemo, useEffect, useRef } from "react";
+import { readSessionValue, writeSessionValue, useSessionScroll } from "@/hooks/useSessionState";
 import { useCachedFetch } from "@/hooks/useCachedFetch";
 import { useRouter } from "next/navigation";
 import { Card, CardContent, CardHeader } from "@/components/ui/card";
@@ -79,6 +80,38 @@ export default function InvoicesPage() {
   const [sortOrder, setSortOrder] = useState<SortOrder>("desc");
   const [currentPage, setCurrentPage] = useState(1);
   const itemsPerPage = 10;
+
+  // Remember search / filters / sort / page for this tab, so opening a bill or a
+  // customer profile and pressing Back returns to the same list.
+  const LIST_KEY = "orange-invoices-list";
+  type ListState = {
+    searchQuery: string; statusFilter: string; repFilter: string;
+    sortField: SortField; sortOrder: SortOrder; currentPage: number;
+  };
+  const [listRestored, setListRestored] = useState(false);
+  const lastFilterKey = useRef(JSON.stringify(["", "all", "all"]));
+  const pageRootRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    const saved = readSessionValue<ListState>(LIST_KEY);
+    if (saved) {
+      lastFilterKey.current = JSON.stringify([saved.searchQuery, saved.statusFilter, saved.repFilter]);
+      setSearchQuery(saved.searchQuery ?? "");
+      setStatusFilter(saved.statusFilter ?? "all");
+      setRepFilter(saved.repFilter ?? "all");
+      if (saved.sortField) setSortField(saved.sortField);
+      if (saved.sortOrder) setSortOrder(saved.sortOrder);
+      if (saved.currentPage > 0) setCurrentPage(saved.currentPage);
+    }
+    setListRestored(true);
+  }, []);
+
+  useEffect(() => {
+    if (!listRestored) return;
+    writeSessionValue(LIST_KEY, {
+      searchQuery, statusFilter, repFilter, sortField, sortOrder, currentPage,
+    } satisfies ListState);
+  }, [listRestored, searchQuery, statusFilter, repFilter, sortField, sortOrder, currentPage]);
 
   const {
     data: rawInvoices = [],
@@ -183,12 +216,23 @@ export default function InvoicesPage() {
     router.push(`/dashboard/office/orange/invoices/${id}`);
   };
 
+  // Back to page 1 only when the user changes a filter (not when the saved list is restored)
   useEffect(() => {
+    const key = JSON.stringify([searchQuery, statusFilter, repFilter]);
+    if (key === lastFilterKey.current) return;
+    lastFilterKey.current = key;
     setCurrentPage(1);
   }, [searchQuery, statusFilter, repFilter]);
 
+  // Keep the page number valid if the list got shorter (e.g. a bill was paid)
+  useEffect(() => {
+    if (!loading && totalPages > 0 && currentPage > totalPages) setCurrentPage(totalPages);
+  }, [loading, totalPages, currentPage]);
+
+  useSessionScroll(LIST_KEY, listRestored && !loading && rawInvoices.length > 0, pageRootRef);
+
   return (
-    <div className="space-y-6">
+    <div ref={pageRootRef} className="space-y-6">
       <div className="flex flex-col gap-4 md:flex-row md:items-center md:justify-between">
         <div>
           <h1 className="text-3xl font-bold tracking-tight text-orange-900">

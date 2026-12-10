@@ -25,6 +25,21 @@ import {
 import { Checkbox } from "@/components/ui/checkbox";
 import { shareBulkInvoices } from "@/app/lib/invoice-print";
 import { toast } from "sonner";
+import Link from "next/link";
+
+/** Customer name that opens the customer profile (Back returns to this list). */
+function CustomerLink({ id, name, className }: { id?: string; name: string; className?: string }) {
+  if (!id) return <div className={className}>{name}</div>;
+  return (
+    <Link
+      href={`/dashboard/office/distribution/customers/${id}`}
+      className={`${className ?? ""} block w-fit hover:text-blue-700 hover:underline underline-offset-2`}
+      title="Open customer profile"
+    >
+      {name}
+    </Link>
+  );
+}
 import {
   Invoice,
   SortField,
@@ -105,6 +120,19 @@ export function InvoiceTable({
     (s, inv) => s + (inv.dueAmount || 0),
     0
   );
+
+  // Click anywhere on a row / card opens the bill — except on its own controls
+  // (checkbox, action buttons, customer link) or when the user is selecting text.
+  const handleRowClick = (e: React.MouseEvent, id: string) => {
+    const target = e.target as HTMLElement;
+    if (target.closest("button, a, input, label, [role='checkbox'], [role='menuitem']")) return;
+    if (window.getSelection()?.toString()) return;
+    if (e.ctrlKey || e.metaKey) {
+      window.open(`/dashboard/office/distribution/invoices/${id}`, "_blank");
+      return;
+    }
+    onView(id);
+  };
 
   const handleDownload = async (id: string) => {
     setDownloadingId(id);
@@ -260,7 +288,8 @@ export function InvoiceTable({
           invoices.map((invoice) => (
             <div
               key={invoice.id}
-              className="rounded-lg border bg-card shadow-sm p-4 space-y-3"
+              onClick={(e) => handleRowClick(e, invoice.id)}
+              className="rounded-lg border bg-card shadow-sm p-4 space-y-3 cursor-pointer hover:border-blue-300 hover:bg-blue-50/30 transition-colors"
             >
               {/* Top row: Invoice # + Date */}
               <div className="flex items-center justify-between">
@@ -281,7 +310,7 @@ export function InvoiceTable({
 
               {/* Customer + Rep */}
               <div>
-                <div className="font-semibold text-sm">{invoice.customerName}</div>
+                <CustomerLink id={invoice.customerId} name={invoice.customerName} className="font-semibold text-sm" />
                 <div className="text-xs text-muted-foreground flex items-center gap-1 mt-0.5">
                   <User className="w-3 h-3" /> {invoice.salesRepName}
                 </div>
@@ -461,8 +490,11 @@ export function InvoiceTable({
                 <TableRow
                   key={invoice.id}
                   data-state={selected.has(invoice.id) ? "selected" : undefined}
+                  onClick={(e) => handleRowClick(e, invoice.id)}
+                  className="cursor-pointer hover:bg-blue-50/50"
+                  title="Open bill"
                 >
-                  <TableCell className="w-10">
+                  <TableCell className="w-10" onClick={(e) => e.stopPropagation()}>
                     <Checkbox
                       checked={selected.has(invoice.id)}
                       onCheckedChange={() => toggleSelect(invoice)}
@@ -476,9 +508,7 @@ export function InvoiceTable({
                     {invoice.manualInvoiceNo || invoice.invoiceNo}
                   </TableCell>
                   <TableCell>
-                    <div className="font-medium text-sm">
-                      {invoice.customerName}
-                    </div>
+                    <CustomerLink id={invoice.customerId} name={invoice.customerName} className="font-medium text-sm" />
                     <div className="text-xs text-muted-foreground flex items-center gap-1">
                       <User className="w-3 h-3" /> {invoice.salesRepName}
                     </div>

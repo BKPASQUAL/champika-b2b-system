@@ -1,7 +1,8 @@
 "use client";
 
+import { readSessionValue, writeSessionValue, useSessionScroll } from "@/hooks/useSessionState";
 import { smartScore } from "@/lib/smart-search";
-import React, { useState, useCallback, useMemo, useEffect } from "react";
+import React, { useState, useCallback, useMemo, useEffect, useRef } from "react";
 import { useCachedFetch } from "@/hooks/useCachedFetch";
 import { Card, CardContent, CardHeader } from "@/components/ui/card";
 import * as XLSX from "xlsx";
@@ -88,6 +89,33 @@ export default function ProductsPage() {
   const [sortField, setSortField] = useState<SortField>("name");
   const [sortOrder, setSortOrder] = useState<SortOrder>("asc");
   const [currentPage, setCurrentPage] = useState(1);
+
+  // Remember search / filters / sort / page for this tab, so opening a product and
+  // pressing Back returns to the same results.
+  const LIST_KEY = "admin-products-list";
+  type ListState = {
+    searchQuery: string; categoryFilter: string; supplierFilter: string; stockFilter: string;
+    showCost: boolean; sortField: SortField; sortOrder: SortOrder; currentPage: number;
+  };
+  const [listRestored, setListRestored] = useState(false);
+  const lastFilterKey = useRef(JSON.stringify(["", "all", "all", "all"]));
+  const pageRootRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    const saved = readSessionValue<ListState>(LIST_KEY);
+    if (saved) {
+      lastFilterKey.current = JSON.stringify([saved.searchQuery, saved.categoryFilter, saved.supplierFilter, saved.stockFilter]);
+      setSearchQuery(saved.searchQuery ?? "");
+      setCategoryFilter(saved.categoryFilter ?? "all");
+      setSupplierFilter(saved.supplierFilter ?? "all");
+      setStockFilter(saved.stockFilter ?? "all");
+      if (typeof saved.showCost === "boolean") setShowCost(saved.showCost);
+      if (saved.sortField) setSortField(saved.sortField);
+      if (saved.sortOrder) setSortOrder(saved.sortOrder);
+      if (saved.currentPage > 0) setCurrentPage(saved.currentPage);
+    }
+    setListRestored(true);
+  }, []);
   const itemsPerPage = 7;
 
   // Dialogs
@@ -177,10 +205,27 @@ export default function ProductsPage() {
     currentPage * itemsPerPage
   );
 
-  useEffect(
-    () => setCurrentPage(1),
-    [searchQuery, categoryFilter, supplierFilter, stockFilter]
-  );
+  // Back to page 1 only when the user changes a filter (not when the saved list is restored)
+  useEffect(() => {
+    const key = JSON.stringify([searchQuery, categoryFilter, supplierFilter, stockFilter]);
+    if (key === lastFilterKey.current) return;
+    lastFilterKey.current = key;
+    setCurrentPage(1);
+  }, [searchQuery, categoryFilter, supplierFilter, stockFilter]);
+
+  useEffect(() => {
+    if (!listRestored) return;
+    writeSessionValue(LIST_KEY, {
+      searchQuery, categoryFilter, supplierFilter, stockFilter, showCost, sortField, sortOrder, currentPage,
+    } satisfies ListState);
+  }, [listRestored, searchQuery, categoryFilter, supplierFilter, stockFilter, showCost, sortField, sortOrder, currentPage]);
+
+  // Keep the page number valid if the list got shorter
+  useEffect(() => {
+    if (!loading && totalPages > 0 && currentPage > totalPages) setCurrentPage(totalPages);
+  }, [loading, totalPages, currentPage]);
+
+  useSessionScroll(LIST_KEY, listRestored && !loading && products.length > 0, pageRootRef);
 
   // --- Actions ---
   const handleSort = (field: SortField) => {
@@ -312,7 +357,7 @@ export default function ProductsPage() {
   };
 
   return (
-    <div className="space-y-6">
+    <div ref={pageRootRef} className="space-y-6">
       <ProductHeader
         onAddClick={() => {
           resetForm();

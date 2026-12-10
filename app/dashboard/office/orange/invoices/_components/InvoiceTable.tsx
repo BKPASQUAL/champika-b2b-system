@@ -1,5 +1,6 @@
 "use client";
 
+import { CustomerLink, clickableRowClass, handleRowOpen } from "@/components/ui/row-link";
 import {
   Table,
   TableBody,
@@ -216,7 +217,7 @@ export function InvoiceTable({
               </TableRow>
             ) : (
               invoices.map((invoice) => (
-                <TableRow key={invoice.id}>
+                <TableRow key={invoice.id} onClick={(e) => handleRowOpen(e, `/dashboard/office/orange/invoices/${invoice.id}`, () => onView(invoice.id))} className={clickableRowClass} title="Open bill">
                   <TableCell className="whitespace-nowrap font-medium text-muted-foreground">
                     {new Date(invoice.date).toLocaleDateString()}
                   </TableCell>
@@ -243,9 +244,7 @@ export function InvoiceTable({
                     )}
                   </TableCell>
                   <TableCell>
-                    <div className="font-medium text-sm">
-                      {invoice.customerName}
-                    </div>
+                    <CustomerLink href={invoice.customerId ? `/dashboard/office/orange/customers/${invoice.customerId}` : null} name={invoice.customerName} className="font-medium text-sm" />
                     <div className="text-xs text-muted-foreground hidden md:flex items-center gap-1">
                       <User className="w-3 h-3" /> {invoice.salesRepName}
                     </div>

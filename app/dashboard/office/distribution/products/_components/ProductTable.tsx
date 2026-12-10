@@ -66,6 +66,20 @@ export function ProductTable({
   onSelectAll,
 }: ProductTableProps) {
   const router = useRouter();
+
+  // Click anywhere on a row / card opens the product — except on its own controls
+  // (checkbox, image, view/edit buttons) or when the user is selecting text.
+  const openProduct = (e: React.MouseEvent, id: string) => {
+    const target = e.target as HTMLElement;
+    if (target.closest("button, a, input, label, [role='checkbox'], [role='menuitem']")) return;
+    if (window.getSelection()?.toString()) return;
+    const href = `/dashboard/office/distribution/products/${id}`;
+    if (e.ctrlKey || e.metaKey) {
+      window.open(href, "_blank");
+      return;
+    }
+    router.push(href);
+  };
   const [lightboxImage, setLightboxImage] = useState<string | null>(null);
 
   const pageIds = products.map((p) => p.id);
@@ -201,8 +215,13 @@ export function ProductTable({
                 const packQty = getPackQuantity(product.unitOfMeasure);
                 const isMultiPack = packQty > 1;
                 return (
-                  <TableRow key={product.id} className={`${!product.isActive ? "opacity-60 bg-muted/20" : ""} ${selectedIds.has(product.id) ? "bg-purple-50/40" : ""}`}>
-                    <TableCell className="pl-4">
+                  <TableRow
+                    key={product.id}
+                    onClick={(e) => openProduct(e, product.id)}
+                    title="Open product"
+                    className={`cursor-pointer hover:bg-blue-50/50 ${!product.isActive ? "opacity-60 bg-muted/20" : ""} ${selectedIds.has(product.id) ? "bg-purple-50/40" : ""}`}
+                  >
+                    <TableCell className="pl-4" onClick={(e) => e.stopPropagation()}>
                       <Checkbox
                         checked={selectedIds.has(product.id)}
                         onCheckedChange={() => toggleOne(product.id)}
@@ -346,9 +365,13 @@ export function ProductTable({
               const packQty = getPackQuantity(product.unitOfMeasure);
               const isMultiPack = packQty > 1;
               return (
-                <div key={product.id} className={`p-4 flex gap-3 ${!product.isActive ? "opacity-60 bg-muted/20" : ""} ${selectedIds.has(product.id) ? "bg-purple-50/40" : ""}`}>
+                <div
+                  key={product.id}
+                  onClick={(e) => openProduct(e, product.id)}
+                  className={`p-4 flex gap-3 cursor-pointer hover:bg-blue-50/30 ${!product.isActive ? "opacity-60 bg-muted/20" : ""} ${selectedIds.has(product.id) ? "bg-purple-50/40" : ""}`}
+                >
                   {/* Checkbox */}
-                  <div className="flex items-start pt-1 shrink-0">
+                  <div className="flex items-start pt-1 shrink-0" onClick={(e) => e.stopPropagation()}>
                     <Checkbox
                       checked={selectedIds.has(product.id)}
                       onCheckedChange={() => toggleOne(product.id)}

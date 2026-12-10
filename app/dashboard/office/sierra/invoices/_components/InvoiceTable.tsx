@@ -1,5 +1,6 @@
 "use client";
 
+import { CustomerLink, clickableRowClass, handleRowOpen } from "@/components/ui/row-link";
 import { useEffect, useState } from "react";
 import {
   Table,
@@ -285,7 +286,7 @@ export function InvoiceTable({
                 // console.log(`Row ${invoice.invoiceNo} Manual:`, invoice.manualInvoiceNo);
 
                 return (
-                  <TableRow key={invoice.id}>
+                  <TableRow key={invoice.id} onClick={(e) => handleRowOpen(e, `/dashboard/office/sierra/invoices/${invoice.id}`, () => onView(invoice.id))} className={clickableRowClass} title="Open bill">
                     {/* 1. Date */}
                     <TableCell className="whitespace-nowrap font-medium text-muted-foreground hidden sm:table-cell">
                       {new Date(invoice.date).toLocaleDateString()}
@@ -329,9 +330,7 @@ export function InvoiceTable({
 
                     {/* 4. Customer */}
                     <TableCell>
-                      <div className="font-medium text-xs md:text-sm truncate max-w-[100px] md:max-w-[200px]">
-                        {invoice.customerName}
-                      </div>
+                      <CustomerLink href={invoice.customerId ? `/dashboard/office/sierra/customers/${invoice.customerId}` : null} name={invoice.customerName} className="font-medium text-xs md:text-sm truncate max-w-[100px] md:max-w-[200px]" />
                       <div className="text-[10px] md:text-xs text-muted-foreground hidden sm:flex items-center gap-1">
                         <User className="w-3 h-3" /> {invoice.salesRepName}
                       </div>
@@ -437,7 +436,8 @@ export function InvoiceTable({
           invoices.map((invoice) => (
             <div
               key={invoice.id}
-              className="bg-card border rounded-lg shadow-sm p-4 flex flex-col gap-3 relative"
+              onClick={(e) => handleRowOpen(e, `/dashboard/office/sierra/invoices/${invoice.id}`, () => onView(invoice.id))}
+              className="bg-card border rounded-lg shadow-sm p-4 flex flex-col gap-3 relative cursor-pointer hover:border-blue-300 transition-colors"
             >
               {/* Top Row: Invoice # and Date */}
               <div className="flex justify-between items-start">
@@ -468,9 +468,7 @@ export function InvoiceTable({
 
               {/* Customer Info */}
               <div>
-                <div className="font-medium text-sm leading-tight">
-                  {invoice.customerName}
-                </div>
+                <CustomerLink href={invoice.customerId ? `/dashboard/office/sierra/customers/${invoice.customerId}` : null} name={invoice.customerName} className="font-medium text-sm leading-tight" />
                 <div className="text-xs text-muted-foreground flex items-center gap-1 mt-1">
                   <User className="w-3 h-3" /> {invoice.salesRepName}
                 </div>

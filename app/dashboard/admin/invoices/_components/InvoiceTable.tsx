@@ -6,6 +6,7 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
+import { CustomerLink, clickableRowClass, handleRowOpen } from "@/components/ui/row-link";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardContent } from "@/components/ui/card";
@@ -174,7 +175,7 @@ export function InvoiceTable({
               : null;
             const borderColor = PAYMENT_BORDER[invoice.status] ?? "border-l-gray-300";
             return (
-              <Card key={invoice.id} className={`overflow-hidden border-l-4 ${borderColor} shadow-sm ${theme?.bgClass?.replace("-100", "-50") || ""}`}>
+              <Card key={invoice.id} onClick={(e) => handleRowOpen(e, `/dashboard/admin/invoices/${invoice.id}`, () => onView(invoice.id))} className={`cursor-pointer hover:shadow-md transition-shadow overflow-hidden border-l-4 ${borderColor} shadow-sm ${theme?.bgClass?.replace("-100", "-50") || ""}`}>
                 <CardContent className="p-0">
                   {/* Header strip */}
                   <div className="flex items-center justify-between px-3 py-2 bg-muted/30">
@@ -196,7 +197,7 @@ export function InvoiceTable({
                         <User className="w-3 h-3 text-muted-foreground" />
                       </div>
                       <div className="min-w-0">
-                        <p className="text-sm font-semibold leading-tight truncate">{invoice.customerName}</p>
+                        <CustomerLink href={invoice.customerId ? `/dashboard/admin/customers/${invoice.customerId}` : null} name={invoice.customerName} className="text-sm font-semibold leading-tight truncate" />
                         <p className="text-xs text-muted-foreground truncate">{invoice.salesRepName}</p>
                         {businessName && (
                           <span className={`mt-0.5 inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[10px] font-medium ${theme?.bgClass || "bg-gray-100"} ${theme?.textClass || "text-gray-600"}`}>
@@ -393,7 +394,7 @@ export function InvoiceTable({
                   ? BUSINESS_NAMES[invoice.businessId as keyof typeof BUSINESS_NAMES]
                   : null;
                 return (
-                  <TableRow key={invoice.id} className={theme?.bgClass?.replace("-100", "-50") || ""}>
+                  <TableRow key={invoice.id} onClick={(e) => handleRowOpen(e, `/dashboard/admin/invoices/${invoice.id}`, () => onView(invoice.id))} className={`${clickableRowClass} ${theme?.bgClass?.replace("-100", "-50") || ""}`} title="Open bill">
                     <TableCell className="whitespace-nowrap text-xs text-muted-foreground font-medium">
                       {new Date(invoice.date).toLocaleDateString()}
                     </TableCell>
@@ -410,7 +411,7 @@ export function InvoiceTable({
                       </div>
                     </TableCell>
                     <TableCell>
-                      <div className="font-medium text-sm leading-tight">{invoice.customerName}</div>
+                      <CustomerLink href={invoice.customerId ? `/dashboard/admin/customers/${invoice.customerId}` : null} name={invoice.customerName} className="font-medium text-sm leading-tight" />
                       <div className="text-xs text-muted-foreground flex items-center gap-1 mt-0.5">
                         <User className="w-3 h-3" /> {invoice.salesRepName}
                       </div>

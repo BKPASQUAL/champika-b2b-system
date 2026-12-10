@@ -1,5 +1,6 @@
 "use client";
 
+import { useSessionScroll } from "@/hooks/useSessionState";
 import React, { useState, useMemo, useEffect, useRef } from "react";
 import { useCachedFetch } from "@/hooks/useCachedFetch";
 import { useRouter } from "next/navigation";
@@ -268,8 +269,12 @@ export default function SierraInvoicesPage() {
     fetchInvoices();
   };
 
+  // Back from a bill / customer profile lands on the same scroll position
+  const pageRootRef = useRef<HTMLDivElement>(null);
+  useSessionScroll("sierra-invoices-list", !loading && rawInvoices.length > 0, pageRootRef);
+
   return (
-    <div className="space-y-6">
+    <div ref={pageRootRef} className="space-y-6">
       <div className="flex flex-col gap-4 md:flex-row md:items-center md:justify-between">
         <div>
           {/* Sierra Red Title */}

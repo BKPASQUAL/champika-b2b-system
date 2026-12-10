@@ -1,5 +1,6 @@
 "use client";
 
+import { clickableRowClass, handleRowOpen, stopRowClick } from "@/components/ui/row-link";
 import { useState, useEffect } from "react";
 import {
   Table,
@@ -155,7 +156,8 @@ export function ProductTable({
             return (
               <div
                 key={product.id}
-                className={`rounded-xl border bg-white shadow-sm overflow-hidden flex flex-col ${
+                onClick={(e) => handleRowOpen(e, `/dashboard/office/orange/products/${product.id}`, (h) => router.push(h))}
+                className={`cursor-pointer hover:bg-blue-50/30 rounded-xl border bg-white shadow-sm overflow-hidden flex flex-col ${
                   !product.isActive ? "opacity-60" : ""
                 } ${selectedIds.has(product.id) ? "ring-1 ring-purple-300" : ""}`}
               >
@@ -432,9 +434,11 @@ export function ProductTable({
                 return (
                   <TableRow
                     key={product.id}
-                    className={`${!product.isActive ? "opacity-60 bg-muted/20" : ""} ${selectedIds.has(product.id) ? "bg-purple-50/40" : ""}`}
+                    onClick={(e) => handleRowOpen(e, `/dashboard/office/orange/products/${product.id}`, (h) => router.push(h))}
+                    title="Open product"
+                    className={`${clickableRowClass} ${!product.isActive ? "opacity-60 bg-muted/20" : ""} ${selectedIds.has(product.id) ? "bg-purple-50/40" : ""}`}
                   >
-                    <TableCell className="pl-4">
+                    <TableCell className="pl-4" onClick={stopRowClick}>
                       <Checkbox
                         checked={selectedIds.has(product.id)}
                         onCheckedChange={() => toggleOne(product.id)}

@@ -1,6 +1,7 @@
 // app/dashboard/admin/products/_components/ProductTable.tsx
 "use client";
 
+import { clickableRowClass, handleRowOpen, stopRowClick } from "@/components/ui/row-link";
 import React, { useState } from "react";
 import {
   Table,
@@ -150,7 +151,7 @@ export function ProductTable({
               </TableRow>
             ) : (
               products.map((product) => (
-                <TableRow key={product.id}>
+                <TableRow key={product.id} onClick={(e) => handleRowOpen(e, `/dashboard/admin/products/${product.id}`, (h) => router.push(h))} title="Open product" className={clickableRowClass}>
                   <TableCell className="w-14 px-3 py-2">
                     {product.images?.[0] ? (
                       <button onClick={() => setLightboxImage(product.images[0])} className="focus:outline-none">
@@ -248,7 +249,7 @@ export function ProductTable({
         ) : (
           <div className="divide-y">
             {products.map((product) => (
-              <div key={product.id} className="p-4 flex gap-3">
+              <div key={product.id} onClick={(e) => handleRowOpen(e, `/dashboard/admin/products/${product.id}`, (h) => router.push(h))} className="p-4 flex gap-3 cursor-pointer hover:bg-blue-50/30">
                 {/* Image */}
                 <div className="flex-shrink-0">
                   {product.images?.[0] ? (

@@ -1,5 +1,6 @@
 "use client";
 
+import { useSessionScroll } from "@/hooks/useSessionState";
 import React, { useState, useEffect, useMemo, useRef } from "react";
 import { useCachedFetch, invalidatePaymentCaches, invalidateFinanceCaches } from "@/hooks/useCachedFetch";
 import { useRouter } from "next/navigation";
@@ -263,8 +264,12 @@ export default function InvoicesPage() {
     fetchInvoices();
   };
 
+  // Back from a bill / customer profile lands on the same scroll position
+  const pageRootRef = useRef<HTMLDivElement>(null);
+  useSessionScroll("admin-invoices-list", !loading && rawInvoices.length > 0, pageRootRef);
+
   return (
-    <div className="space-y-6">
+    <div ref={pageRootRef} className="space-y-6">
       <div className="flex flex-col gap-4 md:flex-row md:items-center md:justify-between">
         <div>
           <h1 className="text-3xl font-bold tracking-tight">Customer Bills</h1>

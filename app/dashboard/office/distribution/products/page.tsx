@@ -1,7 +1,8 @@
 "use client";
 
 import { smartScore } from "@/lib/smart-search";
-import React, { useState, useMemo, useCallback, useEffect } from "react";
+import React, { useState, useMemo, useCallback, useEffect, useRef } from "react";
+import { readSessionValue, writeSessionValue, useSessionScroll } from "@/hooks/useSessionState";
 import { useCachedFetch } from "@/hooks/useCachedFetch";
 import { Card, CardContent, CardHeader } from "@/components/ui/card";
 import * as XLSX from "xlsx";
@@ -67,6 +68,44 @@ export default function ProductsPage() {
   const [sortOrder, setSortOrder] = useState<SortOrder>("asc");
   const [currentPage, setCurrentPage] = useState(1);
   const itemsPerPage = 7;
+
+  // Remember search / filters / sort / page for this tab, so opening a product and
+  // pressing Back returns to the same results.
+  const LIST_KEY = "dist-products-list";
+  type ListState = {
+    searchQuery: string; categoryFilter: string; subCategoryFilter: string; supplierFilter: string;
+    stockFilter: string; showCost: boolean; sortField: SortField; sortOrder: SortOrder; currentPage: number;
+  };
+  const filterKeyOf = (v: Pick<ListState, "searchQuery" | "categoryFilter" | "subCategoryFilter" | "supplierFilter" | "stockFilter">) =>
+    JSON.stringify([v.searchQuery, v.categoryFilter, v.subCategoryFilter, v.supplierFilter, v.stockFilter]);
+  const [listRestored, setListRestored] = useState(false);
+  const lastFilterKey = useRef(filterKeyOf({ searchQuery: "", categoryFilter: "all", subCategoryFilter: "all", supplierFilter: "all", stockFilter: "all" }));
+  const pageRootRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    const saved = readSessionValue<ListState>(LIST_KEY);
+    if (saved) {
+      lastFilterKey.current = filterKeyOf(saved);
+      setSearchQuery(saved.searchQuery ?? "");
+      setCategoryFilter(saved.categoryFilter ?? "all");
+      setSubCategoryFilter(saved.subCategoryFilter ?? "all");
+      setSupplierFilter(saved.supplierFilter ?? "all");
+      setStockFilter(saved.stockFilter ?? "all");
+      if (typeof saved.showCost === "boolean") setShowCost(saved.showCost);
+      if (saved.sortField) setSortField(saved.sortField);
+      if (saved.sortOrder) setSortOrder(saved.sortOrder);
+      if (saved.currentPage > 0) setCurrentPage(saved.currentPage);
+    }
+    setListRestored(true);
+  }, []);
+
+  useEffect(() => {
+    if (!listRestored) return;
+    writeSessionValue(LIST_KEY, {
+      searchQuery, categoryFilter, subCategoryFilter, supplierFilter, stockFilter,
+      showCost, sortField, sortOrder, currentPage,
+    } satisfies ListState);
+  }, [listRestored, searchQuery, categoryFilter, subCategoryFilter, supplierFilter, stockFilter, showCost, sortField, sortOrder, currentPage]);
 
   // Dialogs
   const [isAddDialogOpen, setIsAddDialogOpen] = useState(false);
@@ -201,11 +240,22 @@ export default function ProductsPage() {
     currentPage * itemsPerPage,
   );
 
+  // Back to page 1 only when the user changes a filter (not when the saved list is restored)
   useEffect(() => {
+    const key = filterKeyOf({ searchQuery, categoryFilter, subCategoryFilter, supplierFilter, stockFilter });
+    if (key === lastFilterKey.current) return;
+    lastFilterKey.current = key;
     setCurrentPage(1);
     setSelectedIds(new Set());
     setSelectAllMode(false);
   }, [searchQuery, categoryFilter, subCategoryFilter, supplierFilter, stockFilter]);
+
+  // Keep the page number valid if the list got shorter
+  useEffect(() => {
+    if (!loading && totalPages > 0 && currentPage > totalPages) setCurrentPage(totalPages);
+  }, [loading, totalPages, currentPage]);
+
+  useSessionScroll(LIST_KEY, listRestored && !loading && products.length > 0, pageRootRef);
 
   const handleSort = (field: SortField) => {
     if (sortField === field) setSortOrder(sortOrder === "asc" ? "desc" : "asc");
@@ -315,7 +365,7 @@ export default function ProductsPage() {
   };
 
   return (
-    <div className="space-y-6">
+    <div ref={pageRootRef} className="space-y-6">
       <ProductHeader
         onAddClick={() => {
           resetForm();

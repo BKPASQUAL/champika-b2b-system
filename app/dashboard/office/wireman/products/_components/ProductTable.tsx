@@ -1,5 +1,6 @@
 "use client";
 
+import { clickableRowClass, handleRowOpen, stopRowClick } from "@/components/ui/row-link";
 import {
   Table,
   TableBody,
@@ -116,7 +117,7 @@ export function ProductTable({
         ) : (
           <div className="divide-y">
             {products.map((product) => (
-              <div key={product.id} className={`p-4 flex gap-3 hover:bg-red-50/10 transition-colors ${selectedIds.has(product.id) ? "bg-purple-50/40" : ""} ${!product.isActive ? "opacity-50 bg-muted/20" : ""}`}>
+              <div key={product.id} onClick={(e) => handleRowOpen(e, `/dashboard/office/wireman/products/${product.id}`, (h) => router.push(h))} className={`cursor-pointer hover:bg-blue-50/30 p-4 flex gap-3 hover:bg-red-50/10 transition-colors ${selectedIds.has(product.id) ? "bg-purple-50/40" : ""} ${!product.isActive ? "opacity-50 bg-muted/20" : ""}`}>
                 {/* Checkbox */}
                 <div className="flex items-start pt-1 shrink-0">
                   <Checkbox
@@ -349,10 +350,12 @@ export function ProductTable({
               products.map((product) => (
                 <TableRow
                   key={product.id}
-                  className={`hover:bg-red-50/10 transition-colors ${selectedIds.has(product.id) ? "bg-purple-50/40" : ""} ${!product.isActive ? "opacity-50 bg-muted/20" : ""}`}
+                  onClick={(e) => handleRowOpen(e, `/dashboard/office/wireman/products/${product.id}`, (h) => router.push(h))}
+                  title="Open product"
+                  className={`${clickableRowClass} hover:bg-red-50/10 transition-colors ${selectedIds.has(product.id) ? "bg-purple-50/40" : ""} ${!product.isActive ? "opacity-50 bg-muted/20" : ""}`}
                 >
                   {/* Checkbox Column */}
-                  <TableCell className="pl-4">
+                  <TableCell className="pl-4" onClick={stopRowClick}>
                     <Checkbox
                       checked={selectedIds.has(product.id)}
                       onCheckedChange={() => toggleOne(product.id)}

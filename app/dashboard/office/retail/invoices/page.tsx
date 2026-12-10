@@ -38,6 +38,9 @@ import {
 import { Badge } from "@/components/ui/badge";
 import { toast } from "sonner";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
+import { CustomerLink, clickableRowClass, handleRowOpen } from "@/components/ui/row-link";
+import { useSessionScroll } from "@/hooks/useSessionState";
 import { getUserBusinessContext } from "@/app/middleware/businessAuth";
 import { BUSINESS_IDS, BUSINESS_NAMES } from "@/app/config/business-constants";
 
@@ -50,6 +53,7 @@ interface Invoice {
   invoiceDate: string; // From API
   createdAt: string; // Fallback
   customerName: string;
+  customerId?: string | null;
   totalAmount: number;
   paidAmount: number;
   dueAmount: number;
@@ -79,6 +83,8 @@ const getStoredValue = (key: string, defaultValue: string) => {
 
 export default function RetailInvoicesPage() {
   const [invoices, setInvoices] = useState<Invoice[]>([]);
+  const router = useRouter();
+  const pageRootRef = useRef<HTMLDivElement>(null);
   const [isLoading, setIsLoading] = useState(true);
   const [searchQuery, setSearchQuery] = useState(() => getStoredValue(STORAGE_KEYS.search, ""));
   const [statusFilter, setStatusFilter] = useState<string>(() => getStoredValue(STORAGE_KEYS.status, "all"));
@@ -271,8 +277,11 @@ export default function RetailInvoicesPage() {
     totalValue: filteredInvoices.reduce((sum, i) => sum + i.totalAmount, 0),
   };
 
+  // Back from a bill / customer profile lands on the same scroll position
+  useSessionScroll("retail-invoices-list", !isLoading && invoices.length > 0, pageRootRef);
+
   return (
-    <div className="space-y-4 sm:space-y-6">
+    <div ref={pageRootRef} className="space-y-4 sm:space-y-6">
       {/* Header */}
       <div className="flex items-start justify-between gap-3">
         <div>
@@ -466,10 +475,20 @@ export default function RetailInvoicesPage() {
                   </TableHeader>
                   <TableBody>
                     {paginatedInvoices.map((invoice) => (
-                      <TableRow key={invoice.id} className="hover:bg-gray-50">
+                      <TableRow
+                        key={invoice.id}
+                        onClick={(e) => handleRowOpen(e, `/dashboard/office/retail/invoices/${invoice.id}`, (h) => router.push(h))}
+                        title="Open bill"
+                        className={clickableRowClass}
+                      >
                         <TableCell className="font-medium">{invoice.invoiceNo}</TableCell>
                         <TableCell>{formatDate(invoice.invoiceDate, invoice.createdAt)}</TableCell>
-                        <TableCell>{invoice.customerName}</TableCell>
+                        <TableCell>
+                          <CustomerLink
+                            href={invoice.customerId ? `/dashboard/office/retail/customers/${invoice.customerId}` : null}
+                            name={invoice.customerName}
+                          />
+                        </TableCell>
                         <TableCell className="text-right font-medium">{formatCurrency(invoice.totalAmount)}</TableCell>
                         <TableCell className="text-right text-green-600">{formatCurrency(invoice.paidAmount)}</TableCell>
                         <TableCell className="text-right text-red-600">{formatCurrency(invoice.dueAmount)}</TableCell>
