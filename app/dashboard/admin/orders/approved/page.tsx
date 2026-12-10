@@ -556,6 +556,27 @@ export default function ApprovedOrdersPage() {
 
                   {/* Mobile cards */}
                   <div className="md:hidden space-y-2">
+                    {/* Mobile: select all */}
+                    {unassignedOrders.length > 0 && (
+                      <div
+                        role="button"
+                        tabIndex={0}
+                        onClick={() => toggleSelectAll()}
+                        onKeyDown={(e) => {
+                          if (e.key === "Enter" || e.key === " ") {
+                            e.preventDefault();
+                            toggleSelectAll();
+                          }
+                        }}
+                        className="flex cursor-pointer select-none items-center gap-3 rounded-lg border border-slate-200 bg-white px-4 py-2.5 text-sm font-medium text-slate-700 shadow-sm active:bg-slate-50"
+                      >
+                        <Checkbox checked={unassignedOrders.length > 0 && selectedOrderIds.length === unassignedOrders.length} tabIndex={-1} className="pointer-events-none" />
+                        <span>{unassignedOrders.length > 0 && selectedOrderIds.length === unassignedOrders.length ? "Deselect all" : "Select all"}</span>
+                        <span className="ml-auto text-xs text-muted-foreground">
+                          {selectedOrderIds.length > 0 ? `${selectedOrderIds.length} of ${unassignedOrders.length} selected` : `${unassignedOrders.length} orders`}
+                        </span>
+                      </div>
+                    )}
                     {unassignedOrders.map((order) => (
                       <div
                         key={order.id}

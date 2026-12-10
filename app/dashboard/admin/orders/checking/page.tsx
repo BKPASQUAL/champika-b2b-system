@@ -419,6 +419,27 @@ export default function CheckingOrdersPage() {
         <CardContent className="px-0 sm:px-6 pt-0">
           {/* --- MOBILE VIEW --- */}
           <div className="grid grid-cols-1 gap-3 md:hidden">
+            {/* Mobile: select all */}
+            {filteredOrders.length > 0 && (
+              <div
+                role="button"
+                tabIndex={0}
+                onClick={() => toggleSelectAll()}
+                onKeyDown={(e) => {
+                  if (e.key === "Enter" || e.key === " ") {
+                    e.preventDefault();
+                    toggleSelectAll();
+                  }
+                }}
+                className="flex cursor-pointer select-none items-center gap-3 rounded-lg border border-slate-200 bg-white px-4 py-2.5 text-sm font-medium text-slate-700 shadow-sm active:bg-slate-50"
+              >
+                <Checkbox checked={filteredOrders.length > 0 && selectedOrders.length === filteredOrders.length} tabIndex={-1} className="pointer-events-none" />
+                <span>{filteredOrders.length > 0 && selectedOrders.length === filteredOrders.length ? "Deselect all" : "Select all"}</span>
+                <span className="ml-auto text-xs text-muted-foreground">
+                  {selectedOrders.length > 0 ? `${selectedOrders.length} of ${filteredOrders.length} selected` : `${filteredOrders.length} orders`}
+                </span>
+              </div>
+            )}
             {filteredOrders.length === 0 ? (
               <div className="text-center py-12 text-muted-foreground bg-slate-50 rounded-lg border border-dashed">
                 <div className="flex flex-col items-center justify-center">

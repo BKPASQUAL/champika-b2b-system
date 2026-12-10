@@ -643,40 +643,40 @@ export default function CheckOrderPage({
               Request Cancellation
             </Button>
           )}
-          <div className="grid grid-cols-[auto_1fr_auto] sm:grid-cols-4 gap-3 sm:gap-4 bg-slate-50 px-3 py-2 sm:p-3 rounded-lg border border-slate-100 flex-1 min-w-0">
+          <div className="grid grid-cols-[auto_1fr_auto] sm:grid-cols-4 gap-3 sm:gap-4 bg-purple-50/70 px-3 py-2 sm:p-3 rounded-lg border border-purple-100 flex-1 min-w-0">
             <div className="flex items-center gap-2 min-w-0 hidden sm:flex">
-              <div className="hidden sm:flex p-1.5 bg-white rounded-md border shadow-sm text-slate-500 shrink-0">
+              <div className="hidden sm:flex p-1.5 bg-white rounded-md border border-purple-100 shadow-sm text-purple-600 shrink-0">
                 <FileText className="w-3.5 h-3.5" />
               </div>
               <div className="flex flex-col min-w-0">
-                <span className="text-[10px] sm:text-xs text-muted-foreground uppercase tracking-wide">Invoice</span>
+                <span className="text-[10px] sm:text-xs text-purple-700/70 uppercase tracking-wide">Invoice</span>
                 <span className="font-semibold text-xs sm:text-sm text-slate-900 truncate">{order.invoiceNo || "N/A"}</span>
               </div>
             </div>
             <div className="flex items-center gap-2 min-w-0">
-              <div className="hidden sm:flex p-1.5 bg-white rounded-md border shadow-sm text-slate-500 shrink-0">
+              <div className="hidden sm:flex p-1.5 bg-white rounded-md border border-purple-100 shadow-sm text-purple-600 shrink-0">
                 <Calendar className="w-3.5 h-3.5" />
               </div>
               <div className="flex flex-col min-w-0">
-                <span className="text-[10px] sm:text-xs text-muted-foreground uppercase tracking-wide">Date</span>
+                <span className="text-[10px] sm:text-xs text-purple-700/70 uppercase tracking-wide">Date</span>
                 <span className="font-semibold text-xs sm:text-sm text-slate-900 whitespace-nowrap">{new Date(order.date).toLocaleDateString()}</span>
               </div>
             </div>
             <div className="flex items-center gap-2 min-w-0">
-              <div className="hidden sm:flex p-1.5 bg-white rounded-md border shadow-sm text-slate-500 shrink-0">
+              <div className="hidden sm:flex p-1.5 bg-white rounded-md border border-purple-100 shadow-sm text-purple-600 shrink-0">
                 <Briefcase className="w-3.5 h-3.5" />
               </div>
               <div className="flex flex-col min-w-0">
-                <span className="text-[10px] sm:text-xs text-muted-foreground uppercase tracking-wide">Rep</span>
+                <span className="text-[10px] sm:text-xs text-purple-700/70 uppercase tracking-wide">Rep</span>
                 <span className="font-semibold text-xs sm:text-sm text-slate-900 truncate">{order.salesRep}</span>
               </div>
             </div>
             <div className="flex items-center gap-2 min-w-0">
-              <div className="hidden sm:flex p-1.5 bg-white rounded-md border shadow-sm text-slate-500 shrink-0">
+              <div className="hidden sm:flex p-1.5 bg-white rounded-md border border-purple-100 shadow-sm text-purple-600 shrink-0">
                 <Package className="w-3.5 h-3.5" />
               </div>
               <div className="flex flex-col min-w-0">
-                <span className="text-[10px] sm:text-xs text-muted-foreground uppercase tracking-wide">Qty</span>
+                <span className="text-[10px] sm:text-xs text-purple-700/70 uppercase tracking-wide">Qty</span>
                 <span className="font-bold text-base sm:text-lg leading-none text-primary">{totalQuantity}</span>
               </div>
             </div>

@@ -224,10 +224,141 @@ export function ItemChangesCard({
 
   if (!changes || changes.length === 0) return null;
 
+  const kindOf = (c: ItemChange) => ({
+    removed: c.type === "removed" || c.type === "return_removed",
+    isReturn: c.type === "return_removed" || c.type === "return_changed",
+    added: c.type === "added",
+  });
+
+  const typeBadge = (c: ItemChange) => {
+    const { removed, added } = kindOf(c);
+    return (
+      <span
+        className={cn(
+          "text-[10px] font-bold px-2 py-0.5 rounded-full border uppercase tracking-wider whitespace-nowrap",
+          removed
+            ? "bg-red-50 text-red-700 border-red-200"
+            : added
+            ? "bg-blue-50 text-blue-700 border-blue-200"
+            : "bg-amber-50 text-amber-700 border-amber-200"
+        )}
+      >
+        {TYPE_LABEL[c.type]}
+      </span>
+    );
+  };
+
+  const discountNote = (c: ItemChange) => {
+    const od = c.oldDiscount ?? 0;
+    const nd = c.newDiscount ?? 0;
+    if (c.type === "added" && nd > 0)
+      return <div className="text-[10px] text-orange-700 mt-1">Disc {nd}%</div>;
+    if (c.type === "changed" && Math.abs(od - nd) > 0.01)
+      return (
+        <div className="text-[10px] mt-1 whitespace-nowrap">
+          <span className="text-slate-400 line-through">Disc {od}%</span>
+          <span className="mx-1 text-slate-400">→</span>
+          <span className="font-bold text-orange-700">{nd}%</span>
+        </div>
+      );
+    if (c.type === "removed" && od > 0)
+      return <div className="text-[10px] text-slate-500 mt-1">Had disc {od}%</div>;
+    return null;
+  };
+
+  const qtyView = (c: ItemChange) => {
+    const { removed } = kindOf(c);
+    return (
+      <>
+        <span className={cn(c.oldQty !== c.newQty && "text-slate-400 line-through")}>{c.oldQty}</span>
+        {c.oldQty !== c.newQty && (
+          <>
+            <span className="mx-1 text-slate-400">→</span>
+            <span className={cn("font-bold", removed ? "text-red-600" : "text-slate-900")}>{c.newQty}</span>
+          </>
+        )}
+        {c.unit && <span className="text-[10px] text-muted-foreground ml-1">{c.unit}</span>}
+      </>
+    );
+  };
+
+  const hasFree = (c: ItemChange) => !kindOf(c).isReturn && !(c.oldFree === 0 && c.newFree === 0);
+
+  const freeView = (c: ItemChange) =>
+    !hasFree(c) ? (
+      <span className="text-slate-300">-</span>
+    ) : c.oldFree === c.newFree ? (
+      <span>{c.oldFree}</span>
+    ) : (
+      <>
+        <span className="text-slate-400 line-through">{c.oldFree}</span>
+        <span className="mx-1 text-slate-400">→</span>
+        <span className="font-bold text-green-700">{c.newFree}</span>
+      </>
+    );
+
+  const actionView = (c: ItemChange, compact = false) => {
+    const { added } = kindOf(c);
+    return c.restoredAt ? (
+      <div className={cn("flex flex-col gap-0.5", compact ? "items-end" : "items-center")}>
+        <span className="text-[10px] font-bold px-2 py-0.5 rounded-full border uppercase tracking-wider bg-green-50 text-green-700 border-green-200 whitespace-nowrap">
+          {added ? "Undone" : "Restored"}
+        </span>
+        <span className="text-[10px] text-muted-foreground whitespace-nowrap">
+          {c.restoredByName} · {new Date(c.restoredAt).toLocaleDateString()}
+        </span>
+      </div>
+    ) : (
+      <Button
+        variant="outline"
+        size="sm"
+        className={cn(
+          "text-xs border-green-200 text-green-700 hover:bg-green-50 hover:text-green-800",
+          compact ? "h-9 px-3" : "h-8"
+        )}
+        disabled={processing || isEditing || !c.productId}
+        title={
+          isEditing
+            ? "Save or cancel your edits first"
+            : !c.productId
+            ? "Product not found"
+            : added
+            ? "Take this added item out again"
+            : "Put this item back as it was"
+        }
+        onClick={() => setRestoreTarget(c)}
+      >
+        <RotateCcw className="w-3.5 h-3.5 mr-1.5" />
+        {added ? "Undo" : "Restore"}
+      </Button>
+    );
+  };
+
+  const productName = (c: ItemChange, cls: string) => {
+    const { removed, isReturn } = kindOf(c);
+    return (
+      <>
+        <div
+          className={cn(
+            "font-semibold",
+            cls,
+            removed ? "text-red-700 line-through decoration-red-300" : "text-slate-900"
+          )}
+        >
+          {c.productName}
+        </div>
+        <div className="text-[10px] font-mono text-muted-foreground">
+          {c.sku}
+          {isReturn && c.returnType ? ` · ${c.returnType} return` : ""}
+        </div>
+      </>
+    );
+  };
+
   return (
     <>
-      <Card className="mt-6 border-l-4 border-l-red-400">
-        <CardHeader className="pb-3">
+      <Card className="mt-4 sm:mt-6 gap-3 py-4 sm:gap-6 sm:py-6 border-l-4 border-l-red-400">
+        <CardHeader className="px-4 pb-1 sm:px-6 sm:pb-3">
           <CardTitle className="flex items-center gap-2 text-base sm:text-lg">
             <History className="w-5 h-5 text-red-500" />
             Changed / Removed Items
@@ -235,12 +366,55 @@ export function ItemChangesCard({
               {changes.length}
             </Badge>
           </CardTitle>
-          <CardDescription>
+          <CardDescription className="text-xs sm:text-sm">
             Items added to or removed from this order, or whose quantity was changed.
           </CardDescription>
         </CardHeader>
         <CardContent className="p-0">
-          <div className="overflow-x-auto">
+          {/* Mobile: change cards */}
+          <div className="divide-y border-t md:hidden">
+            {changes.map((c) => {
+              const { removed } = kindOf(c);
+              return (
+                <div
+                  key={c.id}
+                  className={cn(
+                    "px-3 py-3",
+                    removed && !c.restoredAt && "bg-red-50/40",
+                    c.restoredAt && "opacity-70"
+                  )}
+                >
+                  <div className="flex items-start justify-between gap-2">
+                    <div className="min-w-0 flex-1 break-words">{productName(c, "text-sm leading-snug")}</div>
+                    <div className="shrink-0 text-right">
+                      {typeBadge(c)}
+                      {discountNote(c)}
+                    </div>
+                  </div>
+                  <div className="mt-2 flex items-center justify-between gap-2">
+                    <div className="flex items-center gap-3 text-sm">
+                      <div>
+                        <div className="text-[10px] uppercase tracking-wide text-muted-foreground">Qty</div>
+                        <div className="whitespace-nowrap">{qtyView(c)}</div>
+                      </div>
+                      {hasFree(c) && (
+                        <div>
+                          <div className="text-[10px] uppercase tracking-wide text-muted-foreground">Free</div>
+                          <div className="whitespace-nowrap">{freeView(c)}</div>
+                        </div>
+                      )}
+                    </div>
+                    {actionView(c, true)}
+                  </div>
+                  <div className="mt-1.5 text-[11px] text-muted-foreground">
+                    {c.changedBy} · {new Date(c.changedAt).toLocaleString()}
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+
+          <div className="hidden overflow-x-auto md:block">
             <Table>
               <TableHeader>
                 <TableRow className="bg-slate-50/50">
@@ -255,9 +429,7 @@ export function ItemChangesCard({
               </TableHeader>
               <TableBody>
                 {changes.map((c) => {
-                  const removed = c.type === "removed" || c.type === "return_removed";
-                  const isReturn = c.type === "return_removed" || c.type === "return_changed";
-                  const added = c.type === "added";
+                  const { removed } = kindOf(c);
                   return (
                     <TableRow
                       key={c.id}
@@ -266,129 +438,18 @@ export function ItemChangesCard({
                         c.restoredAt && "opacity-70"
                       )}
                     >
-                      <TableCell>
-                        <div
-                          className={cn(
-                            "font-semibold text-xs sm:text-sm",
-                            removed
-                              ? "text-red-700 line-through decoration-red-300"
-                              : "text-slate-900"
-                          )}
-                        >
-                          {c.productName}
-                        </div>
-                        <div className="text-[10px] font-mono text-muted-foreground">
-                          {c.sku}
-                          {isReturn && c.returnType ? ` · ${c.returnType} return` : ""}
-                        </div>
-                      </TableCell>
+                      <TableCell>{productName(c, "text-xs sm:text-sm")}</TableCell>
                       <TableCell className="text-center">
-                        <span
-                          className={cn(
-                            "text-[10px] font-bold px-2 py-0.5 rounded-full border uppercase tracking-wider whitespace-nowrap",
-                            removed
-                              ? "bg-red-50 text-red-700 border-red-200"
-                              : added
-                              ? "bg-blue-50 text-blue-700 border-blue-200"
-                              : "bg-amber-50 text-amber-700 border-amber-200"
-                          )}
-                        >
-                          {TYPE_LABEL[c.type]}
-                        </span>
-                        {(() => {
-                          const od = c.oldDiscount ?? 0;
-                          const nd = c.newDiscount ?? 0;
-                          if (c.type === "added" && nd > 0)
-                            return (
-                              <div className="text-[10px] text-orange-700 mt-1">Disc {nd}%</div>
-                            );
-                          if (c.type === "changed" && Math.abs(od - nd) > 0.01)
-                            return (
-                              <div className="text-[10px] mt-1 whitespace-nowrap">
-                                <span className="text-slate-400 line-through">Disc {od}%</span>
-                                <span className="mx-1 text-slate-400">→</span>
-                                <span className="font-bold text-orange-700">{nd}%</span>
-                              </div>
-                            );
-                          if (c.type === "removed" && od > 0)
-                            return (
-                              <div className="text-[10px] text-slate-500 mt-1">Had disc {od}%</div>
-                            );
-                          return null;
-                        })()}
+                        {typeBadge(c)}
+                        {discountNote(c)}
                       </TableCell>
-                      <TableCell className="text-center text-xs sm:text-sm whitespace-nowrap">
-                        <span className={cn(c.oldQty !== c.newQty && "text-slate-400 line-through")}>
-                          {c.oldQty}
-                        </span>
-                        {c.oldQty !== c.newQty && (
-                          <>
-                            <span className="mx-1 text-slate-400">→</span>
-                            <span
-                              className={cn(
-                                "font-bold",
-                                removed ? "text-red-600" : "text-slate-900"
-                              )}
-                            >
-                              {c.newQty}
-                            </span>
-                          </>
-                        )}
-                        {c.unit && (
-                          <span className="text-[10px] text-muted-foreground ml-1">{c.unit}</span>
-                        )}
-                      </TableCell>
-                      <TableCell className="text-center text-xs sm:text-sm whitespace-nowrap">
-                        {isReturn || (c.oldFree === 0 && c.newFree === 0) ? (
-                          <span className="text-slate-300">-</span>
-                        ) : c.oldFree === c.newFree ? (
-                          <span>{c.oldFree}</span>
-                        ) : (
-                          <>
-                            <span className="text-slate-400 line-through">{c.oldFree}</span>
-                            <span className="mx-1 text-slate-400">→</span>
-                            <span className="font-bold text-green-700">{c.newFree}</span>
-                          </>
-                        )}
-                      </TableCell>
-                      <TableCell className="text-xs sm:text-sm text-slate-700">
-                        {c.changedBy}
-                      </TableCell>
+                      <TableCell className="text-center text-xs sm:text-sm whitespace-nowrap">{qtyView(c)}</TableCell>
+                      <TableCell className="text-center text-xs sm:text-sm whitespace-nowrap">{freeView(c)}</TableCell>
+                      <TableCell className="text-xs sm:text-sm text-slate-700">{c.changedBy}</TableCell>
                       <TableCell className="text-right text-[11px] text-muted-foreground whitespace-nowrap">
                         {new Date(c.changedAt).toLocaleString()}
                       </TableCell>
-                      <TableCell className="text-center pr-4">
-                        {c.restoredAt ? (
-                          <div className="flex flex-col items-center gap-0.5">
-                            <span className="text-[10px] font-bold px-2 py-0.5 rounded-full border uppercase tracking-wider bg-green-50 text-green-700 border-green-200 whitespace-nowrap">
-                              {added ? "Undone" : "Restored"}
-                            </span>
-                            <span className="text-[10px] text-muted-foreground whitespace-nowrap">
-                              {c.restoredByName} · {new Date(c.restoredAt).toLocaleDateString()}
-                            </span>
-                          </div>
-                        ) : (
-                          <Button
-                            variant="outline"
-                            size="sm"
-                            className="h-8 text-xs border-green-200 text-green-700 hover:bg-green-50 hover:text-green-800"
-                            disabled={processing || isEditing || !c.productId}
-                            title={
-                              isEditing
-                                ? "Save or cancel your edits first"
-                                : !c.productId
-                                ? "Product not found"
-                                : added
-                                ? "Take this added item out again"
-                                : "Put this item back as it was"
-                            }
-                            onClick={() => setRestoreTarget(c)}
-                          >
-                            <RotateCcw className="w-3.5 h-3.5 mr-1.5" />
-                            {added ? "Undo" : "Restore"}
-                          </Button>
-                        )}
-                      </TableCell>
+                      <TableCell className="text-center pr-4">{actionView(c)}</TableCell>
                     </TableRow>
                   );
                 })}
