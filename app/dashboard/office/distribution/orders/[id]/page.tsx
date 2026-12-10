@@ -845,22 +845,22 @@ export default function ViewOrderPage({
   return (
     <div className="space-y-4 mx-auto pb-20">
       {/* Header */}
-      <div className="flex items-center justify-between">
-        <div className="flex items-center gap-3">
+      <div className="flex flex-col gap-3 xl:flex-row xl:items-center xl:justify-between">
+        <div className="flex items-start gap-2 sm:gap-3 min-w-0">
           <Button
             variant="ghost"
             size="icon"
             onClick={() => router.back()}
-            className="h-9 w-9"
+            className="h-9 w-9 shrink-0 -ml-2 sm:ml-0"
           >
             <ArrowLeft className="w-5 h-5" />
           </Button>
-          <div>
-            <h1 className="text-3xl font-bold tracking-tight text-blue-900">
+          <div className="min-w-0">
+            <h1 className="text-xl sm:text-2xl lg:text-3xl font-bold tracking-tight text-blue-900 leading-tight">
               {isEditing ? "Edit Order" : "Order Details"}
             </h1>
-            <div className="flex items-center gap-2 mt-1">
-              <p className="text-sm text-muted-foreground font-mono">
+            <div className="flex items-center gap-2 mt-1 flex-wrap">
+              <p className="text-xs sm:text-sm text-muted-foreground font-mono break-all">
                 Order #{order.orderId}
               </p>
               <Badge
@@ -872,7 +872,8 @@ export default function ViewOrderPage({
           </div>
         </div>
 
-        <div className="flex gap-2">
+        {/* Actions: wrap on phones/tablets, equal-width buttons on phones */}
+        <div className="flex flex-wrap gap-2 [&>button]:flex-1 sm:[&>button]:flex-none [&>button]:min-w-[calc(50%-0.25rem)] sm:[&>button]:min-w-0 xl:justify-end">
           {isEditing ? (
             <>
               <Button
@@ -1016,24 +1017,24 @@ export default function ViewOrderPage({
               <CardTitle className="text-lg">Customer & Invoice</CardTitle>
             </CardHeader>
             <CardContent className="space-y-4">
-              <div className="bg-linear-to-r from-blue-50 to-blue-100/50 p-4 rounded-lg border border-blue-200">
-                <div className="flex justify-between items-center">
-                  <div>
+              <div className="bg-linear-to-r from-blue-50 to-blue-100/50 p-3 sm:p-4 rounded-lg border border-blue-200">
+                <div className="flex flex-col gap-2 sm:flex-row sm:justify-between sm:items-center">
+                  <div className="min-w-0">
                     <Label className="text-xs text-blue-600 font-semibold uppercase tracking-wide">
                       Invoice Number
                     </Label>
-                    <div className="text-2xl font-bold text-blue-900 mt-1 font-mono">
+                    <div className="text-xl sm:text-2xl font-bold text-blue-900 mt-1 font-mono whitespace-nowrap">
                       {order.invoiceNo || "N/A"}
                     </div>
                   </div>
-                  <div className="text-right space-y-1">
-                    <div className="text-xs text-muted-foreground">
+                  <div className="sm:text-right space-y-1 min-w-0">
+                    <div className="text-xs text-muted-foreground break-all">
                       Order ID:{" "}
                       <span className="font-mono font-medium text-foreground">
                         {order.orderId}
                       </span>
                     </div>
-                    <div className="text-xs text-muted-foreground">
+                    <div className="text-xs text-muted-foreground flex flex-wrap items-center gap-y-1 sm:justify-end">
                       Payment:{" "}
                       <Badge
                         variant={
@@ -1100,7 +1101,7 @@ export default function ViewOrderPage({
                     type="date"
                     value={billingDate}
                     onChange={(e) => setBillingDate(e.target.value)}
-                    className="w-1/2"
+                    className="w-full sm:w-1/2"
                   />
                 ) : (
                   <div className="text-sm font-medium">
@@ -1186,7 +1187,7 @@ export default function ViewOrderPage({
                 </div>
 
                 {/* Qty / Free / Unit / Stock */}
-                <div className="grid grid-cols-4 gap-4">
+                <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 sm:gap-4">
                   <div className="space-y-2">
                     <Label>Quantity</Label>
                     <Input
@@ -1398,7 +1399,149 @@ export default function ViewOrderPage({
                   </span>
                 </div>
               )}
-              <div className="border rounded-md">
+              {/* Mobile: item cards */}
+              <div className="space-y-2 md:hidden">
+                {items.length === 0 ? (
+                  <div className="text-center py-8 text-muted-foreground border rounded-md">
+                    <Package className="w-8 h-8 mx-auto mb-2 opacity-50" />
+                    No items in this order
+                  </div>
+                ) : (
+                  items.map((item, idx) => {
+                    const priceChanged = item.price !== item.sellingPrice;
+                    const hasDiscount = item.discountPercent > 0;
+                    const isModified = priceChanged || hasDiscount;
+                    const isBeingEdited = editingItemId === item.id;
+                    const issue = showDiscountIssues ? discountIssues.get(item.id) : undefined;
+                    const itemCost = item.costPrice * (item.qty + item.free);
+                    const profit = item.total - itemCost;
+                    const margin = item.total > 0 ? (profit / item.total) * 100 : 0;
+                    return (
+                      <div
+                        key={item.id}
+                        className={cn(
+                          "rounded-lg border p-3",
+                          isBeingEdited
+                            ? "bg-blue-50 border-blue-300"
+                            : issue
+                            ? "bg-red-100 border-red-300 border-l-4 border-l-red-500"
+                            : item.isNew
+                            ? "bg-green-50 border-green-200"
+                            : isModified && !isEditing
+                            ? "bg-red-50 border-red-200"
+                            : "bg-white"
+                        )}
+                      >
+                        <div className="flex items-start justify-between gap-2">
+                          <div className="min-w-0">
+                            <div className="flex items-start gap-1.5 font-medium text-sm leading-snug">
+                              <span className="text-muted-foreground shrink-0">{idx + 1}.</span>
+                              <span className="min-w-0">
+                                {item.name}
+                                {item.isNew && (
+                                  <span className="ml-1.5 text-[10px] bg-green-100 text-green-700 border border-green-200 rounded px-1 py-0.5 font-semibold align-middle">
+                                    NEW
+                                  </span>
+                                )}
+                                {isModified && !item.isNew && (
+                                  <span className="ml-1.5 text-[10px] bg-red-100 text-red-600 border border-red-200 rounded px-1 py-0.5 font-semibold align-middle">
+                                    Modified
+                                  </span>
+                                )}
+                              </span>
+                            </div>
+                            <div className="text-xs text-muted-foreground font-mono pl-4">{item.sku}</div>
+                          </div>
+                          {isEditing && (
+                            <div className="flex gap-1 shrink-0 -mr-1 -mt-1">
+                              <Button
+                                variant="ghost"
+                                size="icon"
+                                className="h-8 w-8 text-blue-600 hover:text-blue-700 hover:bg-blue-50"
+                                onClick={() => handleEditItem(item)}
+                                disabled={editingItemId !== null && !isBeingEdited}
+                              >
+                                <Edit className="w-4 h-4" />
+                              </Button>
+                              <Button
+                                variant="ghost"
+                                size="icon"
+                                className="h-8 w-8 text-red-600 hover:text-red-700 hover:bg-red-50"
+                                onClick={() => handleRemoveItem(item.id)}
+                                disabled={!!editingItemId && !isBeingEdited}
+                              >
+                                <Trash2 className="w-4 h-4" />
+                              </Button>
+                            </div>
+                          )}
+                        </div>
+
+                        {issue && (
+                          <div className="mt-1.5 flex items-start gap-1 text-[11px] font-semibold text-red-700">
+                            <AlertTriangle className="h-3 w-3 shrink-0 mt-0.5" />
+                            Price too low: {describeIssue(issue)} · short LKR {fmtLkr(issue.shortBy)}
+                          </div>
+                        )}
+
+                        <div className="mt-2 grid grid-cols-4 gap-2 text-xs">
+                          <div>
+                            <div className="text-[10px] text-muted-foreground uppercase">Price</div>
+                            {priceChanged ? (
+                              <>
+                                <div className="font-semibold text-red-600">{item.price.toLocaleString()}</div>
+                                <div className="text-[10px] text-muted-foreground line-through">
+                                  {item.sellingPrice.toLocaleString()}
+                                </div>
+                              </>
+                            ) : (
+                              <div className="font-medium">{item.price.toLocaleString()}</div>
+                            )}
+                          </div>
+                          <div className="text-center">
+                            <div className="text-[10px] text-muted-foreground uppercase">Qty</div>
+                            <div className="font-semibold">{item.qty}</div>
+                          </div>
+                          <div className="text-center">
+                            <div className="text-[10px] text-green-600 uppercase">Free</div>
+                            <div className={item.free > 0 ? "font-semibold text-green-600" : "text-muted-foreground"}>
+                              {item.free > 0 ? item.free : "-"}
+                            </div>
+                          </div>
+                          <div className="text-center">
+                            <div className="text-[10px] text-muted-foreground uppercase">Disc%</div>
+                            {item.discountPercent > 0 ? (
+                              <>
+                                <div className="font-semibold text-red-600">{item.discountPercent}%</div>
+                                <div className="text-[10px] text-muted-foreground">
+                                  (-{item.discountAmount.toLocaleString()})
+                                </div>
+                              </>
+                            ) : (
+                              <div className="text-muted-foreground">-</div>
+                            )}
+                          </div>
+                        </div>
+
+                        <div className="mt-2 pt-2 border-t flex items-center justify-between gap-2 text-sm">
+                          {isAdmin && item.costPrice > 0 ? (
+                            <div className="text-[11px] leading-tight">
+                              <span className="text-orange-600">Cost {itemCost.toLocaleString()}</span>
+                              <span className={cn("ml-2 font-semibold", profit >= 0 ? "text-green-700" : "text-red-600")}>
+                                Profit {profit.toLocaleString()} ({margin.toFixed(1)}%)
+                              </span>
+                            </div>
+                          ) : (
+                            <span className="text-xs text-muted-foreground">Total</span>
+                          )}
+                          <span className="font-bold whitespace-nowrap">LKR {item.total.toLocaleString()}</span>
+                        </div>
+                      </div>
+                    );
+                  })
+                )}
+              </div>
+
+              <div className="hidden md:block border rounded-md overflow-x-auto">
                 <Table>
                   <TableHeader>
                     <TableRow className="bg-muted/50">
