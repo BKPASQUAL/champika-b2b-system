@@ -22,12 +22,10 @@ import {
   X,
   Trash2,
   FileText,
-  Printer,
   XCircle,
   Undo2,
   PackagePlus,
 } from "lucide-react";
-import { printOrder } from "@/app/lib/order-html";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -590,97 +588,98 @@ export default function CheckOrderPage({
   return (
     <div className="pb-24 lg:pb-0">
       {/* --- Header Section --- */}
-      <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3 border-b pb-2">
-        <div className="flex items-center gap-3">
-          <Button variant="ghost" size="icon" className="shrink-0" onClick={() => router.back()}>
+      <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3 border-b pb-3">
+        <div className="flex items-start gap-2 sm:gap-3 min-w-0">
+          <Button variant="ghost" size="icon" className="shrink-0 -ml-2 sm:ml-0" onClick={() => router.back()}>
             <ArrowLeft className="w-5 h-5" />
           </Button>
-          <div className="min-w-0">
-            <h1 className="text-xl sm:text-2xl font-bold tracking-tight flex items-center gap-2 flex-wrap">
+          <div className="min-w-0 flex-1">
+            <h1 className="text-lg sm:text-2xl font-bold tracking-tight leading-tight">
               Checking Order
-              <Badge className="bg-purple-600 hover:bg-purple-700 text-xs px-2">
-                {order.orderId}
-              </Badge>
             </h1>
-            <div className="flex items-center gap-2 mt-1 flex-wrap">
-              <span className="flex items-center gap-1.5 font-mono font-bold text-purple-700 bg-purple-50 border border-purple-200 px-2.5 py-0.5 rounded text-sm">
+            <div className="flex items-center gap-1.5 mt-1.5 flex-wrap">
+              <span className="flex items-center gap-1 font-mono font-bold text-purple-700 bg-purple-50 border border-purple-200 px-2 py-0.5 rounded text-xs sm:text-sm">
                 <FileText className="h-3.5 w-3.5" />
                 {order.invoiceNo || "N/A"}
               </span>
+              <Badge className="bg-purple-600 hover:bg-purple-700 text-[10px] sm:text-xs px-2 max-w-full truncate">
+                {order.orderId}
+              </Badge>
               {lastCheckedInvoice && lastCheckedInvoice !== order.invoiceNo && (
-                <span className="flex items-center gap-1.5 text-xs text-emerald-700 bg-emerald-50 border border-emerald-200 px-2.5 py-0.5 rounded font-medium">
+                <span className="flex items-center gap-1.5 text-[11px] sm:text-xs text-emerald-700 bg-emerald-50 border border-emerald-200 px-2 py-0.5 rounded font-medium">
                   <CheckCircle2 className="h-3 w-3" />
                   Last checked: <span className="font-mono font-bold">{lastCheckedInvoice}</span>
                 </span>
               )}
             </div>
           </div>
+
+          {/* Phone / tablet actions: icon buttons beside the title */}
+          <div className="flex items-center gap-1.5 shrink-0 lg:hidden">
+            {!isCancelPending && (
+              <Button
+                variant="outline"
+                size="icon"
+                className="h-9 w-9 bg-orange-50 text-orange-700 border-orange-200 hover:bg-orange-100 hover:text-orange-800"
+                onClick={() => setShowCancelRequestDialog(true)}
+                disabled={processing}
+                title="Request Cancellation"
+              >
+                <XCircle className="w-4 h-4" />
+              </Button>
+            )}
+          </div>
         </div>
 
-        {/* Header Actions & Stats */}
-        <div className="flex items-center gap-2 lg:w-auto">
-          <Button
-            variant="outline"
-            size="sm"
-            className="shrink-0"
-            onClick={() => printOrder(order, items)}
-            disabled={!["Loading", "In Transit", "Delivered"].includes(order.status)}
-            title={
-              !["Loading", "In Transit", "Delivered"].includes(order.status)
-                ? "Printing is only available once the order reaches Loading, In Transit, or Delivered"
-                : undefined
-            }
-          >
-            <Printer className="w-4 h-4 sm:mr-2" />
-            <span className="hidden sm:inline">Print</span>
-          </Button>
+        {/* Desktop actions & stats */}
+        <div className="flex items-center gap-2 min-w-0">
           {!isCancelPending && (
             <Button
               variant="outline"
               size="sm"
-              className="shrink-0 bg-orange-50 text-orange-700 border-orange-200 hover:bg-orange-100 hover:text-orange-800"
+              className="hidden lg:inline-flex shrink-0 bg-orange-50 text-orange-700 border-orange-200 hover:bg-orange-100 hover:text-orange-800"
               onClick={() => setShowCancelRequestDialog(true)}
               disabled={processing}
             >
-              <XCircle className="w-4 h-4 sm:mr-2" />
-              <span className="hidden sm:inline">Request Cancellation</span>
+              <XCircle className="w-4 h-4 mr-2" />
+              Request Cancellation
             </Button>
           )}
-          <div className="grid grid-cols-4 gap-1 sm:gap-3 bg-slate-50 px-2 py-2 sm:p-3 rounded-lg border border-slate-100 flex-1 min-w-0">
-            <div className="flex items-center gap-1 sm:gap-2 min-w-0">
+          <div className="grid grid-cols-[auto_1fr_auto] sm:grid-cols-4 gap-3 sm:gap-4 bg-slate-50 px-3 py-2 sm:p-3 rounded-lg border border-slate-100 flex-1 min-w-0">
+            <div className="flex items-center gap-2 min-w-0 hidden sm:flex">
               <div className="hidden sm:flex p-1.5 bg-white rounded-md border shadow-sm text-slate-500 shrink-0">
                 <FileText className="w-3.5 h-3.5" />
               </div>
               <div className="flex flex-col min-w-0">
-                <span className="text-[9px] sm:text-xs text-muted-foreground uppercase tracking-wide truncate">Invoice</span>
-                <span className="font-semibold text-[10px] sm:text-sm text-slate-900 truncate">{order.invoiceNo || "N/A"}</span>
+                <span className="text-[10px] sm:text-xs text-muted-foreground uppercase tracking-wide">Invoice</span>
+                <span className="font-semibold text-xs sm:text-sm text-slate-900 truncate">{order.invoiceNo || "N/A"}</span>
               </div>
             </div>
-            <div className="flex items-center gap-1 sm:gap-2 min-w-0">
+            <div className="flex items-center gap-2 min-w-0">
               <div className="hidden sm:flex p-1.5 bg-white rounded-md border shadow-sm text-slate-500 shrink-0">
                 <Calendar className="w-3.5 h-3.5" />
               </div>
               <div className="flex flex-col min-w-0">
-                <span className="text-[9px] sm:text-xs text-muted-foreground uppercase tracking-wide">Date</span>
-                <span className="font-semibold text-[10px] sm:text-sm text-slate-900">{new Date(order.date).toLocaleDateString()}</span>
+                <span className="text-[10px] sm:text-xs text-muted-foreground uppercase tracking-wide">Date</span>
+                <span className="font-semibold text-xs sm:text-sm text-slate-900 whitespace-nowrap">{new Date(order.date).toLocaleDateString()}</span>
               </div>
             </div>
-            <div className="flex items-center gap-1 sm:gap-2 min-w-0">
+            <div className="flex items-center gap-2 min-w-0">
               <div className="hidden sm:flex p-1.5 bg-white rounded-md border shadow-sm text-slate-500 shrink-0">
                 <Briefcase className="w-3.5 h-3.5" />
               </div>
               <div className="flex flex-col min-w-0">
-                <span className="text-[9px] sm:text-xs text-muted-foreground uppercase tracking-wide">Rep</span>
-                <span className="font-semibold text-[10px] sm:text-sm text-slate-900 truncate">{order.salesRep}</span>
+                <span className="text-[10px] sm:text-xs text-muted-foreground uppercase tracking-wide">Rep</span>
+                <span className="font-semibold text-xs sm:text-sm text-slate-900 truncate">{order.salesRep}</span>
               </div>
             </div>
-            <div className="flex items-center gap-1 sm:gap-2 min-w-0">
+            <div className="flex items-center gap-2 min-w-0">
               <div className="hidden sm:flex p-1.5 bg-white rounded-md border shadow-sm text-slate-500 shrink-0">
                 <Package className="w-3.5 h-3.5" />
               </div>
               <div className="flex flex-col min-w-0">
-                <span className="text-[9px] sm:text-xs text-muted-foreground uppercase tracking-wide">Qty</span>
-                <span className="font-bold text-sm sm:text-lg leading-none text-primary">{totalQuantity}</span>
+                <span className="text-[10px] sm:text-xs text-muted-foreground uppercase tracking-wide">Qty</span>
+                <span className="font-bold text-base sm:text-lg leading-none text-primary">{totalQuantity}</span>
               </div>
             </div>
           </div>
@@ -699,12 +698,12 @@ export default function CheckOrderPage({
         </div>
       )}
 
-      <div className="grid gap-6 lg:grid-cols-3 mt-6 bh">
+      <div className="grid grid-cols-1 gap-4 sm:gap-6 lg:grid-cols-3 mt-4 sm:mt-6">
         {/* --- LEFT COLUMN: QC Checklist --- */}
-        <div className="lg:col-span-2 space-y-6">
-          <Card className="">
-            <CardHeader className="pb-4">
-              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+        <div className="lg:col-span-2 space-y-4 sm:space-y-6 min-w-0">
+          <Card className="gap-3 py-4 sm:gap-6 sm:py-6">
+            <CardHeader className="px-4 pb-2 sm:px-6 sm:pb-4">
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 sm:gap-4">
                 <div className="space-y-1">
                   <CardTitle className="flex items-center gap-2">
                     <ClipboardCheck className="w-5 h-5 text-purple-600" />
@@ -718,7 +717,7 @@ export default function CheckOrderPage({
                 </div>
 
                 {/* Actions: Edit / Save / Progress */}
-                <div className="flex items-center gap-2">
+                <div className="flex flex-wrap items-center gap-2">
                   {isEditing ? (
                     <>
                       <Button
@@ -763,7 +762,7 @@ export default function CheckOrderPage({
                         <Edit className="w-4 h-4 mr-2" /> Edit Order
                       </Button>
                       {/* Progress Bar */}
-                      <div className="w-[120px] hidden sm:flex flex-col gap-1 ml-4">
+                      <div className="flex min-w-[96px] flex-1 flex-col gap-1 sm:ml-4 sm:w-[120px] sm:flex-none">
                         <div className="h-2 w-full bg-slate-100 rounded-full overflow-hidden border border-slate-200">
                           <div
                             className="h-full bg-purple-600 transition-all duration-500 ease-out"
@@ -780,7 +779,217 @@ export default function CheckOrderPage({
               </div>
             </CardHeader>
             <CardContent className="p-0">
-              <div className="overflow-x-auto">
+              {/* Mobile: item cards */}
+              <div className="divide-y border-t md:hidden">
+                {!isEditing && items.length > 0 && (
+                  <div
+                    role="button"
+                    tabIndex={0}
+                    onClick={() => toggleSelectAll()}
+                    onKeyDown={(e) => {
+                      if (e.key === "Enter" || e.key === " ") {
+                        e.preventDefault();
+                        toggleSelectAll();
+                      }
+                    }}
+                    className="flex w-full cursor-pointer items-center gap-3 bg-slate-50/70 px-3 py-2 text-left text-xs font-medium text-slate-600"
+                  >
+                    <Checkbox
+                      checked={areAllItemsChecked}
+                      tabIndex={-1}
+                      className={cn(
+                        "pointer-events-none h-5 w-5 border-2",
+                        areAllItemsChecked ? "border-purple-600 bg-purple-600" : "border-slate-400"
+                      )}
+                    />
+                    {areAllItemsChecked ? "All items verified" : "Select all items"}
+                    <span className="ml-auto font-mono">{checkedCount}/{totalItems}</span>
+                  </div>
+                )}
+                {items.map((item) => {
+                  const isChecked = (checkedItems[item.id] || false) && serialsOk(item);
+                  return (
+                    <div
+                      key={item.id}
+                      className={cn(
+                        "px-3 py-3 transition-colors",
+                        !isEditing && "cursor-pointer active:bg-slate-100",
+                        isChecked && !isEditing && "bg-slate-50"
+                      )}
+                      onClick={() => !isEditing && toggleItemCheck(item.id)}
+                    >
+                      <div className="flex items-start gap-3">
+                        {!isEditing && (
+                          <Checkbox
+                            checked={isChecked}
+                            onCheckedChange={() => toggleItemCheck(item.id)}
+                            onClick={(e) => e.stopPropagation()}
+                            className={cn(
+                              "mt-3 h-6 w-6 shrink-0 border-2",
+                              isChecked
+                                ? "border-purple-600 data-[state=checked]:bg-purple-600"
+                                : "border-slate-300"
+                            )}
+                          />
+                        )}
+                        <div className="flex h-12 w-12 shrink-0 items-center justify-center overflow-hidden rounded-md border bg-white shadow-sm">
+                          {item.image ? (
+                            // eslint-disable-next-line @next/next/no-img-element
+                            <img
+                              src={item.image}
+                              alt={item.name}
+                              className={cn(
+                                "h-full w-full object-cover",
+                                isChecked && !isEditing ? "opacity-50 grayscale" : ""
+                              )}
+                            />
+                          ) : (
+                            <ImageIcon className="h-5 w-5 text-slate-300" />
+                          )}
+                        </div>
+                        <div className="min-w-0 flex-1">
+                          <div
+                            className={cn(
+                              "break-words text-sm font-semibold leading-snug",
+                              isChecked && !isEditing
+                                ? "text-slate-500 line-through decoration-slate-400"
+                                : "text-slate-900"
+                            )}
+                          >
+                            {item.name}
+                          </div>
+                          <div className="mt-1 flex flex-wrap items-center gap-1 text-[11px]">
+                            <span className="rounded bg-slate-100 px-1.5 py-0.5 font-mono text-muted-foreground">{item.sku}</span>
+                            <span className="rounded bg-emerald-50 px-1.5 py-0.5 text-emerald-700">Rs. {item.price.toFixed(2)}</span>
+                            {(item.discountPercent || 0) > 0 && (
+                              <span className="rounded bg-orange-50 px-1.5 py-0.5 text-orange-700">Disc {item.discountPercent}%</span>
+                            )}
+                          </div>
+                        </div>
+                      </div>
+
+                      {isEditing ? (
+                        <div className="mt-3 grid grid-cols-[1fr_1fr_1fr_auto] items-end gap-2">
+                          <label className="min-w-0 space-y-1">
+                            <span className="block text-[10px] uppercase tracking-wide text-muted-foreground">Qty ({item.unit})</span>
+                            <Input
+                              type="number"
+                              inputMode="numeric"
+                              min="1"
+                              className="h-9 px-1 text-center"
+                              value={item.qty}
+                              autoFocus={editFocusId === item.id}
+                              onFocus={(e) => e.target.select()}
+                              onChange={(e) => handleItemChange(item.id, "qty", e.target.value)}
+                            />
+                          </label>
+                          <label className="min-w-0 space-y-1">
+                            <span className="block text-[10px] uppercase tracking-wide text-muted-foreground">Free</span>
+                            <Input
+                              type="number"
+                              inputMode="numeric"
+                              min="0"
+                              className="h-9 px-1 text-center border-green-200 focus:border-green-500"
+                              value={item.free}
+                              onFocus={(e) => e.target.select()}
+                              onChange={(e) => handleItemChange(item.id, "free", e.target.value)}
+                            />
+                          </label>
+                          <label className="min-w-0 space-y-1">
+                            <span className="block text-[10px] uppercase tracking-wide text-muted-foreground">Disc %</span>
+                            <Input
+                              type="number"
+                              inputMode="decimal"
+                              min="0"
+                              max="100"
+                              step="0.01"
+                              className="h-9 px-1 text-center border-orange-200 focus:border-orange-500"
+                              value={item.discountPercent || 0}
+                              onFocus={(e) => e.target.select()}
+                              onChange={(e) => handleItemChange(item.id, "discountPercent", e.target.value)}
+                            />
+                          </label>
+                          <Button
+                            variant="ghost"
+                            size="icon"
+                            className="h-9 w-9 text-red-500 hover:bg-red-50 hover:text-red-700"
+                            title="Remove item"
+                            disabled={processing}
+                            onClick={() => requestRemoveItem(item)}
+                          >
+                            <Trash2 className="h-4 w-4" />
+                          </Button>
+                        </div>
+                      ) : (
+                        <div className="mt-2 flex items-center justify-between gap-2 pl-9">
+                          <div className="flex items-baseline gap-1.5">
+                            <span className={cn("text-xl font-bold leading-none", isChecked ? "text-slate-400" : "text-slate-900")}>
+                              {item.qty}
+                            </span>
+                            <span className="text-xs text-muted-foreground">{item.unit}</span>
+                            {item.free > 0 && (
+                              <Badge
+                                variant="secondary"
+                                className={cn(
+                                  "ml-1 font-bold",
+                                  isChecked ? "bg-slate-200 text-slate-500" : "bg-green-100 text-green-700 border-green-200"
+                                )}
+                              >
+                                +{item.free} free
+                              </Badge>
+                            )}
+                          </div>
+                          <div className="flex items-center gap-1">
+                            <Button
+                              variant="ghost"
+                              size="icon"
+                              className="h-9 w-9 text-slate-500 hover:bg-purple-50 hover:text-purple-700"
+                              title="Edit item"
+                              disabled={processing}
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                startEditing(item.id);
+                              }}
+                            >
+                              <Edit className="h-4 w-4" />
+                            </Button>
+                            <Button
+                              variant="ghost"
+                              size="icon"
+                              className="h-9 w-9 text-red-500 hover:bg-red-50 hover:text-red-700"
+                              title="Remove item"
+                              disabled={processing}
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                requestRemoveItem(item);
+                              }}
+                            >
+                              <Trash2 className="h-4 w-4" />
+                            </Button>
+                          </div>
+                        </div>
+                      )}
+
+                      {item.trackSerial && !isEditing && (
+                        <div className="mt-3" onClick={(e) => e.stopPropagation()}>
+                          <SerialNumberEntry
+                            orderId={id}
+                            orderItemId={item.id}
+                            productName={item.name}
+                            needed={item.qty + item.free}
+                            serials={item.serials || []}
+                            onChange={(list) => handleSerialsChange(item.id, list)}
+                            userId={currentUser?.id}
+                            disabled={processing}
+                          />
+                        </div>
+                      )}
+                    </div>
+                  );
+                })}
+              </div>
+
+              <div className="hidden overflow-x-auto md:block">
                 <Table>
                   <TableHeader>
                     <TableRow className="bg-slate-50/50">
@@ -1049,8 +1258,8 @@ export default function CheckOrderPage({
           {returnsList.length > 0 && (
             <Card className="border-l-4 border-l-orange-500 overflow-hidden shadow-sm">
               <CardHeader className="bg-orange-50/50 pb-3 border-b">
-                <div className="flex justify-between items-center">
-                  <CardTitle className="text-base sm:text-lg font-bold text-orange-800 flex items-center gap-2">
+                <div className="flex justify-between items-start gap-2">
+                  <CardTitle className="text-sm sm:text-lg font-bold text-orange-800 flex items-center gap-2">
                     <Undo2 className="w-5 h-5 text-orange-600" />
                     Customer Returns / Exchanges (Separated)
                   </CardTitle>
@@ -1065,7 +1274,94 @@ export default function CheckOrderPage({
                 </CardDescription>
               </CardHeader>
               <CardContent className="p-0">
-                <div className="overflow-x-auto">
+                {/* Mobile: return cards */}
+                <div className="divide-y md:hidden">
+                  {returnsList.map((ret: any) => {
+                    const isChecked = checkedReturnItems[ret.id] || false;
+                    return (
+                      <div
+                        key={ret.id}
+                        className={cn(
+                          "flex items-center gap-3 px-3 py-3 transition-colors",
+                          !isEditing && "cursor-pointer active:bg-orange-50",
+                          isChecked && !isEditing && "bg-orange-50/40"
+                        )}
+                        onClick={() => !isEditing && toggleReturnItemCheck(ret.id)}
+                      >
+                        {!isEditing && (
+                          <Checkbox
+                            checked={isChecked}
+                            onCheckedChange={() => toggleReturnItemCheck(ret.id)}
+                            onClick={(e) => e.stopPropagation()}
+                            className={cn(
+                              "h-6 w-6 shrink-0 border-2",
+                              isChecked
+                                ? "border-orange-600 data-[state=checked]:bg-orange-600"
+                                : "border-orange-300"
+                            )}
+                          />
+                        )}
+                        <div className="min-w-0 flex-1">
+                          <div
+                            className={cn(
+                              "break-words text-sm font-semibold leading-snug",
+                              isChecked && !isEditing
+                                ? "text-slate-500 line-through decoration-slate-400"
+                                : "text-slate-900"
+                            )}
+                          >
+                            {ret.productName}
+                          </div>
+                          <div className="mt-1 flex flex-wrap items-center gap-1.5">
+                            <span className="font-mono text-[10px] text-muted-foreground">{ret.sku}</span>
+                            <span
+                              className={cn(
+                                "rounded-full border px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider",
+                                ret.returnType === "Good"
+                                  ? "bg-green-50 text-green-700 border-green-200"
+                                  : ret.returnType === "Exchange"
+                                  ? "bg-blue-50 text-blue-700 border-blue-200"
+                                  : "bg-red-50 text-red-700 border-red-200"
+                              )}
+                            >
+                              {ret.returnType}
+                            </span>
+                          </div>
+                        </div>
+                        {isEditing ? (
+                          <div className="flex shrink-0 items-center gap-1">
+                            <Input
+                              type="number"
+                              inputMode="numeric"
+                              min="1"
+                              className="h-9 w-16 px-1 text-center border-orange-200"
+                              value={ret.quantity}
+                              onFocus={(e) => e.target.select()}
+                              onChange={(e) => handleReturnItemChange(ret.id, e.target.value)}
+                            />
+                            <Button
+                              variant="ghost"
+                              size="icon"
+                              className="h-9 w-9 text-red-500 hover:bg-red-50 hover:text-red-700"
+                              onClick={() =>
+                                setRemoveTarget({ kind: "return", id: ret.id, name: ret.productName })
+                              }
+                            >
+                              <Trash2 className="h-4 w-4" />
+                            </Button>
+                          </div>
+                        ) : (
+                          <div className={cn("shrink-0 text-right", isChecked && "text-slate-400")}>
+                            <div className="text-lg font-bold leading-none">{ret.quantity}</div>
+                            <div className="text-[10px] text-muted-foreground">{ret.unit}</div>
+                          </div>
+                        )}
+                      </div>
+                    );
+                  })}
+                </div>
+
+                <div className="hidden overflow-x-auto md:block">
                   <Table>
                     <TableHeader className="bg-orange-50/30">
                       <TableRow>
@@ -1197,7 +1493,7 @@ export default function CheckOrderPage({
         </div>
 
         {/* --- RIGHT COLUMN: Info & Actions --- */}
-        <div className="lg:col-span-1 space-y-6">
+        <div className="lg:col-span-1 space-y-4 sm:space-y-6 min-w-0">
           <Card>
             <CardHeader className="pb-3">
               <CardTitle className="text-sm font-medium text-muted-foreground uppercase tracking-wider">
