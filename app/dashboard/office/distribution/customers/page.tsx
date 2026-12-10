@@ -219,18 +219,18 @@ export default function DistributionCustomersPage() {
   };
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-4 sm:space-y-6 min-w-0">
       {/* Header & Stats */}
-      <div className="flex flex-col gap-4 md:flex-row md:items-center md:justify-between">
-        <div>
-          <h1 className="text-3xl font-bold tracking-tight text-blue-900">
+      <div className="flex flex-col gap-3 sm:gap-4 lg:flex-row lg:items-center lg:justify-between">
+        <div className="min-w-0">
+          <h1 className="text-2xl sm:text-3xl font-bold tracking-tight text-blue-900">
             Distribution Customers
           </h1>
-          <p className="text-muted-foreground mt-1">
+          <p className="text-sm sm:text-base text-muted-foreground mt-1">
             Manage distribution network and shops
           </p>
         </div>
-        <div className="flex items-center gap-2">
+        <div className="flex items-center gap-2 flex-wrap">
           <Button
             variant="outline"
             size="icon"
@@ -241,8 +241,9 @@ export default function DistributionCustomersPage() {
           </Button>
           <DropdownMenu>
             <DropdownMenuTrigger asChild>
-              <Button variant="outline">
-                <Download className="w-4 h-4 mr-2" /> Reports
+              <Button variant="outline" title="Reports">
+                <Download className="w-4 h-4 sm:mr-2" />
+                <span className="hidden sm:inline">Reports</span>
               </Button>
             </DropdownMenuTrigger>
             <DropdownMenuContent align="end">
@@ -256,15 +257,17 @@ export default function DistributionCustomersPage() {
             variant="outline"
             onClick={() => router.push("/dashboard/office/distribution/customers/map")}
             className="border-blue-200 text-blue-700 hover:bg-blue-50"
+            title="View Map"
           >
-            <Map className="w-4 h-4 mr-2" /> View Map
+            <Map className="w-4 h-4 sm:mr-2" />
+            <span className="hidden sm:inline">View Map</span>
           </Button>
           <Button
             onClick={() => {
               resetForm();
               setIsAddDialogOpen(true);
             }}
-            className="bg-blue-600 hover:bg-blue-700"
+            className="bg-blue-600 hover:bg-blue-700 ml-auto lg:ml-0"
           >
             <Plus className="w-4 h-4 mr-2" /> Add Customer
           </Button>
@@ -273,9 +276,9 @@ export default function DistributionCustomersPage() {
 
       {/* Filter & Table */}
       <Card>
-        <CardHeader>
-          <div className="flex flex-col gap-4 md:flex-row md:items-center md:justify-between">
-            <div className="flex-1 max-w-sm relative">
+        <CardHeader className="px-3 sm:px-6">
+          <div className="flex flex-col gap-3 md:flex-row md:items-center md:justify-between">
+            <div className="flex-1 md:max-w-sm relative">
               <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
               <Input
                 placeholder="Search shops, owners..."
@@ -286,7 +289,7 @@ export default function DistributionCustomersPage() {
             </div>
             <div className="flex items-center gap-2">
               <Select value={routeFilter} onValueChange={setRouteFilter}>
-                <SelectTrigger className="w-[180px]">
+                <SelectTrigger className="w-full md:w-[180px]">
                   <SelectValue placeholder="Route" />
                 </SelectTrigger>
                 <SelectContent>
@@ -300,7 +303,7 @@ export default function DistributionCustomersPage() {
             </div>
           </div>
         </CardHeader>
-        <CardContent>
+        <CardContent className="px-3 sm:px-6">
           <CustomerTable
             customers={paginatedCustomers}
             loading={loading}

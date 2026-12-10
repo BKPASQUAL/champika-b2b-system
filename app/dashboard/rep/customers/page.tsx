@@ -595,10 +595,10 @@ export default function RepCustomersPage() {
         </CardHeader>
 
         <CardContent className="px-3 sm:px-6">
-          {/* ── Mobile: Card list (hidden on md+) ── */}
-          <div className="flex flex-col gap-3 md:hidden">
+          {/* ── Phones & tablets: card list (hidden on lg+) ── */}
+          <div className="grid gap-3 md:grid-cols-2 lg:hidden">
             {paginatedCustomers.length === 0 ? (
-              <div className="flex flex-col items-center gap-2 py-12 text-muted-foreground">
+              <div className="md:col-span-2 flex flex-col items-center gap-2 py-12 text-muted-foreground">
                 <Users className="h-8 w-8 opacity-50" />
                 <p className="text-sm">No customers found matching your filters.</p>
               </div>
@@ -727,8 +727,8 @@ export default function RepCustomersPage() {
             )}
           </div>
 
-          {/* ── Desktop: Table (hidden below md) ── */}
-          <div className="hidden md:block rounded-md border">
+          {/* ── Desktop: Table (hidden below lg) ── */}
+          <div className="hidden lg:block rounded-md border overflow-x-auto">
             <Table>
               <TableHeader>
                 <TableRow>

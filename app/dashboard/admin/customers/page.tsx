@@ -232,23 +232,23 @@ export default function CustomersPage() {
   // ... generatePDF can also be updated similarly
 
   return (
-    <div className="space-y-6">
-      {/* Header & Stats (Same as before) */}
-      <div className="flex flex-col gap-4 md:flex-row md:items-center md:justify-between">
-        <div>
-          <h1 className="text-3xl font-bold tracking-tight">Customers</h1>
-          <p className="text-muted-foreground mt-1">Manage customer database</p>
+    <div className="space-y-4 sm:space-y-6 min-w-0">
+      {/* Header & Stats */}
+      <div className="flex flex-col gap-3 sm:gap-4 lg:flex-row lg:items-center lg:justify-between">
+        <div className="min-w-0">
+          <h1 className="text-2xl sm:text-3xl font-bold tracking-tight">Customers</h1>
+          <p className="text-sm sm:text-base text-muted-foreground mt-1">Manage customer database</p>
         </div>
-        <div className="flex items-center gap-2">
+        <div className="flex items-center gap-2 flex-wrap">
           <Button variant="outline" size="icon" onClick={fetchCustomers} disabled={loading}>
             <RefreshCw className={`h-4 w-4 ${loading ? "animate-spin" : ""}`} />
           </Button>
-          <Button variant="outline" onClick={() => router.push("/dashboard/admin/customers/map")}>
-            <Map className="w-4 h-4 mr-2" /> View Map
+          <Button variant="outline" title="View Map" onClick={() => router.push("/dashboard/admin/customers/map")}>
+            <Map className="w-4 h-4 sm:mr-2" /><span className="hidden sm:inline">View Map</span>
           </Button>
           <DropdownMenu>
             <DropdownMenuTrigger asChild>
-              <Button variant="outline"><Download className="w-4 h-4 mr-2" /> Reports</Button>
+              <Button variant="outline" title="Reports"><Download className="w-4 h-4 sm:mr-2" /><span className="hidden sm:inline">Reports</span></Button>
             </DropdownMenuTrigger>
             <DropdownMenuContent align="end">
               <DropdownMenuItem onClick={generateExcel}>
@@ -256,14 +256,14 @@ export default function CustomersPage() {
               </DropdownMenuItem>
             </DropdownMenuContent>
           </DropdownMenu>
-          <Button onClick={() => { resetForm(); setIsAddDialogOpen(true); }}>
+          <Button className="ml-auto lg:ml-0" onClick={() => { resetForm(); setIsAddDialogOpen(true); }}>
             <Plus className="w-4 h-4 mr-2" /> Add Customer
           </Button>
         </div>
       </div>
 
       {/* Customer counts */}
-      <div className="grid gap-4 grid-cols-2 lg:grid-cols-4">
+      <div className="grid gap-3 sm:gap-4 grid-cols-2 lg:grid-cols-4">
         <Card>
           <CardHeader className="flex flex-row items-center justify-between pb-2">
             <CardTitle className="text-sm font-medium">Total Customers</CardTitle>
@@ -302,7 +302,7 @@ export default function CustomersPage() {
             <Wallet className="w-4 h-4 text-red-600" />
           </CardHeader>
           <CardContent>
-            <div className="text-2xl font-bold text-red-600">
+            <div className="text-lg sm:text-2xl font-bold text-red-600 break-words">
               LKR {Math.round(totalOutstanding).toLocaleString()}
             </div>
             <p className="text-xs text-muted-foreground mt-1">All customer balances</p>
@@ -312,7 +312,7 @@ export default function CustomersPage() {
 
       {/* Count per business — click to filter */}
       {businessCounts.length > 0 && (
-        <div className="flex flex-wrap gap-2">
+        <div className="flex gap-2 overflow-x-auto pb-1 -mx-1 px-1 sm:flex-wrap sm:overflow-visible [&>button]:shrink-0">
           <Button
             size="sm"
             variant={businessFilter === "all" ? "default" : "outline"}
@@ -335,7 +335,7 @@ export default function CustomersPage() {
 
       {/* Filter & Table */}
       <Card>
-        <CardHeader>
+        <CardHeader className="px-3 sm:px-6">
           <div className="flex flex-col gap-2 md:flex-row md:items-center md:justify-between">
             <div className="relative w-full md:flex-1 md:max-w-sm">
               <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
@@ -360,7 +360,7 @@ export default function CustomersPage() {
             {customers.length.toLocaleString()} customers
           </p>
         </CardHeader>
-        <CardContent>
+        <CardContent className="px-3 sm:px-6">
           <CustomerTable
             customers={paginatedCustomers}
             loading={loading}

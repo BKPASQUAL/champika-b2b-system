@@ -214,10 +214,10 @@ export default function RetailCustomersPage() {
   };
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-4 sm:space-y-6 min-w-0">
       {/* Header */}
-      <div className="flex flex-col gap-4 md:flex-row md:items-center md:justify-between">
-        <div className="flex items-center gap-4">
+      <div className="flex flex-col gap-3 sm:gap-4 md:flex-row md:items-center md:justify-between">
+        <div className="flex items-center gap-2 sm:gap-4 min-w-0">
           <Button
             variant="ghost"
             size="icon"
@@ -226,15 +226,15 @@ export default function RetailCustomersPage() {
             <ArrowLeft className="w-4 h-4" />
           </Button>
           <div>
-            <h1 className="text-3xl font-bold tracking-tight">
+            <h1 className="text-2xl sm:text-3xl font-bold tracking-tight">
               Retail Customers
             </h1>
-            <p className="text-muted-foreground mt-1">
+            <p className="text-sm sm:text-base text-muted-foreground mt-1">
               {businessName} - Customer Database
             </p>
           </div>
         </div>
-        <div className="flex items-center gap-2">
+        <div className="flex items-center gap-2 flex-wrap">
           <Button
             variant="outline"
             size="icon"
@@ -244,9 +244,9 @@ export default function RetailCustomersPage() {
             <RefreshCw className={`h-4 w-4 ${loading ? "animate-spin" : ""}`} />
           </Button>
 
-          <Button variant="outline" onClick={generateExcel}>
-            <FileSpreadsheet className="w-4 h-4 mr-2 text-green-600" /> Export
-            Excel
+          <Button variant="outline" onClick={generateExcel} title="Export Excel">
+            <FileSpreadsheet className="w-4 h-4 sm:mr-2 text-green-600" />
+            <span className="hidden sm:inline">Export Excel</span>
           </Button>
 
           <Button
@@ -254,7 +254,7 @@ export default function RetailCustomersPage() {
               resetForm();
               setIsAddDialogOpen(true);
             }}
-            className="bg-green-600 hover:bg-green-700"
+            className="bg-green-600 hover:bg-green-700 ml-auto md:ml-0"
           >
             <Plus className="w-4 h-4 mr-2" /> Add Customer
           </Button>
@@ -263,9 +263,9 @@ export default function RetailCustomersPage() {
 
       {/* Filter & Table */}
       <Card>
-        <CardHeader>
+        <CardHeader className="px-3 sm:px-6">
           <div className="flex flex-col gap-4 md:flex-row md:items-center md:justify-between">
-            <div className="flex-1 max-w-sm relative">
+            <div className="flex-1 md:max-w-sm relative">
               <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
               <Input
                 placeholder="Search by name or phone..."
@@ -276,7 +276,7 @@ export default function RetailCustomersPage() {
             </div>
           </div>
         </CardHeader>
-        <CardContent>
+        <CardContent className="px-3 sm:px-6">
           <CustomerTable
             customers={paginatedCustomers}
             loading={loading}

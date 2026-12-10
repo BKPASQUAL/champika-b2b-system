@@ -289,14 +289,14 @@ export default function AgencyCustomersPage() {
   };
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-4 sm:space-y-6 min-w-0">
       {/* Page Header */}
-      <div className="flex flex-col gap-4 md:flex-row md:items-center md:justify-between">
-        <div>
-          <h1 className="text-3xl font-bold tracking-tight text-orange-900">
+      <div className="flex flex-col gap-3 sm:gap-4 lg:flex-row lg:items-center lg:justify-between">
+        <div className="min-w-0">
+          <h1 className="text-2xl sm:text-3xl font-bold tracking-tight text-orange-900">
             Orange Agency
           </h1>
-          <p className="text-muted-foreground mt-1">
+          <p className="text-sm sm:text-base text-muted-foreground mt-1">
             Manage Orange customer database, outstanding balances & statements
           </p>
         </div>
@@ -318,7 +318,8 @@ export default function AgencyCustomersPage() {
             disabled={loading || sortedCustomers.length === 0}
             title="Print Customer List"
           >
-            <Printer className="w-4 h-4 mr-2 text-slate-700" /> Print
+            <Printer className="w-4 h-4 sm:mr-2 text-slate-700" />
+            <span className="hidden sm:inline">Print</span>
           </Button>
 
           {/* Quick Share Button */}
@@ -328,14 +329,16 @@ export default function AgencyCustomersPage() {
             disabled={loading || sortedCustomers.length === 0}
             title="Share Outstanding Summary on WhatsApp"
           >
-            <Share2 className="w-4 h-4 mr-2 text-green-600" /> Share
+            <Share2 className="w-4 h-4 sm:mr-2 text-green-600" />
+            <span className="hidden sm:inline">Share</span>
           </Button>
 
           {/* Export Dropdown */}
           <DropdownMenu>
             <DropdownMenuTrigger asChild>
-              <Button variant="outline">
-                <Download className="w-4 h-4 mr-2 text-orange-700" /> Export & Reports
+              <Button variant="outline" title="Export & Reports">
+                <Download className="w-4 h-4 sm:mr-2 text-orange-700" />
+                <span className="hidden sm:inline">Export & Reports</span>
               </Button>
             </DropdownMenuTrigger>
             <DropdownMenuContent align="end" className="w-52">
@@ -365,7 +368,7 @@ export default function AgencyCustomersPage() {
               resetForm();
               setIsAddDialogOpen(true);
             }}
-            className="bg-orange-600 hover:bg-orange-700 text-white shadow-sm"
+            className="ml-auto lg:ml-0 bg-orange-600 hover:bg-orange-700 text-white shadow-sm"
           >
             <Plus className="w-4 h-4 mr-2" /> Add Customer
           </Button>
@@ -373,7 +376,7 @@ export default function AgencyCustomersPage() {
       </div>
 
       {/* KPI Summary Cards */}
-      <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
+      <div className="grid grid-cols-2 md:grid-cols-4 gap-3 sm:gap-4">
         {/* Total Customers */}
         <Card className="border-orange-100 shadow-sm bg-gradient-to-br from-white to-orange-50/30">
           <CardContent className="p-4 flex items-center justify-between">
@@ -395,13 +398,13 @@ export default function AgencyCustomersPage() {
         </Card>
 
         {/* Total Outstanding */}
-        <Card className="border-orange-200 shadow-sm bg-gradient-to-br from-orange-50 to-orange-100/40 col-span-1 md:col-span-2">
+        <Card className="border-orange-200 shadow-sm bg-gradient-to-br from-orange-50 to-orange-100/40 col-span-2 order-first md:order-none">
           <CardContent className="p-4 flex items-center justify-between">
             <div>
               <p className="text-xs font-semibold text-orange-900 uppercase tracking-wider">
                 Total Customer Outstanding
               </p>
-              <h3 className="text-2xl font-black text-orange-800 mt-1">
+              <h3 className="text-xl sm:text-2xl font-black break-words text-orange-800 mt-1">
                 LKR {totalOutstanding.toLocaleString("en-LK", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
               </h3>
               <p className="text-[11px] text-orange-700/80 font-medium mt-0.5">
@@ -446,10 +449,10 @@ export default function AgencyCustomersPage() {
 
       {/* Filter and Table Card */}
       <Card className="shadow-sm">
-        <CardHeader className="pb-3 border-b">
+        <CardHeader className="pb-3 border-b px-3 sm:px-6">
           <div className="flex flex-col gap-3 md:flex-row md:items-center md:justify-between">
             {/* Search Input */}
-            <div className="flex-1 max-w-sm relative">
+            <div className="flex-1 md:max-w-sm relative">
               <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
               <Input
                 placeholder="Search shop, owner, phone..."
@@ -463,7 +466,7 @@ export default function AgencyCustomersPage() {
             </div>
 
             {/* Filter Selects */}
-            <div className="flex items-center gap-2 flex-wrap">
+            <div className="grid grid-cols-2 gap-2 sm:flex sm:flex-wrap sm:items-center">
               {/* Route Filter */}
               <Select
                 value={routeFilter}
@@ -472,7 +475,7 @@ export default function AgencyCustomersPage() {
                   setCurrentPage(1);
                 }}
               >
-                <SelectTrigger className="w-[160px]">
+                <SelectTrigger className="w-full sm:w-[160px]">
                   <SelectValue placeholder="Route" />
                 </SelectTrigger>
                 <SelectContent>
@@ -492,7 +495,7 @@ export default function AgencyCustomersPage() {
                   setCurrentPage(1);
                 }}
               >
-                <SelectTrigger className="w-[130px]">
+                <SelectTrigger className="w-full sm:w-[130px]">
                   <SelectValue placeholder="Status" />
                 </SelectTrigger>
                 <SelectContent>
@@ -511,7 +514,7 @@ export default function AgencyCustomersPage() {
                   setCurrentPage(1);
                 }}
               >
-                <SelectTrigger className="w-[170px]">
+                <SelectTrigger className="w-full col-span-2 sm:w-[170px]">
                   <SelectValue placeholder="Balance" />
                 </SelectTrigger>
                 <SelectContent>
@@ -523,7 +526,7 @@ export default function AgencyCustomersPage() {
             </div>
           </div>
         </CardHeader>
-        <CardContent className="pt-4">
+        <CardContent className="pt-4 px-3 sm:px-6">
           <CustomerTable
             customers={paginatedCustomers}
             loading={loading}

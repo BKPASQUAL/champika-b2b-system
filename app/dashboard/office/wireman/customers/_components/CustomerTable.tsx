@@ -152,7 +152,170 @@ export function CustomerTable({
 
   return (
     <>
-      <div className="rounded-md border overflow-x-auto">
+      {/* Phones & tablets: cards */}
+      <div className="lg:hidden space-y-3">
+        <div className="flex items-center gap-1.5 overflow-x-auto pb-1 -mx-1 px-1">
+          <span className="text-xs text-muted-foreground shrink-0">Sort:</span>
+          {([
+            ["shopName", "Name"],
+            ["route", "Route"],
+            ["status", "Status"],
+            ["outstandingBalance", "Balance"],
+          ] as [SortField, string][]).map(([field, label]) => (
+            <button
+              key={field}
+              type="button"
+              onClick={() => onSort(field)}
+              className={`shrink-0 inline-flex items-center rounded-full border px-2.5 py-1 text-xs font-medium transition-colors ${
+                sortField === field
+                  ? "border-red-300 bg-red-50 text-red-700"
+                  : "border-border text-muted-foreground hover:bg-muted/50"
+              }`}
+            >
+              {label}
+              {sortField === field &&
+                (sortOrder === "asc" ? <ArrowUp className="w-3 h-3 ml-0.5" /> : <ArrowDown className="w-3 h-3 ml-0.5" />)}
+            </button>
+          ))}
+        </div>
+
+        {displayCustomers.length === 0 ? (
+          <p className="text-center py-8 text-sm text-muted-foreground">No customers found</p>
+        ) : (
+          <div className="grid gap-3 md:grid-cols-2">
+            {displayCustomers.map((customer) => {
+              const isPinned = INTERNAL_CUSTOMERS.includes(customer.shopName);
+              const isBusy = busyActionId?.includes(customer.id);
+              const openProfile = () => router.push(`/dashboard/office/wireman/customers/${customer.id}`);
+              return (
+                <div
+                  key={customer.id}
+                  className={`rounded-xl border p-3 flex flex-col gap-2.5 min-w-0 ${isPinned ? "bg-red-50/50" : "bg-card"}`}
+                >
+                  <div className="flex items-start gap-3 min-w-0">
+                    <Avatar
+                      className="h-10 w-10 shrink-0 bg-red-100 text-red-700 cursor-pointer"
+                      onClick={openProfile}
+                    >
+                      <AvatarFallback>{customer.shopName.substring(0, 2).toUpperCase()}</AvatarFallback>
+                    </Avatar>
+                    <div className="min-w-0 flex-1">
+                      <button
+                        type="button"
+                        onClick={openProfile}
+                        className="block w-full text-left font-semibold text-sm hover:text-red-700 hover:underline break-words"
+                      >
+                        {customer.shopName}
+                      </button>
+                      {isPinned && (
+                        <span className="inline-flex items-center gap-1 text-[10px] bg-red-100 text-red-700 font-semibold px-1.5 py-0.5 rounded mt-0.5">
+                          <Pin className="w-2.5 h-2.5 fill-red-600 text-red-600 rotate-45" /> Internal
+                        </span>
+                      )}
+                      {customer.ownerName && (
+                        <p className="text-xs text-muted-foreground truncate">{customer.ownerName}</p>
+                      )}
+                      {customer.phone ? (
+                        <a
+                          href={`tel:${customer.phone}`}
+                          className="inline-flex items-center gap-1 text-xs text-muted-foreground hover:text-red-700"
+                        >
+                          <Phone className="w-3 h-3" /> {customer.phone}
+                        </a>
+                      ) : (
+                        <span className="inline-flex items-center gap-1 text-xs text-muted-foreground">
+                          <Phone className="w-3 h-3" /> No phone
+                        </span>
+                      )}
+                    </div>
+                    <div className="shrink-0">{renderStatusBadge(customer.status)}</div>
+                  </div>
+
+                  <div className="flex items-end justify-between gap-2 text-sm">
+                    <div className="flex items-center text-muted-foreground min-w-0">
+                      <MapPin className="w-3 h-3 mr-1 shrink-0" />
+                      <span className="truncate">{customer.route || "General"}</span>
+                    </div>
+                    <div className="text-right shrink-0">
+                      <div
+                        className={
+                          customer.outstandingBalance > 0
+                            ? "text-red-600 font-bold"
+                            : "text-muted-foreground font-medium"
+                        }
+                      >
+                        LKR {(customer.outstandingBalance || 0).toLocaleString("en-LK", {
+                          minimumFractionDigits: 2,
+                          maximumFractionDigits: 2,
+                        })}
+                      </div>
+                      <div className="text-[10px] text-muted-foreground">
+                        Limit: {(customer.creditLimit || 0).toLocaleString()}
+                      </div>
+                    </div>
+                  </div>
+
+                  <div className="flex items-center justify-end gap-0.5 border-t pt-2 -mb-1">
+                    <Button
+                      variant="ghost"
+                      size="sm"
+                      onClick={openProfile}
+                      className="text-red-600 hover:text-red-700 hover:bg-red-50 mr-auto px-2"
+                    >
+                      <Eye className="w-4 h-4 mr-1" /> View
+                    </Button>
+                    <Button
+                      variant="ghost"
+                      size="icon"
+                      onClick={() => handleDownloadStatement(customer)}
+                      disabled={isBusy}
+                      title="Download PDF Statement"
+                      className="h-9 w-9 text-emerald-600 hover:bg-emerald-50"
+                    >
+                      {busyActionId === `pdf-${customer.id}` ? <Loader2 className="w-4 h-4 animate-spin" /> : <FileDown className="w-4 h-4" />}
+                    </Button>
+                    <Button
+                      variant="ghost"
+                      size="icon"
+                      onClick={() => handlePrintStatement(customer)}
+                      disabled={isBusy}
+                      title="Print Customer Statement"
+                      className="h-9 w-9 text-blue-600 hover:bg-blue-50"
+                    >
+                      {busyActionId === `print-${customer.id}` ? <Loader2 className="w-4 h-4 animate-spin" /> : <Printer className="w-4 h-4" />}
+                    </Button>
+                    <Button
+                      variant="ghost"
+                      size="icon"
+                      onClick={() => handleShareStatement(customer)}
+                      disabled={isBusy}
+                      title="Share Statement"
+                      className="h-9 w-9 text-green-600 hover:bg-green-50"
+                    >
+                      {busyActionId === `share-${customer.id}` ? <Loader2 className="w-4 h-4 animate-spin" /> : <Share2 className="w-4 h-4" />}
+                    </Button>
+                    <Button variant="ghost" size="icon" onClick={() => onEdit(customer)} title="Edit Customer" className="h-9 w-9">
+                      <Edit className="w-4 h-4" />
+                    </Button>
+                    <Button
+                      variant="ghost"
+                      size="icon"
+                      onClick={() => onDelete(customer)}
+                      title="Delete Customer"
+                      className="h-9 w-9 text-destructive hover:bg-red-50"
+                    >
+                      <Trash2 className="w-4 h-4" />
+                    </Button>
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        )}
+      </div>
+
+      {/* Desktop: table */}
+      <div className="hidden lg:block rounded-md border overflow-x-auto">
         <Table>
           <TableHeader>
             <TableRow>

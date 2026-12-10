@@ -70,9 +70,74 @@ export function CustomerTable({
     );
   }
 
+  const openProfile = (id: string) => router.push(`/dashboard/office/retail/customers/${id}`);
+
   return (
     <>
-      <div className="overflow-x-auto border rounded-md">
+      {/* Phones & tablets: cards */}
+      <div className="md:hidden space-y-3">
+        {customers.length === 0 ? (
+          <p className="text-center py-8 text-sm text-muted-foreground">No customers found</p>
+        ) : (
+          <div className="grid gap-3 sm:grid-cols-2">
+            {customers.map((customer) => (
+              <div key={customer.id} className="rounded-xl border bg-card p-3 flex flex-col gap-2 min-w-0">
+                <div className="flex items-start gap-3 min-w-0">
+                  <Avatar
+                    className="h-10 w-10 shrink-0 bg-green-100 text-green-700 cursor-pointer"
+                    onClick={() => openProfile(customer.id)}
+                  >
+                    <AvatarFallback>{customer.shopName.substring(0, 2).toUpperCase()}</AvatarFallback>
+                  </Avatar>
+                  <div className="min-w-0 flex-1 text-xs text-muted-foreground">
+                    <button
+                      type="button"
+                      onClick={() => openProfile(customer.id)}
+                      className="block w-full text-left font-semibold text-sm text-foreground hover:text-green-700 hover:underline break-words"
+                    >
+                      {customer.shopName}
+                    </button>
+                    {customer.phone && (
+                      <a href={`tel:${customer.phone}`} className="flex items-center gap-1 hover:text-green-700">
+                        <Phone className="w-3 h-3" /> {customer.phone}
+                      </a>
+                    )}
+                    {customer.email && (
+                      <span className="flex items-center gap-1 min-w-0">
+                        <Mail className="w-3 h-3 shrink-0" /> <span className="truncate">{customer.email}</span>
+                      </span>
+                    )}
+                    {customer.address && (
+                      <span className="flex items-start gap-1">
+                        <MapPin className="w-3 h-3 mt-0.5 shrink-0" /> {customer.address}
+                      </span>
+                    )}
+                  </div>
+                </div>
+                <div className="flex items-center justify-end gap-0.5 border-t pt-2 -mb-1">
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    onClick={() => openProfile(customer.id)}
+                    className="text-green-600 hover:text-green-700 hover:bg-green-50 mr-auto px-2"
+                  >
+                    <Eye className="w-4 h-4 mr-1" /> View
+                  </Button>
+                  <Button variant="ghost" size="icon" className="h-9 w-9" onClick={() => onEdit(customer)} title="Edit Customer">
+                    <Edit className="w-4 h-4" />
+                  </Button>
+                  <Button variant="ghost" size="icon" className="h-9 w-9" onClick={() => onDelete(customer)} title="Delete Customer">
+                    <Trash2 className="w-4 h-4 text-destructive" />
+                  </Button>
+                </div>
+              </div>
+            ))}
+          </div>
+        )}
+      </div>
+
+      {/* Tablet landscape & desktop: table */}
+      <div className="hidden md:block overflow-x-auto border rounded-md">
         <Table>
           <TableHeader>
             <TableRow>

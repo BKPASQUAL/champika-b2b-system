@@ -135,15 +135,41 @@ export function CustomerTable({
 
   return (
     <>
-      {/* ── Mobile cards (hidden on md+) ── */}
-      <div className="flex flex-col gap-2 md:hidden">
+      {/* ── Phone & tablet cards (hidden on lg+) ── */}
+      <div className="flex flex-col gap-3 lg:hidden">
+        <div className="flex items-center gap-1.5 overflow-x-auto pb-1 -mx-1 px-1">
+          <span className="text-xs text-muted-foreground shrink-0">Sort:</span>
+          {([
+            ["shopName", "Name"],
+            ["businessName", "Business"],
+            ["route", "Route"],
+            ["status", "Status"],
+            ["outstandingBalance", "Balance"],
+          ] as [SortField, string][]).map(([field, label]) => (
+            <button
+              key={field}
+              type="button"
+              onClick={() => onSort(field)}
+              className={`shrink-0 inline-flex items-center rounded-full border px-2.5 py-1 text-xs font-medium transition-colors ${
+                sortField === field
+                  ? "border-blue-300 bg-blue-50 text-blue-700"
+                  : "border-border text-muted-foreground hover:bg-muted/50"
+              }`}
+            >
+              {label}
+              {sortField === field &&
+                (sortOrder === "asc" ? <ArrowUp className="w-3 h-3 ml-0.5" /> : <ArrowDown className="w-3 h-3 ml-0.5" />)}
+            </button>
+          ))}
+        </div>
         {customers.length === 0 ? (
           <div className="flex flex-col items-center justify-center py-12 text-muted-foreground gap-2">
             <Users className="w-8 h-8 opacity-30" />
             <p className="text-sm">No customers found</p>
           </div>
         ) : (
-          customers.map((customer) => {
+          <div className="grid gap-3 md:grid-cols-2">
+          {customers.map((customer) => {
             const theme = BUSINESS_THEMES[customer.businessId as keyof typeof BUSINESS_THEMES];
             const borderColor = STATUS_BORDER[customer.status] ?? "border-l-gray-300";
             return (
@@ -171,9 +197,11 @@ export function CustomerTable({
                   <div className="px-3 py-2.5 space-y-2">
                     {/* Contact row */}
                     <div className="flex flex-wrap gap-x-4 gap-y-0.5 text-xs text-muted-foreground">
-                      <span className="flex items-center gap-1">
-                        <Phone className="w-3 h-3" /> {customer.phone}
-                      </span>
+                      {customer.phone && (
+                        <a href={`tel:${customer.phone}`} className="flex items-center gap-1 hover:text-blue-700">
+                          <Phone className="w-3 h-3" /> {customer.phone}
+                        </a>
+                      )}
                       {customer.ownerName && (
                         <span className="truncate">{customer.ownerName}</span>
                       )}
@@ -210,7 +238,7 @@ export function CustomerTable({
                   <div className="border-t px-3 py-1.5 flex items-center justify-end gap-1">
                     <Button
                       variant="ghost"
-                      size="icon-sm"
+                      size="icon" className="h-9 w-9"
                       onClick={() => handleQuickPDFDownload(customer.id, customer.shopName)}
                       title="Download PDF Statement"
                     >
@@ -218,29 +246,30 @@ export function CustomerTable({
                     </Button>
                     <Button
                       variant="ghost"
-                      size="icon-sm"
+                      size="icon" className="h-9 w-9"
                       onClick={() => router.push(`/dashboard/admin/customers/${customer.id}`)}
                       title="View Full Profile & History"
                     >
                       <Eye className="w-4 h-4 text-blue-600" />
                     </Button>
-                    <Button variant="ghost" size="icon-sm" onClick={() => onEdit(customer)} title="Edit">
+                    <Button variant="ghost" size="icon" className="h-9 w-9" onClick={() => onEdit(customer)} title="Edit">
                       <Edit className="w-4 h-4" />
                     </Button>
-                    <Button variant="ghost" size="icon-sm" onClick={() => onDelete(customer)} title="Delete">
+                    <Button variant="ghost" size="icon" className="h-9 w-9" onClick={() => onDelete(customer)} title="Delete">
                       <Trash2 className="w-4 h-4 text-destructive" />
                     </Button>
                   </div>
                 </CardContent>
               </Card>
             );
-          })
+          })}
+          </div>
         )}
         {pagination}
       </div>
 
-      {/* ── Desktop table (hidden below md) ── */}
-      <div className="hidden md:block overflow-x-auto">
+      {/* ── Desktop table (hidden below lg) ── */}
+      <div className="hidden lg:block overflow-x-auto">
         <Table>
           <TableHeader>
             <TableRow>
