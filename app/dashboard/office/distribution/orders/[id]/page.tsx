@@ -1006,9 +1006,9 @@ export default function ViewOrderPage({
         </div>
       )}
 
-      <div className="grid gap-6 lg:grid-cols-3">
+      <div className="grid grid-cols-1 gap-4 sm:gap-6 lg:grid-cols-3">
         {/* LEFT COLUMN */}
-        <div className="lg:col-span-2 space-y-6">
+        <div className="lg:col-span-2 space-y-4 sm:space-y-6 min-w-0">
           {/* Customer & Invoice Info */}
           <Card>
             <CardHeader>
@@ -1655,7 +1655,7 @@ export default function ViewOrderPage({
                     </div>
 
                     {/* 4 Field Grid Row */}
-                    <div className="grid grid-cols-1 sm:grid-cols-4 gap-3">
+                    <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
                       {/* Return Type */}
                       <div className="space-y-1.5">
                         <Label className="text-xs font-bold text-slate-800">Return Type</Label>
@@ -1726,7 +1726,144 @@ export default function ViewOrderPage({
 
                 {/* Returns Table */}
                 {returnsList.length > 0 ? (
-                  <div className="border border-orange-100 rounded-lg overflow-x-auto bg-white shadow-2xs">
+                  <>
+                  {/* Mobile: return cards */}
+                  <div className="space-y-2 md:hidden">
+                    {returnsList.map((item, idx) => {
+                        const returnType = item.return_type || item.returnType || "Exchange";
+                        const productName = item.products?.name || item.productName || "Unknown Product";
+                        const sku = item.products?.sku || item.sku || "";
+                        const unit = item.products?.unit_of_measure || item.unit || "";
+                        const unitValue = Number(item.price || item.products?.selling_price || item.sellingPrice || 0);
+                        const rowEditing = isEditing && editingReturnId === item.id;
+                        return (
+                        <div
+                          key={item.id || idx}
+                          className={cn(
+                            "rounded-lg border border-orange-100 bg-white p-3 shadow-2xs",
+                            rowEditing && "bg-orange-50/40 border-orange-300"
+                          )}
+                        >
+                          <div className="flex items-start gap-2">
+                            <span className="mt-0.5 text-xs text-muted-foreground">{idx + 1}.</span>
+                            <div className="min-w-0 flex-1">
+                              <div className="break-words text-sm font-semibold leading-snug text-slate-900">{productName}</div>
+                              <div className="font-mono text-[10px] text-muted-foreground">{sku}</div>
+                            </div>
+                            {rowEditing ? (
+                              <Select
+                                value={returnType}
+                                onValueChange={(val) => handleReturnFieldChange(item.id, "returnType", val)}
+                              >
+                                <SelectTrigger className="h-8 w-28 shrink-0 text-xs border-orange-200">
+                                  <SelectValue />
+                                </SelectTrigger>
+                                <SelectContent>
+                                  <SelectItem value="Exchange">Exchange</SelectItem>
+                                  <SelectItem value="Good">Good</SelectItem>
+                                  <SelectItem value="Damage">Damage</SelectItem>
+                                </SelectContent>
+                              </Select>
+                            ) : (
+                              <span
+                                className={cn(
+                                  "rounded-full border px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider",
+                                  returnType === "Good"
+                                    ? "bg-green-50 text-green-700 border-green-200"
+                                    : returnType === "Exchange"
+                                    ? "bg-blue-50 text-blue-700 border-blue-200"
+                                    : "bg-red-50 text-red-700 border-red-200"
+                                )}
+                              >
+                                {returnType}
+                              </span>
+                            )}
+                          </div>
+
+                          {rowEditing ? (
+                            <div className="mt-3 grid grid-cols-2 gap-2">
+                              <label className="space-y-1">
+                                <span className="block text-[10px] uppercase tracking-wide text-muted-foreground">Qty ({unit})</span>
+                                <Input
+                                  type="number"
+                                  inputMode="numeric"
+                                  min="1"
+                                  className="h-9 text-center border-orange-200"
+                                  value={item.quantity}
+                                  onFocus={(e) => e.target.select()}
+                                  onChange={(e) => handleReturnQtyChange(item.id, e.target.value)}
+                                />
+                              </label>
+                              <label className="space-y-1">
+                                <span className="block text-[10px] uppercase tracking-wide text-muted-foreground">Value (LKR)</span>
+                                <Input
+                                  type="number"
+                                  inputMode="decimal"
+                                  min="0"
+                                  step="0.01"
+                                  className="h-9 text-right border-orange-200"
+                                  value={unitValue}
+                                  onFocus={(e) => e.target.select()}
+                                  onChange={(e) => handleReturnFieldChange(item.id, "price", e.target.value)}
+                                />
+                              </label>
+                            </div>
+                          ) : null}
+
+                          <div className="mt-2 flex items-center justify-between gap-2 rounded-md bg-orange-50/50 px-2 py-1.5">
+                            <div className="flex items-center gap-4 text-xs">
+                              {!rowEditing && (
+                                <>
+                                  <div>
+                                    <div className="text-[10px] uppercase tracking-wide text-muted-foreground">Qty</div>
+                                    <div className="font-semibold">{item.quantity} {unit}</div>
+                                  </div>
+                                  <div>
+                                    <div className="text-[10px] uppercase tracking-wide text-muted-foreground">Value</div>
+                                    <div className="font-mono">{unitValue.toLocaleString()}</div>
+                                  </div>
+                                </>
+                              )}
+                              <div>
+                                <div className="text-[10px] uppercase tracking-wide text-muted-foreground">Total</div>
+                                <div className="font-mono font-bold text-orange-900">
+                                  {((Number(item.quantity) || 0) * unitValue).toLocaleString()}
+                                </div>
+                              </div>
+                            </div>
+                            {isEditing && (
+                              <div className="flex shrink-0 items-center gap-1">
+                                <Button
+                                  variant="ghost"
+                                  size="icon"
+                                  className={cn(
+                                    "h-9 w-9",
+                                    rowEditing
+                                      ? "text-green-600 hover:text-green-700 hover:bg-green-50"
+                                      : "text-blue-600 hover:text-blue-700 hover:bg-blue-50"
+                                  )}
+                                  title={rowEditing ? "Done" : "Edit return"}
+                                  onClick={() => setEditingReturnId(rowEditing ? null : item.id)}
+                                >
+                                  {rowEditing ? <Check className="w-4 h-4" /> : <Edit className="w-4 h-4" />}
+                                </Button>
+                                <Button
+                                  variant="ghost"
+                                  size="icon"
+                                  className="h-9 w-9 text-red-500 hover:text-red-700 hover:bg-red-50"
+                                  onClick={() => handleRemoveReturnItem(item.id)}
+                                >
+                                  <Trash2 className="w-4 h-4" />
+                                </Button>
+                              </div>
+                            )}
+                          </div>
+                        </div>
+                        );
+                    })}
+                  </div>
+
+                  <div className="hidden md:block border border-orange-100 rounded-lg overflow-x-auto bg-white shadow-2xs">
                     <Table>
                       <TableHeader className="bg-orange-50/40">
                         <TableRow>
@@ -1851,6 +1988,7 @@ export default function ViewOrderPage({
                       </TableBody>
                     </Table>
                   </div>
+                  </>
                 ) : (
                   <div className="text-xs text-muted-foreground italic text-center py-3 border border-dashed rounded-md bg-white">
                     No return items added yet. Use the form above to add customer returns/exchanges.
@@ -1862,7 +2000,7 @@ export default function ViewOrderPage({
         </div>
 
         {/* RIGHT COLUMN */}
-        <div className="lg:col-span-1 space-y-6 sticky top-6 self-start">
+        <div className="lg:col-span-1 space-y-4 sm:space-y-6 min-w-0 lg:sticky lg:top-6 lg:self-start">
           <Card>
             <CardHeader className="pb-4">
               <CardTitle className="text-lg">Order Summary</CardTitle>
