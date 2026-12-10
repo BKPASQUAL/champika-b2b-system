@@ -1,6 +1,8 @@
 "use client";
 
 import { smartScore } from "@/lib/smart-search";
+import { usePagedList } from "@/hooks/usePagedList";
+import { TablePagination } from "@/components/ui/TablePagination";
 import React, { useState, useEffect, useMemo, use } from "react";
 import { useRouter } from "next/navigation";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -466,6 +468,17 @@ export default function CustomerDetailPage({ params }: CustomerDetailPageProps) 
     );
   }, [purchasedProducts]);
 
+  // Paging for every list on the tabs
+  const paymentsList = useMemo(() => data?.payments || [], [data?.payments]);
+  const returnsList = useMemo(() => data?.returns || [], [data?.returns]);
+  const pgInvoices = usePagedList<any>(filteredInvoices);
+  const pgMonthInvoices = usePagedList<any>(monthInvoicesList);
+  const pgProducts = usePagedList<any>(filteredProducts);
+  const pgPayments = usePagedList<any>(paymentsList);
+  const pgCheques = usePagedList<any>(filteredCheques);
+  const pgReturns = usePagedList<any>(returnsList);
+  const tabsRef = React.useRef<HTMLDivElement>(null);
+
   if (loading) {
     return (
       <div className="flex flex-col items-center justify-center min-h-[400px] gap-3">
@@ -494,23 +507,39 @@ export default function CustomerDetailPage({ params }: CustomerDetailPageProps) 
     : 0;
 
   return (
-    <div className="space-y-6">
-      {/* Top Header */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 bg-white p-4 sm:p-6 rounded-xl border shadow-xs">
-        <div className="flex items-start gap-4">
+    <div className="space-y-4 sm:space-y-6">
+      {/* Top Header — title above the buttons until there is room for both (xl) */}
+      <div className="flex flex-col xl:flex-row xl:items-center justify-between gap-3 sm:gap-4 bg-white p-3 sm:p-6 rounded-xl border shadow-xs">
+        <div className="flex items-start gap-2 sm:gap-4 min-w-0">
           <Button
             variant="ghost"
             size="icon"
             onClick={() => router.back()}
-            className="h-10 w-10 shrink-0 mt-1"
+            className="h-9 w-9 sm:h-10 sm:w-10 shrink-0 mt-0.5 sm:mt-1"
           >
             <ArrowLeft className="w-5 h-5" />
           </Button>
-          <div className="space-y-1">
+          <div className="space-y-1 min-w-0">
             <div className="flex flex-wrap items-center gap-2">
-              <h1 className="text-2xl font-bold tracking-tight text-slate-900">
-                {customer.shopName}
-              </h1>
+              <div className="w-full sm:w-auto flex items-start justify-between gap-2">
+                <h1 className="text-lg sm:text-2xl font-bold tracking-tight text-slate-900 break-words leading-snug">
+                  {customer.shopName}
+                </h1>
+                {/* Phone: refresh as a small icon next to the name */}
+                <Button
+                  variant="outline"
+                  size="icon"
+                  onClick={() => {
+                    fetchCustomerDetails();
+                    fetchPurchasedProducts();
+                  }}
+                  disabled={loading}
+                  title="Refresh"
+                  className="sm:hidden h-8 w-8 shrink-0"
+                >
+                  <RefreshCw className={`w-4 h-4 ${loading ? "animate-spin" : ""}`} />
+                </Button>
+              </div>
               <Badge variant="outline" className="font-mono text-xs text-slate-600 bg-slate-50">
                 ID: {customer.customerId}
               </Badge>
@@ -533,7 +562,7 @@ export default function CustomerDetailPage({ params }: CustomerDetailPageProps) 
                 <Building2 className="w-3 h-3 mr-1" /> {customer.businessName}
               </Badge>
             </div>
-            <p className="text-sm text-muted-foreground flex flex-wrap items-center gap-4">
+            <p className="text-sm text-muted-foreground flex flex-wrap items-center gap-x-4 gap-y-1">
               {customer.ownerName && (
                 <span className="flex items-center gap-1">
                   <User className="w-3.5 h-3.5 text-slate-400" /> {customer.ownerName}
@@ -551,7 +580,8 @@ export default function CustomerDetailPage({ params }: CustomerDetailPageProps) 
           </div>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2 self-start sm:self-auto">
+        {/* Phone: even 2-column grid. Tablet+: one row that wraps. */}
+        <div className="grid grid-cols-2 gap-2 sm:flex sm:flex-wrap sm:items-center xl:justify-end xl:shrink-0">
           <Button
             variant="outline"
             size="sm"
@@ -582,7 +612,7 @@ export default function CustomerDetailPage({ params }: CustomerDetailPageProps) 
               downloadCustomerStatement(data.customer.shopName, items, data.customer.businessName);
             }}
             disabled={loading}
-            className="text-xs bg-red-50 text-red-700 border-red-200 hover:bg-red-100"
+            className="w-full sm:w-auto h-8 px-2 sm:px-3 text-[11px] sm:text-xs bg-red-50 text-red-700 border-red-200 hover:bg-red-100"
           >
             <ReceiptText className="w-3.5 h-3.5 mr-1.5 text-red-600" /> Outstanding PDF
           </Button>
@@ -616,7 +646,7 @@ export default function CustomerDetailPage({ params }: CustomerDetailPageProps) 
               shareCustomerStatement(data.customer.shopName, items, data.customer.businessName);
             }}
             disabled={loading}
-            className="text-xs bg-emerald-50 text-emerald-700 border-emerald-200 hover:bg-emerald-100"
+            className="w-full sm:w-auto h-8 px-2 sm:px-3 text-[11px] sm:text-xs bg-emerald-50 text-emerald-700 border-emerald-200 hover:bg-emerald-100"
           >
             <Share2 className="w-3.5 h-3.5 mr-1.5 text-emerald-600" /> Share Statement
           </Button>
@@ -631,7 +661,7 @@ export default function CustomerDetailPage({ params }: CustomerDetailPageProps) 
               });
             }}
             disabled={loading}
-            className="text-xs bg-white text-slate-800 border-slate-300 hover:bg-slate-50"
+            className="w-full sm:w-auto h-8 px-2 sm:px-3 text-[11px] sm:text-xs bg-white text-slate-800 border-slate-300 hover:bg-slate-50"
           >
             <Download className="w-3.5 h-3.5 mr-1.5 text-blue-600" /> Full PDF
           </Button>
@@ -646,7 +676,7 @@ export default function CustomerDetailPage({ params }: CustomerDetailPageProps) 
               });
             }}
             disabled={loading}
-            className="text-xs bg-white text-slate-800 border-slate-300 hover:bg-slate-50"
+            className="w-full sm:w-auto h-8 px-2 sm:px-3 text-[11px] sm:text-xs bg-white text-slate-800 border-slate-300 hover:bg-slate-50"
           >
             <Printer className="w-3.5 h-3.5 mr-1.5 text-slate-700" /> Print PDF
           </Button>
@@ -658,6 +688,7 @@ export default function CustomerDetailPage({ params }: CustomerDetailPageProps) 
               fetchPurchasedProducts();
             }}
             disabled={loading}
+            className="hidden sm:inline-flex text-xs"
           >
             <RefreshCw className={`w-4 h-4 mr-1.5 ${loading ? "animate-spin" : ""}`} /> Refresh
           </Button>
@@ -665,26 +696,26 @@ export default function CustomerDetailPage({ params }: CustomerDetailPageProps) 
       </div>
 
       {/* Financial Summary KPI Cards */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+      <div className="grid grid-cols-2 lg:grid-cols-4 gap-2 sm:gap-4">
         {/* Card 1: Outstanding & Credit */}
-        <Card className="border-l-4 border-l-red-500 shadow-xs">
-          <CardHeader className="p-4 pb-2">
-            <CardTitle className="text-xs font-semibold uppercase tracking-wider text-muted-foreground flex items-center justify-between">
+        <Card className="border-l-4 border-l-red-500 shadow-xs gap-1 py-0 sm:gap-2">
+          <CardHeader className="p-3 pb-1 sm:p-4 sm:pb-2">
+            <CardTitle className="text-[10px] sm:text-xs font-semibold uppercase tracking-wide sm:tracking-wider text-muted-foreground flex items-start justify-between gap-1 leading-tight">
               <span>Outstanding Balance</span>
-              <CreditCard className="w-4 h-4 text-red-500" />
+              <CreditCard className="w-3.5 h-3.5 sm:w-4 sm:h-4 shrink-0 text-red-500" />
             </CardTitle>
           </CardHeader>
-          <CardContent className="p-4 pt-0 space-y-2">
-            <p className={`text-2xl font-bold font-mono ${customer.outstandingBalance > 0 ? "text-red-600" : "text-slate-700"}`}>
+          <CardContent className="p-3 pt-0 sm:p-4 sm:pt-0 space-y-1.5 sm:space-y-2">
+            <p className={`text-base sm:text-2xl font-bold font-mono break-all ${customer.outstandingBalance > 0 ? "text-red-600" : "text-slate-700"}`}>
               LKR {customer.outstandingBalance.toLocaleString()}
             </p>
             <div className="space-y-1 pt-1">
-              <div className="flex justify-between text-xs text-muted-foreground font-medium">
+              <div className="flex flex-col sm:flex-row sm:justify-between text-[11px] sm:text-xs text-muted-foreground font-medium">
                 <span>Credit Limit: LKR {customer.creditLimit.toLocaleString()}</span>
                 <span>{creditUsagePercent}% Used</span>
               </div>
               <Progress value={creditUsagePercent} className="h-1.5 bg-slate-100" />
-              <p className="text-[11px] text-muted-foreground text-right pt-0.5">
+              <p className="text-[10px] sm:text-[11px] text-muted-foreground sm:text-right pt-0.5">
                 Available: <span className="font-semibold text-emerald-600 font-mono">LKR {summary.creditAvailable.toLocaleString()}</span>
               </p>
             </div>
@@ -692,18 +723,18 @@ export default function CustomerDetailPage({ params }: CustomerDetailPageProps) 
         </Card>
 
         {/* Card 2: Invoices Summary */}
-        <Card className="border-l-4 border-l-blue-500 shadow-xs">
-          <CardHeader className="p-4 pb-2">
-            <CardTitle className="text-xs font-semibold uppercase tracking-wider text-muted-foreground flex items-center justify-between">
+        <Card className="border-l-4 border-l-blue-500 shadow-xs gap-1 py-0 sm:gap-2">
+          <CardHeader className="p-3 pb-1 sm:p-4 sm:pb-2">
+            <CardTitle className="text-[10px] sm:text-xs font-semibold uppercase tracking-wide sm:tracking-wider text-muted-foreground flex items-start justify-between gap-1 leading-tight">
               <span>Delivered Invoices</span>
-              <FileText className="w-4 h-4 text-blue-500" />
+              <FileText className="w-3.5 h-3.5 sm:w-4 sm:h-4 shrink-0 text-blue-500" />
             </CardTitle>
           </CardHeader>
-          <CardContent className="p-4 pt-0 space-y-2">
-            <p className="text-2xl font-bold font-mono text-slate-900">
+          <CardContent className="p-3 pt-0 sm:p-4 sm:pt-0 space-y-1.5 sm:space-y-2">
+            <p className="text-base sm:text-2xl font-bold font-mono text-slate-900 break-all">
               LKR {deliveredSummary.totalInvoiced.toLocaleString()}
             </p>
-            <div className="flex justify-between items-center text-xs pt-1 border-t">
+            <div className="flex flex-col sm:flex-row sm:justify-between sm:items-center gap-0.5 text-[11px] sm:text-xs pt-1 border-t">
               <span className="text-muted-foreground">{deliveredSummary.totalInvoicesCount} Delivered Invoice(s)</span>
               <span className="font-semibold text-emerald-600 font-mono">Paid: LKR {deliveredSummary.totalPaid.toLocaleString()}</span>
             </div>
@@ -711,24 +742,24 @@ export default function CustomerDetailPage({ params }: CustomerDetailPageProps) 
         </Card>
 
         {/* Card 3: Cheques Overview */}
-        <Card className="border-l-4 border-l-amber-500 shadow-xs">
-          <CardHeader className="p-4 pb-2">
-            <CardTitle className="text-xs font-semibold uppercase tracking-wider text-muted-foreground flex items-center justify-between">
+        <Card className="border-l-4 border-l-amber-500 shadow-xs gap-1 py-0 sm:gap-2">
+          <CardHeader className="p-3 pb-1 sm:p-4 sm:pb-2">
+            <CardTitle className="text-[10px] sm:text-xs font-semibold uppercase tracking-wide sm:tracking-wider text-muted-foreground flex items-start justify-between gap-1 leading-tight">
               <span>Cheques Overview</span>
-              <Receipt className="w-4 h-4 text-amber-500" />
+              <Receipt className="w-3.5 h-3.5 sm:w-4 sm:h-4 shrink-0 text-amber-500" />
             </CardTitle>
           </CardHeader>
-          <CardContent className="p-4 pt-0 space-y-1.5 text-xs">
-            <div className="flex justify-between items-center bg-amber-50 p-1.5 rounded text-amber-900">
+          <CardContent className="p-3 pt-0 sm:p-4 sm:pt-0 space-y-1.5 text-[11px] sm:text-xs">
+            <div className="flex flex-wrap justify-between items-center gap-x-1 bg-amber-50 p-1.5 rounded text-amber-900">
               <span className="flex items-center gap-1 font-medium"><Clock className="w-3 h-3 text-amber-600" /> Pending ({summary.cheques.pendingCount})</span>
               <span className="font-mono font-bold">LKR {summary.cheques.pendingAmount.toLocaleString()}</span>
             </div>
-            <div className="flex justify-between items-center bg-emerald-50 p-1.5 rounded text-emerald-900">
+            <div className="flex flex-wrap justify-between items-center gap-x-1 bg-emerald-50 p-1.5 rounded text-emerald-900">
               <span className="flex items-center gap-1 font-medium"><CheckCircle2 className="w-3 h-3 text-emerald-600" /> Cleared ({summary.cheques.clearedCount})</span>
               <span className="font-mono font-bold">LKR {summary.cheques.clearedAmount.toLocaleString()}</span>
             </div>
             {summary.cheques.returnedCount > 0 && (
-              <div className="flex justify-between items-center bg-red-50 p-1.5 rounded text-red-900">
+              <div className="flex flex-wrap justify-between items-center gap-x-1 bg-red-50 p-1.5 rounded text-red-900">
                 <span className="flex items-center gap-1 font-medium"><AlertOctagon className="w-3 h-3 text-red-600" /> Bounced ({summary.cheques.returnedCount})</span>
                 <span className="font-mono font-bold">LKR {summary.cheques.returnedAmount.toLocaleString()}</span>
               </div>
@@ -737,18 +768,18 @@ export default function CustomerDetailPage({ params }: CustomerDetailPageProps) 
         </Card>
 
         {/* Card 4: Returns Summary */}
-        <Card className="border-l-4 border-l-purple-500 shadow-xs">
-          <CardHeader className="p-4 pb-2">
-            <CardTitle className="text-xs font-semibold uppercase tracking-wider text-muted-foreground flex items-center justify-between">
+        <Card className="border-l-4 border-l-purple-500 shadow-xs gap-1 py-0 sm:gap-2">
+          <CardHeader className="p-3 pb-1 sm:p-4 sm:pb-2">
+            <CardTitle className="text-[10px] sm:text-xs font-semibold uppercase tracking-wide sm:tracking-wider text-muted-foreground flex items-start justify-between gap-1 leading-tight">
               <span>Returns & Claims</span>
-              <RotateCcw className="w-4 h-4 text-purple-500" />
+              <RotateCcw className="w-3.5 h-3.5 sm:w-4 sm:h-4 shrink-0 text-purple-500" />
             </CardTitle>
           </CardHeader>
-          <CardContent className="p-4 pt-0 space-y-2">
-            <p className="text-2xl font-bold font-mono text-purple-900">
-              {summary.returns.totalCount} <span className="text-xs font-normal text-muted-foreground">return record(s)</span>
+          <CardContent className="p-3 pt-0 sm:p-4 sm:pt-0 space-y-1.5 sm:space-y-2">
+            <p className="text-base sm:text-2xl font-bold font-mono text-purple-900">
+              {summary.returns.totalCount} <span className="text-[11px] sm:text-xs font-normal text-muted-foreground">return record(s)</span>
             </p>
-            <div className="flex items-center gap-3 text-xs pt-1 border-t">
+            <div className="flex flex-wrap items-center gap-1.5 sm:gap-3 text-[11px] sm:text-xs pt-1 border-t">
               <span className="text-emerald-700 font-semibold bg-emerald-50 px-2 py-0.5 rounded">
                 Good: {summary.returns.goodCount}
               </span>
@@ -763,7 +794,7 @@ export default function CustomerDetailPage({ params }: CustomerDetailPageProps) 
       {/* Month-by-Month Sales Analytics Section */}
       <Card className="border-t-4 border-t-indigo-600 shadow-sm bg-white overflow-hidden">
         <CardHeader className="p-4 sm:p-5 pb-3 border-b border-slate-100 bg-gradient-to-r from-slate-50/80 via-white to-indigo-50/30">
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
             <div className="space-y-1">
               <div className="flex items-center gap-2">
                 <div className="p-1.5 rounded-lg bg-indigo-100 text-indigo-700 shadow-xs">
@@ -864,7 +895,7 @@ export default function CustomerDetailPage({ params }: CustomerDetailPageProps) 
 
         <CardContent className="p-4 sm:p-5 space-y-5">
           {/* Mini 4-Column Summary Strip */}
-          <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
+          <div className="grid grid-cols-2 lg:grid-cols-4 gap-2 sm:gap-3">
             {/* Metric 1: Avg Monthly Sales */}
             <div className="bg-slate-50/80 border border-slate-200/80 p-3 rounded-xl space-y-1">
               <span className="text-[11px] font-semibold text-slate-500 uppercase tracking-wider flex items-center gap-1.5">
@@ -1063,33 +1094,37 @@ export default function CustomerDetailPage({ params }: CustomerDetailPageProps) 
               </div>
 
               {/* Chart Legend Badges */}
-              <div className="flex flex-wrap items-center justify-between text-xs pt-1 px-1 border-t border-slate-100">
-                <div className="flex items-center gap-4">
+              <div className="space-y-1.5 border-t border-slate-100 px-1 pt-2 text-xs">
+                <div className="grid grid-cols-3 gap-1.5 sm:flex sm:flex-wrap sm:items-start sm:gap-6">
+                <div className="min-w-0 rounded-md bg-slate-50 px-2 py-1.5 sm:bg-transparent sm:p-0">
                   <div className="flex items-center gap-1.5 text-slate-700">
-                    <span className="w-2.5 h-2.5 rounded-sm bg-indigo-600 inline-block" />
-                    <span>Invoiced Sales</span>
-                    <span className="font-mono font-semibold text-slate-900">
-                      (LKR {formatCurrency(monthlySalesAnalytics.totalSalesAll)})
-                    </span>
+                    <span className="h-2.5 w-2.5 shrink-0 rounded-sm bg-indigo-600 inline-block" />
+                    <span className="truncate text-[10px] sm:text-xs">Invoiced Sales</span>
                   </div>
-                  <div className="flex items-center gap-1.5 text-slate-700">
-                    <span className="w-2.5 h-2.5 rounded-sm bg-emerald-600 inline-block" />
-                    <span>Paid / Realized</span>
-                    <span className="font-mono font-semibold text-emerald-700">
-                      (LKR {formatCurrency(monthlySalesAnalytics.totalPaidAll)})
-                    </span>
+                  <div className="truncate font-mono text-[11px] font-semibold text-slate-900 sm:text-xs">
+                    LKR {formatCurrency(monthlySalesAnalytics.totalSalesAll)}
                   </div>
-                  {monthlySalesAnalytics.totalDueAll > 0 && (
-                    <div className="flex items-center gap-1.5 text-slate-700">
-                      <span className="w-2.5 h-2.5 rounded-sm bg-amber-500 inline-block" />
-                      <span>Remaining Due</span>
-                      <span className="font-mono font-semibold text-amber-700">
-                        (LKR {formatCurrency(monthlySalesAnalytics.totalDueAll)})
-                      </span>
-                    </div>
-                  )}
                 </div>
-                <span className="text-[11px] text-muted-foreground italic">
+                <div className="min-w-0 rounded-md bg-slate-50 px-2 py-1.5 sm:bg-transparent sm:p-0">
+                  <div className="flex items-center gap-1.5 text-slate-700">
+                    <span className="h-2.5 w-2.5 shrink-0 rounded-sm bg-emerald-600 inline-block" />
+                    <span className="truncate text-[10px] sm:text-xs">Paid / Realized</span>
+                  </div>
+                  <div className="truncate font-mono text-[11px] font-semibold text-emerald-700 sm:text-xs">
+                    LKR {formatCurrency(monthlySalesAnalytics.totalPaidAll)}
+                  </div>
+                </div>
+                <div className="min-w-0 rounded-md bg-slate-50 px-2 py-1.5 sm:bg-transparent sm:p-0">
+                  <div className="flex items-center gap-1.5 text-slate-700">
+                    <span className="h-2.5 w-2.5 shrink-0 rounded-sm bg-amber-500 inline-block" />
+                    <span className="truncate text-[10px] sm:text-xs">Remaining Due</span>
+                  </div>
+                  <div className="truncate font-mono text-[11px] font-semibold text-amber-700 sm:text-xs">
+                    LKR {formatCurrency(monthlySalesAnalytics.totalDueAll)}
+                  </div>
+                </div>
+                </div>
+                <span className="hidden text-[11px] text-muted-foreground italic sm:block">
                   Hover bars or points for detailed breakdown
                 </span>
               </div>
@@ -1099,7 +1134,7 @@ export default function CustomerDetailPage({ params }: CustomerDetailPageProps) 
           {/* Collapsible Month-by-Month Breakdown Table */}
           {showMonthlyBreakdownTable && monthlySalesAnalytics.monthlyData.length > 0 && (
             <div className="space-y-2 pt-2 border-t border-slate-100">
-              <div className="flex items-center justify-between">
+              <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
                 <h4 className="text-xs font-bold text-slate-700 uppercase tracking-wider flex items-center gap-1.5">
                   <Calendar className="w-3.5 h-3.5 text-slate-500" />
                   Monthly Performance Ledger
@@ -1109,7 +1144,80 @@ export default function CustomerDetailPage({ params }: CustomerDetailPageProps) 
                 </span>
               </div>
 
-              <div className="rounded-lg border border-slate-200 overflow-hidden bg-white">
+              {/* Mobile: month cards (bg-emerald-500 bg-amber-500 bg-red-500 text-emerald-700 text-amber-700 text-red-700) */}
+              <div className="space-y-2 md:hidden">
+                {monthlySalesAnalytics.monthlyData.map((m) => {
+                  const isPeak = monthlySalesAnalytics.bestMonth?.key === m.key;
+                  const rateColor = m.collectionRate >= 80 ? "emerald" : m.collectionRate >= 50 ? "amber" : "red";
+                  return (
+                    <div key={m.key} className={`rounded-lg border p-3 ${isPeak ? "border-amber-200 bg-amber-50/30" : "bg-white"}`}>
+                      <div className="flex items-center justify-between gap-2">
+                        <div className="flex min-w-0 items-center gap-1.5">
+                          <span className="truncate text-xs font-bold text-slate-900">{m.monthLabel}</span>
+                          {isPeak && (
+                            <Badge className="bg-amber-100 text-amber-800 border-amber-300 text-[9px] px-1 py-0 font-bold">Peak</Badge>
+                          )}
+                        </div>
+                        <span className="shrink-0 text-[11px] text-muted-foreground">
+                          {m.invoiceCount} bill{m.invoiceCount === 1 ? "" : "s"} · {m.shareOfTotal.toFixed(1)}%
+                        </span>
+                      </div>
+                      <div className="mt-2 grid grid-cols-3 gap-2 rounded-md bg-slate-50 p-2">
+                        <div className="min-w-0">
+                          <div className="text-[10px] uppercase tracking-wide text-muted-foreground">Sales</div>
+                          <div className="truncate font-mono text-xs font-bold">{formatCurrency(m.totalSales)}</div>
+                        </div>
+                        <div className="min-w-0">
+                          <div className="text-[10px] uppercase tracking-wide text-muted-foreground">Paid</div>
+                          <div className="truncate font-mono text-xs text-emerald-600">{formatCurrency(m.totalPaid)}</div>
+                        </div>
+                        <div className="min-w-0 text-right">
+                          <div className="text-[10px] uppercase tracking-wide text-muted-foreground">Due</div>
+                          <div className={`truncate font-mono text-xs font-semibold ${m.totalDue > 0 ? "text-amber-700" : "text-slate-400"}`}>
+                            {formatCurrency(m.totalDue)}
+                          </div>
+                        </div>
+                      </div>
+                      <div className="mt-2 flex items-center gap-2">
+                        <div className="h-1.5 flex-1 overflow-hidden rounded-full bg-slate-100">
+                          <div
+                            className={`h-full rounded-full bg-${rateColor}-500`}
+                            style={{ width: `${Math.min(100, Math.max(0, m.collectionRate))}%` }}
+                          />
+                        </div>
+                        <span className={`font-mono text-[10px] font-semibold text-${rateColor}-700`}>
+                          {m.collectionRate.toFixed(1)}% collected
+                        </span>
+                      </div>
+                    </div>
+                  );
+                })}
+                <div className="rounded-lg border-2 border-slate-200 bg-slate-100/80 p-3">
+                  <div className="flex items-center justify-between text-xs font-bold text-slate-900">
+                    <span>Total / Overall</span>
+                    <span className="font-mono text-[11px] text-slate-600">{deliveredInvoices.length} bills</span>
+                  </div>
+                  <div className="mt-2 grid grid-cols-3 gap-2">
+                    <div className="min-w-0">
+                      <div className="text-[10px] uppercase tracking-wide text-muted-foreground">Sales</div>
+                      <div className="truncate font-mono text-xs font-bold">{formatCurrency(monthlySalesAnalytics.totalSalesAll)}</div>
+                    </div>
+                    <div className="min-w-0">
+                      <div className="text-[10px] uppercase tracking-wide text-muted-foreground">Paid</div>
+                      <div className="truncate font-mono text-xs font-bold text-emerald-700">{formatCurrency(monthlySalesAnalytics.totalPaidAll)}</div>
+                    </div>
+                    <div className="min-w-0 text-right">
+                      <div className="text-[10px] uppercase tracking-wide text-muted-foreground">Due</div>
+                      <div className="truncate font-mono text-xs font-bold text-amber-700">{formatCurrency(monthlySalesAnalytics.totalDueAll)}</div>
+                    </div>
+                  </div>
+                  <div className="mt-1.5 text-right font-mono text-[11px] font-bold text-emerald-700">
+                    {monthlySalesAnalytics.overallCollectionRate.toFixed(1)}% Realized
+                  </div>
+                </div>
+              </div>
+
+              <div className="hidden rounded-lg border border-slate-200 overflow-hidden bg-white md:block">
                 <Table>
                   <TableHeader className="bg-slate-50 text-[11px]">
                     <TableRow>
@@ -1220,36 +1328,56 @@ export default function CustomerDetailPage({ params }: CustomerDetailPageProps) 
 
       {/* Comprehensive Tabs Section */}
       <Card className="shadow-xs">
-        <CardContent className="p-4 sm:p-6">
-          <Tabs defaultValue="invoices" className="space-y-4">
-            <TabsList className="flex flex-wrap h-auto p-1 bg-slate-100 gap-1">
-              <TabsTrigger value="invoices" className="text-xs font-semibold">
-                <FileText className="w-3.5 h-3.5 mr-1.5" /> Invoices ({deliveredInvoices.length})
+        <CardContent className="p-3 sm:p-6">
+          <Tabs ref={tabsRef} defaultValue="invoices" className="space-y-4 scroll-mt-4">
+            <TabsList className="grid h-auto w-full grid-cols-3 gap-1 bg-slate-100 p-1 sm:flex sm:flex-wrap sm:justify-start">
+              <TabsTrigger value="invoices" className="h-9 min-w-0 px-1 text-[11px] font-semibold data-[state=active]:text-blue-700 sm:h-8 sm:flex-none sm:px-2 sm:text-xs">
+                <FileText className="w-3.5 h-3.5 sm:mr-0.5" />
+                <span className="truncate sm:hidden">Invoices</span>
+                <span className="hidden sm:inline">Invoices</span>
+                <span className="text-muted-foreground">({deliveredInvoices.length})</span>
               </TabsTrigger>
-              <TabsTrigger value="monthly-analytics" className="text-xs font-semibold">
-                <BarChart3 className="w-3.5 h-3.5 mr-1.5 text-indigo-600" /> Monthly Analytics ({monthlySalesAnalytics.monthlyData.length})
+              <TabsTrigger value="monthly-analytics" className="h-9 min-w-0 px-1 text-[11px] font-semibold data-[state=active]:text-blue-700 sm:h-8 sm:flex-none sm:px-2 sm:text-xs">
+                <BarChart3 className="w-3.5 h-3.5 sm:mr-0.5 text-indigo-600" />
+                <span className="truncate sm:hidden">Monthly</span>
+                <span className="hidden sm:inline">Monthly Analytics</span>
+                <span className="text-muted-foreground">({monthlySalesAnalytics.monthlyData.length})</span>
               </TabsTrigger>
-              <TabsTrigger value="purchased-products" className="text-xs font-semibold">
-                <ShoppingBag className="w-3.5 h-3.5 mr-1.5 text-orange-600" /> Purchased Products ({purchasedProducts.length})
+              <TabsTrigger value="purchased-products" className="h-9 min-w-0 px-1 text-[11px] font-semibold data-[state=active]:text-blue-700 sm:h-8 sm:flex-none sm:px-2 sm:text-xs">
+                <ShoppingBag className="w-3.5 h-3.5 sm:mr-0.5 text-orange-600" />
+                <span className="truncate sm:hidden">Products</span>
+                <span className="hidden sm:inline">Purchased Products</span>
+                <span className="text-muted-foreground">({purchasedProducts.length})</span>
               </TabsTrigger>
-              <TabsTrigger value="payments" className="text-xs font-semibold">
-                <CreditCard className="w-3.5 h-3.5 mr-1.5" /> Payment History ({payments.length})
+              <TabsTrigger value="payments" className="h-9 min-w-0 px-1 text-[11px] font-semibold data-[state=active]:text-blue-700 sm:h-8 sm:flex-none sm:px-2 sm:text-xs">
+                <CreditCard className="w-3.5 h-3.5 sm:mr-0.5" />
+                <span className="truncate sm:hidden">Payments</span>
+                <span className="hidden sm:inline">Payment History</span>
+                <span className="text-muted-foreground">({payments.length})</span>
               </TabsTrigger>
-              <TabsTrigger value="cheques" className="text-xs font-semibold">
-                <Receipt className="w-3.5 h-3.5 mr-1.5" /> Cheques ({cheques.length})
+              <TabsTrigger value="cheques" className="h-9 min-w-0 px-1 text-[11px] font-semibold data-[state=active]:text-blue-700 sm:h-8 sm:flex-none sm:px-2 sm:text-xs">
+                <Receipt className="w-3.5 h-3.5 sm:mr-0.5" />
+                <span className="truncate sm:hidden">Cheques</span>
+                <span className="hidden sm:inline">Cheques</span>
+                <span className="text-muted-foreground">({cheques.length})</span>
               </TabsTrigger>
-              <TabsTrigger value="returns" className="text-xs font-semibold">
-                <RotateCcw className="w-3.5 h-3.5 mr-1.5" /> Returns ({returns.length})
+              <TabsTrigger value="returns" className="h-9 min-w-0 px-1 text-[11px] font-semibold data-[state=active]:text-blue-700 sm:h-8 sm:flex-none sm:px-2 sm:text-xs">
+                <RotateCcw className="w-3.5 h-3.5 sm:mr-0.5" />
+                <span className="truncate sm:hidden">Returns</span>
+                <span className="hidden sm:inline">Returns</span>
+                <span className="text-muted-foreground">({returns.length})</span>
               </TabsTrigger>
-              <TabsTrigger value="profile" className="text-xs font-semibold">
-                <User className="w-3.5 h-3.5 mr-1.5" /> Profile Info
+              <TabsTrigger value="profile" className="h-9 min-w-0 px-1 text-[11px] font-semibold data-[state=active]:text-blue-700 sm:h-8 sm:flex-none sm:px-2 sm:text-xs col-span-3">
+                <User className="w-3.5 h-3.5 sm:mr-0.5" />
+                <span className="truncate sm:hidden">Profile</span>
+                <span className="hidden sm:inline">Profile Info</span>
               </TabsTrigger>
             </TabsList>
 
             {/* TAB 1: INVOICES */}
             <TabsContent value="invoices" className="space-y-3 pt-2">
-              <div className="flex items-center justify-between gap-3">
-                <div className="relative max-w-sm w-full">
+              <div className="flex flex-wrap items-center justify-between gap-2 sm:gap-3">
+                <div className="relative w-full sm:max-w-sm">
                   <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
                   <Input
                     placeholder="Filter by invoice no, status..."
@@ -1261,7 +1389,73 @@ export default function CustomerDetailPage({ params }: CustomerDetailPageProps) 
                 <span className="text-xs text-muted-foreground">Showing {filteredInvoices.length} of {deliveredInvoices.length} Delivered Invoice(s)</span>
               </div>
 
-              <div className="rounded-lg border bg-white overflow-hidden">
+              {/* Mobile: invoice cards */}
+              <div className="space-y-2 md:hidden">
+                {filteredInvoices.length === 0 ? (
+                  <div className="rounded-lg border bg-white py-8 text-center text-sm text-muted-foreground">
+                    No invoices found for this customer.
+                  </div>
+                ) : (
+                  pgInvoices.pageItems.map((inv: any) => (
+                    <div
+                      key={inv.id}
+                      role="button"
+                      tabIndex={0}
+                      onClick={() => openInvoiceSheet(inv.id)}
+                      onKeyDown={(e) => {
+                        if (e.key === "Enter" || e.key === " ") {
+                          e.preventDefault();
+                          openInvoiceSheet(inv.id);
+                        }
+                      }}
+                      className="cursor-pointer rounded-lg border bg-white p-3 shadow-sm active:bg-slate-50"
+                    >
+                      <div className="flex items-start justify-between gap-2">
+                        <div className="min-w-0">
+                          <div className="truncate font-mono text-xs font-bold text-blue-700">{inv.invoiceNo}</div>
+                          <div className="mt-0.5 text-[11px] text-muted-foreground">
+                            {inv.date ? new Date(inv.date).toLocaleDateString() : ""}
+                            <span className="mx-1">·</span>
+                            <span className="capitalize">{inv.paymentType || "Standard"}</span>
+                          </div>
+                        </div>
+                        <Badge
+                          className={
+                            "shrink-0 text-[10px] " +
+                            (inv.status === "Paid"
+                              ? "bg-green-100 text-green-800"
+                              : inv.status === "Partial"
+                              ? "bg-amber-100 text-amber-800"
+                              : inv.status === "Cancelled"
+                              ? "bg-gray-100 text-gray-700"
+                              : "bg-red-100 text-red-800")
+                          }
+                        >
+                          {inv.status}
+                        </Badge>
+                      </div>
+                      <div className="mt-2 grid grid-cols-3 gap-2 rounded-md bg-slate-50 p-2">
+                        <div className="min-w-0">
+                          <div className="text-[10px] uppercase tracking-wide text-muted-foreground">Total</div>
+                          <div className="truncate font-mono text-xs font-semibold">{inv.totalAmount.toLocaleString()}</div>
+                        </div>
+                        <div className="min-w-0">
+                          <div className="text-[10px] uppercase tracking-wide text-muted-foreground">Paid</div>
+                          <div className="truncate font-mono text-xs text-emerald-600">{inv.paidAmount.toLocaleString()}</div>
+                        </div>
+                        <div className="min-w-0 text-right">
+                          <div className="text-[10px] uppercase tracking-wide text-muted-foreground">Due</div>
+                          <div className={"truncate font-mono text-xs font-bold " + (inv.dueAmount > 0 ? "text-red-600" : "text-slate-400")}>
+                            {inv.dueAmount.toLocaleString()}
+                          </div>
+                        </div>
+                      </div>
+                    </div>
+                  ))
+                )}
+              </div>
+
+              <div className="hidden rounded-lg border bg-white overflow-hidden md:block">
                 <Table>
                   <TableHeader className="bg-slate-50">
                     <TableRow>
@@ -1283,7 +1477,7 @@ export default function CustomerDetailPage({ params }: CustomerDetailPageProps) 
                         </TableCell>
                       </TableRow>
                     ) : (
-                      filteredInvoices.map((inv: any) => (
+                      pgInvoices.pageItems.map((inv: any) => (
                         <TableRow key={inv.id} className="hover:bg-slate-50/80">
                           <TableCell className="text-xs font-medium text-muted-foreground whitespace-nowrap">
                             {inv.date ? new Date(inv.date).toLocaleDateString() : ""}
@@ -1332,6 +1526,22 @@ export default function CustomerDetailPage({ params }: CustomerDetailPageProps) 
                   </TableBody>
                 </Table>
               </div>
+
+              {pgInvoices.total > 10 && (
+                <div className="rounded-lg border bg-white [&>div]:border-t-0 [&>div]:px-3">
+                  <TablePagination
+                    currentPage={pgInvoices.page}
+                    totalPages={pgInvoices.totalPages}
+                    totalItems={pgInvoices.total}
+                    itemsPerPage={pgInvoices.pageSize}
+                    onItemsPerPageChange={pgInvoices.setPageSize}
+                    onPageChange={(p) => {
+                      pgInvoices.setPage(p);
+                      tabsRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
+                    }}
+                  />
+                </div>
+              )}
             </TabsContent>
 
             {/* TAB: MONTHLY ANALYTICS DRILL-DOWN */}
@@ -1404,7 +1614,97 @@ export default function CustomerDetailPage({ params }: CustomerDetailPageProps) 
               </div>
 
               {/* Invoices list for selected month */}
-              <div className="rounded-lg border bg-white overflow-hidden shadow-xs">
+              {/* Mobile: invoice cards */}
+              <div className="space-y-2 md:hidden">
+                {monthInvoicesList.length === 0 ? (
+                  <div className="rounded-lg border bg-white py-8 text-center text-xs text-muted-foreground">
+                    No invoices found for this month.
+                  </div>
+                ) : (
+                  pgMonthInvoices.pageItems.map((inv: any) => (
+                    <div
+                      key={inv.id}
+                      role="button"
+                      tabIndex={0}
+                      onClick={() => openInvoiceSheet(inv.id)}
+                      onKeyDown={(e) => {
+                        if (e.key === "Enter" || e.key === " ") {
+                          e.preventDefault();
+                          openInvoiceSheet(inv.id);
+                        }
+                      }}
+                      className="cursor-pointer rounded-lg border bg-white p-3 shadow-sm active:bg-slate-50"
+                    >
+                      <div className="flex items-start justify-between gap-2">
+                        <div className="min-w-0">
+                          <div className="truncate font-mono text-xs font-bold text-blue-700">{inv.invoiceNo}</div>
+                          <div className="mt-0.5 text-[11px] text-muted-foreground">
+                            {new Date(inv.date || inv.createdAt).toLocaleDateString()}
+                            <span className="mx-1">·</span>
+                            <span className="capitalize">{inv.paymentType || "Standard"}</span>
+                          </div>
+                        </div>
+                        <Badge
+                          className={
+                            "shrink-0 text-[10px] " +
+                            (inv.status === "Paid"
+                              ? "bg-green-100 text-green-800"
+                              : inv.status === "Partial"
+                              ? "bg-amber-100 text-amber-800"
+                              : inv.status === "Cancelled"
+                              ? "bg-gray-100 text-gray-700"
+                              : "bg-red-100 text-red-800")
+                          }
+                        >
+                          {inv.status}
+                        </Badge>
+                      </div>
+                      <div className="mt-2 grid grid-cols-3 gap-2 rounded-md bg-slate-50 p-2">
+                        <div className="min-w-0">
+                          <div className="text-[10px] uppercase tracking-wide text-muted-foreground">Total</div>
+                          <div className="truncate font-mono text-xs font-semibold">{formatCurrency(inv.totalAmount)}</div>
+                        </div>
+                        <div className="min-w-0">
+                          <div className="text-[10px] uppercase tracking-wide text-muted-foreground">Paid</div>
+                          <div className="truncate font-mono text-xs text-emerald-600">{formatCurrency(inv.paidAmount)}</div>
+                        </div>
+                        <div className="min-w-0 text-right">
+                          <div className="text-[10px] uppercase tracking-wide text-muted-foreground">Due</div>
+                          <div className={"truncate font-mono text-xs font-bold " + (inv.dueAmount > 0 ? "text-red-600" : "text-slate-400")}>
+                            {formatCurrency(inv.dueAmount)}
+                          </div>
+                        </div>
+                      </div>
+                    </div>
+                  ))
+                )}
+                {monthInvoicesList.length > 0 && selectedMonthMeta && (
+                  <div className="rounded-lg border-2 border-slate-200 bg-slate-50 p-3">
+                    <div className="flex items-center justify-between gap-2 text-xs font-bold text-slate-800">
+                      <span className="truncate">{selectedMonthMeta.monthLabel} ({monthInvoicesList.length})</span>
+                      <span className="shrink-0 text-[11px] font-medium text-slate-500">
+                        Collection: {selectedMonthMeta.collectionRate.toFixed(1)}%
+                      </span>
+                    </div>
+                    <div className="mt-2 grid grid-cols-3 gap-2">
+                      <div className="min-w-0">
+                        <div className="text-[10px] uppercase tracking-wide text-muted-foreground">Total</div>
+                        <div className="truncate font-mono text-xs font-bold">{formatCurrency(selectedMonthMeta.totalSales)}</div>
+                      </div>
+                      <div className="min-w-0">
+                        <div className="text-[10px] uppercase tracking-wide text-muted-foreground">Paid</div>
+                        <div className="truncate font-mono text-xs font-bold text-emerald-600">{formatCurrency(selectedMonthMeta.totalPaid)}</div>
+                      </div>
+                      <div className="min-w-0 text-right">
+                        <div className="text-[10px] uppercase tracking-wide text-muted-foreground">Due</div>
+                        <div className="truncate font-mono text-xs font-bold text-red-600">{formatCurrency(selectedMonthMeta.totalDue)}</div>
+                      </div>
+                    </div>
+                  </div>
+                )}
+              </div>
+
+              <div className="hidden rounded-lg border bg-white overflow-hidden shadow-xs md:block">
                 <Table>
                   <TableHeader className="bg-slate-50">
                     <TableRow>
@@ -1426,7 +1726,7 @@ export default function CustomerDetailPage({ params }: CustomerDetailPageProps) 
                         </TableCell>
                       </TableRow>
                     ) : (
-                      monthInvoicesList.map((inv: any) => (
+                      pgMonthInvoices.pageItems.map((inv: any) => (
                         <TableRow key={inv.id} className="hover:bg-slate-50/80">
                           <TableCell className="text-xs text-muted-foreground">
                             {new Date(inv.date || inv.createdAt).toLocaleDateString()}
@@ -1496,6 +1796,22 @@ export default function CustomerDetailPage({ params }: CustomerDetailPageProps) 
                   )}
                 </Table>
               </div>
+
+              {pgMonthInvoices.total > 10 && (
+                <div className="rounded-lg border bg-white [&>div]:border-t-0 [&>div]:px-3">
+                  <TablePagination
+                    currentPage={pgMonthInvoices.page}
+                    totalPages={pgMonthInvoices.totalPages}
+                    totalItems={pgMonthInvoices.total}
+                    itemsPerPage={pgMonthInvoices.pageSize}
+                    onItemsPerPageChange={pgMonthInvoices.setPageSize}
+                    onPageChange={(p) => {
+                      pgMonthInvoices.setPage(p);
+                      tabsRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
+                    }}
+                  />
+                </div>
+              )}
             </TabsContent>
 
             {/* TAB: PURCHASED PRODUCTS */}
@@ -1526,8 +1842,8 @@ export default function CustomerDetailPage({ params }: CustomerDetailPageProps) 
               </div>
 
               {/* Search */}
-              <div className="flex items-center justify-between gap-3">
-                <div className="relative max-w-sm w-full">
+              <div className="flex flex-wrap items-center justify-between gap-2 sm:gap-3">
+                <div className="relative w-full sm:max-w-sm">
                   <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
                   <Input
                     placeholder="Search product name or SKU..."
@@ -1539,8 +1855,107 @@ export default function CustomerDetailPage({ params }: CustomerDetailPageProps) 
                 <span className="text-xs text-muted-foreground">Showing {filteredProducts.length} of {purchasedProducts.length}</span>
               </div>
 
+              {/* Mobile: product cards */}
+              <div className="space-y-2 md:hidden">
+                {loadingPurchasedProducts ? (
+                  <div className="flex items-center justify-center rounded-lg border bg-white py-12">
+                    <Loader2 className="h-6 w-6 animate-spin text-primary mr-2" />
+                    <span className="text-xs text-muted-foreground">Loading purchased products...</span>
+                  </div>
+                ) : filteredProducts.length === 0 ? (
+                  <div className="rounded-lg border bg-white py-8 text-center text-sm text-muted-foreground">
+                    No delivered purchased products found for this customer.
+                  </div>
+                ) : (
+                  pgProducts.pageItems.map((product: any) => {
+                    const isExpanded = expandedProductId === product.id;
+                    return (
+                      <div
+                        key={product.id}
+                        className={`overflow-hidden rounded-lg border bg-white shadow-sm ${isExpanded ? "border-orange-300" : ""}`}
+                      >
+                        <button
+                          type="button"
+                          className="w-full p-3 text-left active:bg-slate-50"
+                          onClick={() => setExpandedProductId(isExpanded ? null : product.id)}
+                        >
+                          <div className="flex items-start justify-between gap-2">
+                            <div className="min-w-0">
+                              <div className="text-xs font-bold leading-snug text-slate-900">{product.name}</div>
+                              <div className="mt-0.5 font-mono text-[10px] text-muted-foreground">SKU: {product.sku || "N/A"}</div>
+                            </div>
+                            {isExpanded ? (
+                              <ChevronUp className="h-4 w-4 shrink-0 text-orange-600" />
+                            ) : (
+                              <ChevronDown className="h-4 w-4 shrink-0 text-slate-400" />
+                            )}
+                          </div>
+                          <div className="mt-2 grid grid-cols-3 gap-2 rounded-md bg-slate-50 p-2">
+                            <div className="min-w-0">
+                              <div className="text-[10px] uppercase tracking-wide text-muted-foreground">Qty</div>
+                              <div className="truncate font-mono text-xs font-bold text-blue-700">
+                                {product.totalPurchasedQty.toLocaleString()} {product.unit}
+                              </div>
+                            </div>
+                            <div className="min-w-0">
+                              <div className="text-[10px] uppercase tracking-wide text-muted-foreground">Bought</div>
+                              <div className="truncate font-mono text-xs font-bold">{product.purchaseCount}x</div>
+                            </div>
+                            <div className="min-w-0 text-right">
+                              <div className="text-[10px] uppercase tracking-wide text-muted-foreground">Spent</div>
+                              <div className="truncate font-mono text-xs font-bold text-emerald-600">{product.totalSpent.toLocaleString()}</div>
+                            </div>
+                          </div>
+                          <div className="mt-1.5 flex items-center justify-between text-[11px] text-muted-foreground">
+                            <span>Last: {product.lastPurchasedDate ? new Date(product.lastPurchasedDate).toLocaleDateString() : "-"}</span>
+                            <span className="font-medium text-orange-700">
+                              {isExpanded ? "Hide invoices" : `${product.history?.length || 0} invoice(s)`}
+                            </span>
+                          </div>
+                        </button>
+
+                        {isExpanded && (
+                          <div className="space-y-1.5 border-t border-orange-200 bg-orange-50/40 p-2">
+                            <div className="px-1 text-[11px] text-muted-foreground">
+                              Latest unit price: <strong className="font-mono text-slate-800">LKR {product.latestUnitPrice?.toLocaleString()}</strong>
+                            </div>
+                            {product.history?.map((h: any, idx: number) => (
+                              <div
+                                key={h.orderItemId || idx}
+                                role={h.invoiceId ? "button" : undefined}
+                                onClick={h.invoiceId ? () => openInvoiceSheet(h.invoiceId) : undefined}
+                                className={`rounded-md border border-orange-100 bg-white p-2 text-xs ${h.invoiceId ? "cursor-pointer active:bg-orange-50" : ""}`}
+                              >
+                                <div className="flex items-center justify-between gap-2">
+                                  <span className="font-mono font-bold text-blue-700">{h.invoiceNo}</span>
+                                  <span className="text-[11px] text-muted-foreground">
+                                    {h.date ? new Date(h.date).toLocaleDateString() : "-"}
+                                  </span>
+                                </div>
+                                <div className="mt-1 flex items-center justify-between gap-2">
+                                  <span className="font-mono">
+                                    {h.quantity} {product.unit}
+                                    {h.freeQuantity > 0 && <span className="ml-1 text-[10px] text-emerald-600">+{h.freeQuantity} free</span>}
+                                    <span className="text-muted-foreground"> × {h.unitPrice?.toLocaleString()}</span>
+                                  </span>
+                                  <span className="font-mono font-bold text-emerald-600">{h.totalPrice?.toLocaleString()}</span>
+                                </div>
+                                <div className="mt-1 flex items-center justify-between">
+                                  <Badge variant="outline" className="bg-slate-50 text-[10px] font-medium">{h.orderStatus}</Badge>
+                                  {h.invoiceId && <span className="text-[11px] font-medium text-blue-700">View invoice ›</span>}
+                                </div>
+                              </div>
+                            ))}
+                          </div>
+                        )}
+                      </div>
+                    );
+                  })
+                )}
+              </div>
+
               {/* Product Table */}
-              <div className="rounded-lg border bg-white overflow-hidden shadow-xs">
+              <div className="hidden rounded-lg border bg-white overflow-hidden shadow-xs md:block">
                 {loadingPurchasedProducts ? (
                   <div className="flex justify-center items-center py-12">
                     <Loader2 className="h-6 w-6 animate-spin text-primary mr-2" />
@@ -1566,7 +1981,7 @@ export default function CustomerDetailPage({ params }: CustomerDetailPageProps) 
                           </TableCell>
                         </TableRow>
                       ) : (
-                        filteredProducts.map((product: any) => {
+                        pgProducts.pageItems.map((product: any) => {
                           const isExpanded = expandedProductId === product.id;
                           return (
                             <React.Fragment key={product.id}>
@@ -1694,11 +2109,78 @@ export default function CustomerDetailPage({ params }: CustomerDetailPageProps) 
                   </Table>
                 )}
               </div>
+
+              {pgProducts.total > 10 && (
+                <div className="rounded-lg border bg-white [&>div]:border-t-0 [&>div]:px-3">
+                  <TablePagination
+                    currentPage={pgProducts.page}
+                    totalPages={pgProducts.totalPages}
+                    totalItems={pgProducts.total}
+                    itemsPerPage={pgProducts.pageSize}
+                    onItemsPerPageChange={pgProducts.setPageSize}
+                    onPageChange={(p) => {
+                      pgProducts.setPage(p);
+                      tabsRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
+                    }}
+                  />
+                </div>
+              )}
             </TabsContent>
 
             {/* TAB 2: PAYMENTS */}
             <TabsContent value="payments" className="space-y-3 pt-2">
-              <div className="rounded-lg border bg-white overflow-hidden">
+              {/* Mobile: payment cards */}
+              <div className="space-y-2 md:hidden">
+                {payments.length === 0 ? (
+                  <div className="rounded-lg border bg-white py-8 text-center text-sm text-muted-foreground">
+                    No payment records found for this customer.
+                  </div>
+                ) : (
+                  pgPayments.pageItems.map((p: any) => {
+                    const isChq = p.method === "cheque" || Boolean(p.chequeNo);
+                    const chqSt = (p.chequeStatus || (isChq ? "Pending" : "Cleared")).toLowerCase();
+                    let badgeClass = "bg-green-100 text-green-800";
+                    if (isChq) {
+                      if (chqSt === "passed" || chqSt === "cleared") badgeClass = "bg-emerald-100 text-emerald-800";
+                      else if (chqSt === "returned" || chqSt === "bounced") badgeClass = "bg-red-100 text-red-800";
+                      else badgeClass = "bg-amber-100 text-amber-800";
+                    }
+                    return (
+                      <div key={p.id} className="rounded-lg border bg-white p-3 shadow-sm">
+                        <div className="flex items-start justify-between gap-2">
+                          <div className="min-w-0">
+                            <div className="font-mono text-sm font-bold text-emerald-600">LKR {p.amount.toLocaleString()}</div>
+                            <div className="mt-0.5 text-[11px] text-muted-foreground">
+                              {p.date ? new Date(p.date).toLocaleDateString() : ""}
+                              <span className="mx-1">·</span>
+                              <span className="font-mono font-semibold text-blue-700">{p.invoiceNo || "N/A"}</span>
+                            </div>
+                          </div>
+                          <div className="flex shrink-0 flex-col items-end gap-1">
+                            <Badge className={`text-[10px] ${badgeClass}`}>
+                              {p.chequeStatus || (isChq ? "Pending" : "Cleared")}
+                            </Badge>
+                            <Badge variant="outline" className="bg-slate-50 text-[10px] font-semibold capitalize">
+                              {p.method}
+                            </Badge>
+                          </div>
+                        </div>
+                        {p.chequeNo && (
+                          <div className="mt-2 flex items-center justify-between rounded-md bg-amber-50 px-2 py-1.5 text-[11px]">
+                            <span className="font-mono font-bold text-amber-900">Chq {p.chequeNo}</span>
+                            <span className="text-muted-foreground">
+                              {p.chequeDate ? new Date(p.chequeDate).toLocaleDateString() : ""}
+                            </span>
+                          </div>
+                        )}
+                        {p.notes && <div className="mt-1.5 line-clamp-2 text-[11px] text-slate-600">{p.notes}</div>}
+                      </div>
+                    );
+                  })
+                )}
+              </div>
+
+              <div className="hidden rounded-lg border bg-white overflow-hidden md:block">
                 <Table>
                   <TableHeader className="bg-slate-50">
                     <TableRow>
@@ -1719,7 +2201,7 @@ export default function CustomerDetailPage({ params }: CustomerDetailPageProps) 
                         </TableCell>
                       </TableRow>
                     ) : (
-                      payments.map((p: any) => {
+                      pgPayments.pageItems.map((p: any) => {
                         const isChq = p.method === "cheque" || Boolean(p.chequeNo);
                         const chqSt = (p.chequeStatus || (isChq ? "Pending" : "Cleared")).toLowerCase();
                         let badgeClass = "bg-green-100 text-green-800";
@@ -1771,11 +2253,27 @@ export default function CustomerDetailPage({ params }: CustomerDetailPageProps) 
                   </TableBody>
                 </Table>
               </div>
+
+              {pgPayments.total > 10 && (
+                <div className="rounded-lg border bg-white [&>div]:border-t-0 [&>div]:px-3">
+                  <TablePagination
+                    currentPage={pgPayments.page}
+                    totalPages={pgPayments.totalPages}
+                    totalItems={pgPayments.total}
+                    itemsPerPage={pgPayments.pageSize}
+                    onItemsPerPageChange={pgPayments.setPageSize}
+                    onPageChange={(p) => {
+                      pgPayments.setPage(p);
+                      tabsRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
+                    }}
+                  />
+                </div>
+              )}
             </TabsContent>
 
             {/* TAB 3: CHEQUES */}
             <TabsContent value="cheques" className="space-y-3 pt-2">
-              <div className="flex items-center gap-2">
+              <div className="grid grid-cols-2 gap-2 sm:flex sm:items-center">
                 <Button
                   size="sm"
                   variant={chequeFilter === "all" ? "default" : "outline"}
@@ -1810,7 +2308,42 @@ export default function CustomerDetailPage({ params }: CustomerDetailPageProps) 
                 </Button>
               </div>
 
-              <div className="rounded-lg border bg-white overflow-hidden">
+              {/* Mobile: cheque cards */}
+              <div className="space-y-2 md:hidden">
+                {filteredCheques.length === 0 ? (
+                  <div className="rounded-lg border bg-white py-8 text-center text-sm text-muted-foreground">
+                    No cheque records found in this category.
+                  </div>
+                ) : (
+                  pgCheques.pageItems.map((c: any) => {
+                    const st = c.status.toLowerCase();
+                    let badgeClass = "bg-amber-100 text-amber-800";
+                    if (st === "passed" || st === "cleared") badgeClass = "bg-emerald-100 text-emerald-800";
+                    if (st === "returned" || st === "bounced") badgeClass = "bg-red-100 text-red-800";
+                    return (
+                      <div key={c.id} className="rounded-lg border bg-white p-3 shadow-sm">
+                        <div className="flex items-start justify-between gap-2">
+                          <div className="min-w-0">
+                            <div className="truncate font-mono text-xs font-bold text-amber-800">Chq {c.chequeNo}</div>
+                            <div className="mt-0.5 text-[11px] text-muted-foreground">
+                              {c.chequeDate ? new Date(c.chequeDate).toLocaleDateString() : ""}
+                              <span className="mx-1">·</span>
+                              <span className="font-mono font-semibold text-blue-700">{c.invoiceNo}</span>
+                            </div>
+                          </div>
+                          <div className="flex shrink-0 flex-col items-end gap-1">
+                            <span className="font-mono text-sm font-bold">LKR {c.amount.toLocaleString()}</span>
+                            <Badge className={`text-[10px] ${badgeClass}`}>{c.status}</Badge>
+                          </div>
+                        </div>
+                        {c.notes && <div className="mt-1.5 line-clamp-2 text-[11px] text-slate-600">{c.notes}</div>}
+                      </div>
+                    );
+                  })
+                )}
+              </div>
+
+              <div className="hidden rounded-lg border bg-white overflow-hidden md:block">
                 <Table>
                   <TableHeader className="bg-slate-50">
                     <TableRow>
@@ -1830,7 +2363,7 @@ export default function CustomerDetailPage({ params }: CustomerDetailPageProps) 
                         </TableCell>
                       </TableRow>
                     ) : (
-                      filteredCheques.map((c: any) => {
+                      pgCheques.pageItems.map((c: any) => {
                         const st = c.status.toLowerCase();
                         let badgeClass = "bg-amber-100 text-amber-800";
                         if (st === "passed" || st === "cleared") badgeClass = "bg-emerald-100 text-emerald-800";
@@ -1863,11 +2396,63 @@ export default function CustomerDetailPage({ params }: CustomerDetailPageProps) 
                   </TableBody>
                 </Table>
               </div>
+
+              {pgCheques.total > 10 && (
+                <div className="rounded-lg border bg-white [&>div]:border-t-0 [&>div]:px-3">
+                  <TablePagination
+                    currentPage={pgCheques.page}
+                    totalPages={pgCheques.totalPages}
+                    totalItems={pgCheques.total}
+                    itemsPerPage={pgCheques.pageSize}
+                    onItemsPerPageChange={pgCheques.setPageSize}
+                    onPageChange={(p) => {
+                      pgCheques.setPage(p);
+                      tabsRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
+                    }}
+                  />
+                </div>
+              )}
             </TabsContent>
 
             {/* TAB 4: RETURNS */}
             <TabsContent value="returns" className="space-y-3 pt-2">
-              <div className="rounded-lg border bg-white overflow-hidden">
+              {/* Mobile: return cards */}
+              <div className="space-y-2 md:hidden">
+                {returns.length === 0 ? (
+                  <div className="rounded-lg border bg-white py-8 text-center text-sm text-muted-foreground">
+                    No return records found for this customer.
+                  </div>
+                ) : (
+                  pgReturns.pageItems.map((r: any) => (
+                    <div key={r.id} className="rounded-lg border bg-white p-3 shadow-sm">
+                      <div className="flex items-start justify-between gap-2">
+                        <div className="min-w-0">
+                          <div className="text-xs font-semibold leading-snug text-slate-900">{r.productName}</div>
+                          <div className="mt-0.5 font-mono text-[10px] text-muted-foreground">{r.sku}</div>
+                        </div>
+                        <div className="flex shrink-0 flex-col items-end gap-1">
+                          <span className="font-mono text-sm font-bold">× {r.quantity}</span>
+                          <Badge
+                            className={
+                              "text-[10px] " +
+                              (r.returnType === "Good" ? "bg-emerald-100 text-emerald-800" : "bg-red-100 text-red-800")
+                            }
+                          >
+                            {r.returnType}
+                          </Badge>
+                        </div>
+                      </div>
+                      <div className="mt-2 flex items-center justify-between text-[11px] text-muted-foreground">
+                        <span className="font-mono font-bold text-purple-800">{r.returnNumber}</span>
+                        <span>{r.date ? new Date(r.date).toLocaleDateString() : ""}</span>
+                      </div>
+                      {r.reason && <div className="mt-1 line-clamp-2 text-[11px] italic text-slate-600">{r.reason}</div>}
+                    </div>
+                  ))
+                )}
+              </div>
+
+              <div className="hidden rounded-lg border bg-white overflow-hidden md:block">
                 <Table>
                   <TableHeader className="bg-slate-50">
                     <TableRow>
@@ -1887,7 +2472,7 @@ export default function CustomerDetailPage({ params }: CustomerDetailPageProps) 
                         </TableCell>
                       </TableRow>
                     ) : (
-                      returns.map((r: any) => (
+                      pgReturns.pageItems.map((r: any) => (
                         <TableRow key={r.id} className="hover:bg-slate-50/80">
                           <TableCell className="font-mono font-bold text-xs text-purple-800">
                             {r.returnNumber}
@@ -1922,6 +2507,22 @@ export default function CustomerDetailPage({ params }: CustomerDetailPageProps) 
                   </TableBody>
                 </Table>
               </div>
+
+              {pgReturns.total > 10 && (
+                <div className="rounded-lg border bg-white [&>div]:border-t-0 [&>div]:px-3">
+                  <TablePagination
+                    currentPage={pgReturns.page}
+                    totalPages={pgReturns.totalPages}
+                    totalItems={pgReturns.total}
+                    itemsPerPage={pgReturns.pageSize}
+                    onItemsPerPageChange={pgReturns.setPageSize}
+                    onPageChange={(p) => {
+                      pgReturns.setPage(p);
+                      tabsRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
+                    }}
+                  />
+                </div>
+              )}
             </TabsContent>
 
             {/* TAB 5: PROFILE INFO */}
@@ -2003,7 +2604,7 @@ export default function CustomerDetailPage({ params }: CustomerDetailPageProps) 
 
       {/* Invoice Details Sidebar (Sheet) */}
       <Sheet open={showInvoiceSheet} onOpenChange={setShowInvoiceSheet}>
-        <SheetContent className="sm:max-w-xl overflow-y-auto h-full">
+        <SheetContent className="w-full sm:max-w-xl overflow-y-auto h-full">
           <SheetHeader className="pb-4 border-b">
             <SheetTitle className="text-xl font-bold flex items-center gap-2">
               <FileText className="w-5 h-5 text-blue-600" />
