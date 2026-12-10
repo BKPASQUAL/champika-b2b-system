@@ -61,31 +61,83 @@ export default function ActiveLoadsPage() {
   }
 
   return (
-    <div className="space-y-6">
-      <div className="flex items-center justify-between">
-        <div>
-          <h1 className="text-3xl font-bold tracking-tight">
+    <div className="space-y-4 sm:space-y-6 min-w-0">
+      <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
+        <div className="min-w-0">
+          <h1 className="text-2xl sm:text-3xl font-bold tracking-tight">
             Dispatched Loads
           </h1>
-          <p className="text-muted-foreground mt-1">
+          <p className="text-sm sm:text-base text-muted-foreground mt-1">
             Manage deliveries currently in transit and reconcile returns.
           </p>
         </div>
-        <div className="bg-blue-50 text-blue-700 px-4 py-2 rounded-lg flex items-center gap-2 text-sm font-medium border border-blue-100">
+        <div className="self-start shrink-0 whitespace-nowrap bg-blue-50 text-blue-700 px-3 py-1.5 sm:px-4 sm:py-2 rounded-lg flex items-center gap-2 text-sm font-medium border border-blue-100">
           <Send className="h-4 w-4" />
           {loads.length} Active Deliveries
         </div>
       </div>
 
       <Card>
-        <CardHeader>
+        <CardHeader className="px-3 sm:px-6">
           <CardTitle className="text-lg flex items-center gap-2">
             <Truck className="h-5 w-5 text-muted-foreground" />
             Vehicles In Transit
           </CardTitle>
         </CardHeader>
-        <CardContent>
-          <div className="rounded-md border">
+        <CardContent className="px-3 sm:px-6">
+          {/* Phones: one card per load */}
+          <div className="md:hidden space-y-3">
+            {loads.length === 0 ? (
+              <div className="flex flex-col items-center gap-2 py-10 text-center text-sm text-muted-foreground">
+                <CheckCircle2 className="h-10 w-10 text-green-500/30" />
+                <p>No active deliveries. All loads are completed.</p>
+              </div>
+            ) : (
+              loads.map((load) => (
+                <div key={load.id} className="rounded-xl border bg-card p-3 space-y-3">
+                  <div className="flex items-start justify-between gap-2">
+                    <div className="min-w-0">
+                      <div className="font-mono font-semibold text-sm break-all">{load.loadId}</div>
+                      <div className="mt-0.5 flex items-center gap-1.5 text-xs text-muted-foreground">
+                        <Calendar className="h-3.5 w-3.5" />
+                        {new Date(load.loadingDate).toLocaleDateString()}
+                      </div>
+                    </div>
+                    <Badge variant="outline" className="shrink-0">
+                      {load.totalOrders} order{load.totalOrders === 1 ? "" : "s"}
+                    </Badge>
+                  </div>
+                  <div className="flex items-end justify-between gap-2 rounded-lg bg-muted/40 px-2.5 py-2">
+                    <div className="min-w-0">
+                      <div className="flex items-center gap-1.5 text-sm font-medium">
+                        <Truck className="h-3.5 w-3.5 text-muted-foreground shrink-0" />
+                        <span className="truncate">{load.lorryNumber}</span>
+                      </div>
+                      <div className="flex items-center gap-1 text-xs text-muted-foreground">
+                        <User className="h-3 w-3 shrink-0" />
+                        <span className="truncate">{load.driverName}</span>
+                      </div>
+                    </div>
+                    <div className="text-right shrink-0">
+                      <div className="text-[10px] text-muted-foreground">Load Value</div>
+                      <div className="text-sm font-semibold">LKR {load.totalAmount.toLocaleString()}</div>
+                    </div>
+                  </div>
+                  <Button
+                    className="w-full bg-green-600 hover:bg-green-700 text-white"
+                    onClick={() => router.push(`/dashboard/admin/orders/loading/reconcile/${load.id}`)}
+                  >
+                    <ClipboardCheck className="h-4 w-4 mr-2" />
+                    Reconcile
+                    <ArrowRight className="h-3 w-3 ml-1 opacity-50" />
+                  </Button>
+                </div>
+              ))
+            )}
+          </div>
+
+          {/* Tablets & desktop: table */}
+          <div className="hidden md:block rounded-md border overflow-x-auto">
             <Table>
               <TableHeader>
                 <TableRow className="bg-muted/50">
@@ -163,8 +215,8 @@ export default function ActiveLoadsPage() {
       </Card>
 
       {/* Information Alert */}
-      <div className="bg-amber-50 border border-amber-200 rounded-lg p-4 flex items-start gap-3">
-        <AlertTriangle className="h-5 w-5 text-amber-600 mt-0.5" />
+      <div className="bg-amber-50 border border-amber-200 rounded-lg p-3 sm:p-4 flex items-start gap-3">
+        <AlertTriangle className="h-5 w-5 text-amber-600 mt-0.5 shrink-0" />
         <div>
           <h4 className="text-sm font-semibold text-amber-800">
             Reconciliation Process

@@ -169,17 +169,17 @@ function KpiCard({
 }) {
   return (
     <Card className={cn("border", highlight && "border-black bg-black text-white")}>
-      <CardContent className="p-4 flex items-center gap-3">
-        <div className={cn("p-2 rounded-lg shrink-0", highlight ? "bg-white/10" : "bg-slate-100")}>
+      <CardContent className="p-3 sm:p-4 flex items-center gap-2 sm:gap-3">
+        <div className={cn("hidden sm:block p-2 rounded-lg shrink-0", highlight ? "bg-white/10" : "bg-slate-100")}>
           <Icon className={cn("w-5 h-5", highlight ? "text-white" : "text-slate-600")} />
         </div>
         <div className="min-w-0">
           <p className={cn("text-xs font-medium truncate", highlight ? "text-white/70" : "text-muted-foreground")}>
             {label}
           </p>
-          <p className={cn("text-base font-bold leading-tight", highlight ? "text-white" : "")}>{value}</p>
+          <p className={cn("text-sm sm:text-base font-bold leading-tight break-words", highlight ? "text-white" : "")}>{value}</p>
           {sub && (
-            <p className={cn("text-xs truncate", highlight ? "text-white/60" : "text-muted-foreground")}>{sub}</p>
+            <p className={cn("text-[11px] sm:text-xs sm:truncate", highlight ? "text-white/60" : "text-muted-foreground")}>{sub}</p>
           )}
         </div>
       </CardContent>
@@ -571,13 +571,195 @@ export default function OfficeReconcileLoadPage({
     );
   }
 
+  // ── Pieces of one invoice row, shared by the phone cards and the desktop table ──
+  type ReconOrder = (typeof orders)[number];
+  const rowInfo = (order: ReconOrder) => {
+    const state = reconcileData[order.id] || {};
+    const currentStatus = state.status || "Delivered";
+    const diff = order.currentAmount - order.originalAmount;
+    const isCancelled = currentStatus === "Cancelled";
+    const autoTicked = !isCompleted && isAutoTicked(order.id);
+    const ticked = isCompleted || autoTicked || ticks.isTicked(order.id);
+    const change = !isCompleted && !ticked ? ticks.changeFor(order.id) : undefined;
+    return { state, currentStatus, diff, isCancelled, autoTicked, ticked, change };
+  };
+  type RowInfo = ReturnType<typeof rowInfo>;
+
+  const rowClass = (r: RowInfo, idx: number) =>
+    r.isCancelled
+      ? "bg-rose-50/40 opacity-70"
+      : r.change
+        ? "bg-amber-50 hover:bg-amber-100/60"
+        : r.ticked && !isCompleted
+          ? "bg-green-50/50"
+          : idx % 2 === 0 ? "bg-white" : "bg-slate-50/50";
+
+  const renderTick = (order: ReconOrder, r: RowInfo, extraClass?: string) => (
+    <Checkbox
+      aria-label={`Tick ${order.invoiceNo}`}
+      disabled={isCompleted || r.isCancelled || r.autoTicked}
+      title={r.autoTicked ? "Auto-ticked: going back to the store" : undefined}
+      checked={r.ticked}
+      onCheckedChange={(v) => ticks.setTicked(order.id, snapshotOf(order), v === true)}
+      className={cn("data-[state=checked]:bg-green-600 data-[state=checked]:border-green-600", extraClass)}
+    />
+  );
+
+  const renderChange = (change: RowInfo["change"]) =>
+    change ? (
+      <div className="mt-1 inline-flex flex-col gap-0.5 rounded border border-amber-300 bg-amber-100 px-1.5 py-1 text-[10px] font-medium text-amber-800">
+        <span className="font-bold uppercase tracking-wide">Changed — re-check</span>
+        {Math.abs(change.toAmount - change.fromAmount) > 0.005 && (
+          <span className="font-mono">
+            LKR {change.fromAmount.toLocaleString()} → {change.toAmount.toLocaleString()}
+          </span>
+        )}
+        {change.edited && <span>Invoice items edited</span>}
+        {change.returnsChanged && <span>Returns changed</span>}
+      </div>
+    ) : null;
+
+  const renderDiff = (diff: number) => (
+    <span className={cn("text-xs font-mono font-bold", diff > 0 ? "text-green-600" : "text-red-600")}>
+      {diff > 0 ? "+" : ""}
+      {diff.toLocaleString()}
+    </span>
+  );
+
+  const renderReturns = (order: ReconOrder) => (
+    <Popover>
+      <PopoverTrigger asChild>
+        <Button variant="outline" size="sm" className="h-8 text-xs border-orange-200 bg-orange-50/30 text-orange-850 hover:bg-orange-100 flex items-center gap-1">
+          <Undo2 className="w-3 h-3 text-orange-600" />
+          {order.returns!.length} Return{order.returns!.length !== 1 ? "s" : ""}
+        </Button>
+      </PopoverTrigger>
+      <PopoverContent className="w-80 max-w-[calc(100vw-2rem)] p-3" align="start">
+        <div className="space-y-2">
+          <h4 className="font-bold text-xs text-orange-800 uppercase tracking-wider flex items-center gap-1 border-b pb-1">
+            <Undo2 className="w-3.5 h-3.5" /> Return Details
+          </h4>
+          <div className="space-y-1.5 max-h-[200px] overflow-y-auto pr-1">
+            {order.returns!.map((ret) => (
+              <div key={ret.id} className="text-xs flex justify-between gap-2 border-b border-slate-100 pb-1 last:border-0">
+                <div className="min-w-0">
+                  <p className="font-semibold text-slate-800 truncate">{ret.productName}</p>
+                  <p className="text-[10px] text-muted-foreground font-mono">{ret.sku} · {ret.returnType}</p>
+                </div>
+                <div className="text-right shrink-0">
+                  <p className="font-semibold">{ret.quantity} unit{ret.quantity !== 1 ? "s" : ""}</p>
+                  <p className="text-[10px] text-orange-600 font-bold">LKR {ret.totalValue.toLocaleString()}</p>
+                </div>
+              </div>
+            ))}
+          </div>
+        </div>
+      </PopoverContent>
+    </Popover>
+  );
+
+  const renderStatus = (order: ReconOrder, r: RowInfo) => {
+    const { currentStatus, state } = r;
+    if (isCompleted) {
+      return (
+        <span
+          className={cn(
+            "inline-flex items-center px-2 py-0.5 rounded-full text-xs font-medium border",
+            currentStatus === "Pending" && "bg-gray-100 text-gray-600 border-gray-200",
+            currentStatus === "Approved" && "bg-purple-100 text-purple-700 border-purple-200",
+            currentStatus === "Processing" && "bg-indigo-100 text-indigo-700 border-indigo-200",
+            currentStatus === "Checking" && "bg-cyan-100 text-cyan-700 border-cyan-200",
+            currentStatus === "Loading" && "bg-blue-100 text-blue-700 border-blue-200",
+            currentStatus === "Delivered" && "bg-green-100 text-green-700 border-green-200",
+          )}
+        >
+          {currentStatus}
+        </span>
+      );
+    }
+    return (
+      <div className="space-y-1">
+        <Select
+          value={currentStatus}
+          onValueChange={(val) => {
+            if (val === CANCEL_REQUEST) {
+              setCancelDialog({ orderId: order.id, reason: state.cancelReason || "" });
+              return;
+            }
+            updateOrderState(order.id, "status", val);
+          }}
+        >
+          <SelectTrigger
+            className={cn(
+              "w-full h-8 text-xs font-medium border",
+              currentStatus === "Pending" && "border-gray-200 bg-gray-50 text-gray-600",
+              currentStatus === "Approved" && "border-purple-200 bg-purple-50 text-purple-700",
+              currentStatus === "Processing" && "border-indigo-200 bg-indigo-50 text-indigo-700",
+              currentStatus === "Checking" && "border-cyan-200 bg-cyan-50 text-cyan-700",
+              currentStatus === "Loading" && "border-blue-200 bg-blue-50 text-blue-700",
+              currentStatus === "Delivered" && "border-green-200 bg-green-50 text-green-700",
+              currentStatus === CANCEL_REQUEST && "border-rose-200 bg-rose-50 text-rose-700",
+            )}
+          >
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent>
+            <SelectItem value="Delivered">Delivered</SelectItem>
+            {/* Back to Loading, deliver on a later load */}
+            <SelectItem value="Loading">Reschedule</SelectItem>
+            {/* Back to Loading + cancel request for approval */}
+            <SelectItem value={CANCEL_REQUEST}>Cancel Request</SelectItem>
+            {!["Delivered", "Loading", CANCEL_REQUEST].includes(currentStatus) && (
+              <SelectItem value={currentStatus} disabled>
+                {currentStatus}
+              </SelectItem>
+            )}
+          </SelectContent>
+        </Select>
+        {currentStatus === CANCEL_REQUEST && (
+          <button
+            type="button"
+            onClick={() => setCancelDialog({ orderId: order.id, reason: state.cancelReason || "" })}
+            className="block w-full text-left text-[10px] text-rose-700 truncate hover:underline"
+            title={state.cancelReason}
+          >
+            Reason: {state.cancelReason || "add reason"}
+          </button>
+        )}
+      </div>
+    );
+  };
+
+  const renderNotes = (order: ReconOrder, r: RowInfo) => (
+    <Input
+      disabled={isCompleted || r.isCancelled}
+      placeholder="Add note..."
+      value={r.state.notes || ""}
+      onChange={(e) => updateOrderState(order.id, "notes", e.target.value)}
+      className="h-8 text-xs bg-white border-slate-200 focus:border-slate-400 disabled:cursor-not-allowed"
+    />
+  );
+
+  const renderEdit = (order: ReconOrder, r: RowInfo, extraClass?: string) => (
+    <Button
+      size="sm"
+      variant="ghost"
+      disabled={isCompleted || r.isCancelled}
+      onClick={() => handleEditInvoice(order.invoiceId, order.returnNoteNumber)}
+      className={cn("h-8 w-8 p-0 shrink-0 text-blue-600 hover:bg-blue-50 disabled:opacity-30", extraClass)}
+      title={r.isCancelled ? "Order cancelled" : order.returnNoteNumber ? "Edit Return Note" : "Edit Invoice"}
+    >
+      <Edit3 className="w-3.5 h-3.5" />
+    </Button>
+  );
+
   return (
     <>
-      <div className="space-y-5 pb-24">
+      <div className="space-y-4 sm:space-y-5 pb-24 min-w-0">
 
         {/* ── Page Header ── */}
         <div className="flex flex-col md:flex-row md:items-start justify-between gap-4">
-          <div className="flex items-start gap-3">
+          <div className="flex items-start gap-2 sm:gap-3 min-w-0">
             <Button
               variant="ghost"
               size="icon"
@@ -586,9 +768,9 @@ export default function OfficeReconcileLoadPage({
             >
               <ArrowLeft className="w-5 h-5" />
             </Button>
-            <div>
+            <div className="min-w-0">
               <div className="flex items-center gap-2 flex-wrap">
-                <h1 className="text-2xl font-bold tracking-tight">Reconcile Delivery</h1>
+                <h1 className="text-xl sm:text-2xl font-bold tracking-tight">Reconcile Delivery</h1>
                 <Badge variant="outline" className="text-xs font-normal text-muted-foreground">
                   Office
                 </Badge>
@@ -680,7 +862,7 @@ export default function OfficeReconcileLoadPage({
         )}
 
         {/* ── KPI Cards ── */}
-        <div className="grid grid-cols-2 md:grid-cols-3 gap-3">
+        <div className="grid grid-cols-2 sm:grid-cols-3 gap-2 sm:gap-3 [&>*:last-child]:col-span-2 sm:[&>*:last-child]:col-span-1">
           <KpiCard
             label="Final Order Value"
             value={`LKR ${totalFinalValue.toLocaleString()}`}
@@ -747,11 +929,11 @@ export default function OfficeReconcileLoadPage({
         </div>
 
         {/* ── Main Two-Column Layout ── */}
-        <div className="grid gap-5 md:grid-cols-3">
+        <div className="grid gap-4 sm:gap-5 lg:grid-cols-3">
 
           {/* Left: Expenses & Returns Summary */}
-          <div className="md:col-span-1 space-y-5">
-            <Card className="md:sticky md:top-4">
+          <div className="lg:col-span-1 space-y-4 sm:space-y-5 min-w-0">
+            <Card className="lg:sticky lg:top-4">
               <CardHeader className="flex flex-row items-center justify-between pb-3">
                 <div>
                   <CardTitle className="text-base">Load Expenses</CardTitle>
@@ -829,7 +1011,7 @@ export default function OfficeReconcileLoadPage({
 
             {/* Lorry Returns Summary Card */}
             {allReturns.length > 0 && (
-              <Card className="md:sticky md:top-[380px]">
+              <Card className="lg:sticky lg:top-[380px]">
                 <CardHeader className="pb-3">
                   <CardTitle className="text-base flex items-center justify-between text-orange-950 font-bold">
                     <span className="flex items-center gap-1.5">
@@ -935,7 +1117,7 @@ export default function OfficeReconcileLoadPage({
           </div>
 
           {/* Right: Order Table */}
-          <div className="md:col-span-2">
+          <div className="lg:col-span-2 min-w-0">
             <Card>
               <CardHeader className="pb-3">
                 <div className="flex flex-col sm:flex-row sm:items-start sm:justify-between gap-2">
@@ -963,7 +1145,44 @@ export default function OfficeReconcileLoadPage({
                 </div>
               </CardHeader>
               <CardContent className="p-0">
-                <div className="overflow-x-auto">
+                {/* Phones & tablets: one card per invoice */}
+                <div className="lg:hidden divide-y border-t">
+                  {orders.map((order, idx) => {
+                    const r = rowInfo(order);
+                    return (
+                      <div key={order.id} className={cn("p-3 space-y-2.5 transition-colors", rowClass(r, idx))}>
+                        <div className="flex items-start gap-3">
+                          <div className="pt-0.5">{renderTick(order, r, "h-5 w-5")}</div>
+                          <div className="min-w-0 flex-1">
+                            <div className="flex items-start justify-between gap-2">
+                              <div className="min-w-0">
+                                <div className="text-sm font-bold font-mono tracking-wide break-all">{order.invoiceNo}</div>
+                                <div className="text-xs text-muted-foreground">{order.orderId}</div>
+                              </div>
+                              <div className="text-right shrink-0">
+                                <div className="font-mono text-sm font-bold">LKR {order.currentAmount.toLocaleString()}</div>
+                                {r.diff !== 0 && renderDiff(r.diff)}
+                              </div>
+                            </div>
+                            <p className="text-sm mt-1 break-words">{order.customer}</p>
+                            {renderChange(r.change)}
+                          </div>
+                        </div>
+                        <div className="flex items-start gap-2">
+                          <div className="min-w-0 flex-1">{renderStatus(order, r)}</div>
+                          {order.returns && order.returns.length > 0 && <div className="shrink-0">{renderReturns(order)}</div>}
+                        </div>
+                        <div className="flex items-center gap-2">
+                          <div className="min-w-0 flex-1">{renderNotes(order, r)}</div>
+                          {renderEdit(order, r, "h-9 w-9 border border-blue-100")}
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+
+                {/* Desktop: table */}
+                <div className="hidden lg:block overflow-x-auto">
                   <Table>
                     <TableHeader>
                       <TableRow className="bg-slate-50 hover:bg-slate-50">
@@ -993,223 +1212,36 @@ export default function OfficeReconcileLoadPage({
                     </TableHeader>
                     <TableBody>
                       {orders.map((order, idx) => {
-                        const state = reconcileData[order.id] || {};
-                        const currentStatus = state.status || "Delivered";
-                        const diff = order.currentAmount - order.originalAmount;
-                        const isCancelled = currentStatus === "Cancelled";
-                        const autoTicked = !isCompleted && isAutoTicked(order.id);
-                        const ticked = isCompleted || autoTicked || ticks.isTicked(order.id);
-                        const change = !isCompleted && !ticked ? ticks.changeFor(order.id) : undefined;
-
+                        const r = rowInfo(order);
                         return (
-                          <TableRow
-                            key={order.id}
-                            className={cn(
-                              "transition-colors",
-                              isCancelled
-                                ? "bg-rose-50/40 opacity-70"
-                                : change
-                                  ? "bg-amber-50 hover:bg-amber-100/60"
-                                  : ticked && !isCompleted
-                                    ? "bg-green-50/50"
-                                    : idx % 2 === 0 ? "bg-white" : "bg-slate-50/50"
-                            )}
-                          >
-                            {/* Checked tick */}
-                            <TableCell className="pl-4 align-top pt-4">
-                              <Checkbox
-                                aria-label={`Tick ${order.invoiceNo}`}
-                                disabled={isCompleted || isCancelled || autoTicked}
-                                title={autoTicked ? "Auto-ticked: going back to the store" : undefined}
-                                checked={ticked}
-                                onCheckedChange={(v) => ticks.setTicked(order.id, snapshotOf(order), v === true)}
-                                className="data-[state=checked]:bg-green-600 data-[state=checked]:border-green-600"
-                              />
-                            </TableCell>
-
-                            {/* Invoice Number — primary identifier */}
+                          <TableRow key={order.id} className={cn("transition-colors", rowClass(r, idx))}>
+                            <TableCell className="pl-4 align-top pt-4">{renderTick(order, r)}</TableCell>
                             <TableCell>
-                              <div className="text-sm font-bold font-mono tracking-wide">
-                                {order.invoiceNo}
-                              </div>
-                              <div className="text-xs text-muted-foreground mt-0.5">
-                                {order.orderId}
-                              </div>
-                              {change && (
-                                <div className="mt-1 inline-flex flex-col gap-0.5 rounded border border-amber-300 bg-amber-100 px-1.5 py-1 text-[10px] font-medium text-amber-800">
-                                  <span className="font-bold uppercase tracking-wide">Changed — re-check</span>
-                                  {Math.abs(change.toAmount - change.fromAmount) > 0.005 && (
-                                    <span className="font-mono">
-                                      LKR {change.fromAmount.toLocaleString()} → {change.toAmount.toLocaleString()}
-                                    </span>
-                                  )}
-                                  {change.edited && <span>Invoice items edited</span>}
-                                  {change.returnsChanged && <span>Returns changed</span>}
-                                </div>
-                              )}
+                              <div className="text-sm font-bold font-mono tracking-wide">{order.invoiceNo}</div>
+                              <div className="text-xs text-muted-foreground mt-0.5">{order.orderId}</div>
+                              {renderChange(r.change)}
                             </TableCell>
-
                             <TableCell>
-                              <span
-                                className="text-sm block max-w-[140px] truncate"
-                                title={order.customer}
-                              >
+                              <span className="text-sm block max-w-[140px] truncate" title={order.customer}>
                                 {order.customer}
                               </span>
                             </TableCell>
-
-                            {/* Returns */}
                             <TableCell>
                               {order.returns && order.returns.length > 0 ? (
-                                <Popover>
-                                  <PopoverTrigger asChild>
-                                    <Button variant="outline" size="sm" className="h-7 text-xs border-orange-200 bg-orange-50/30 text-orange-850 hover:bg-orange-100 flex items-center gap-1">
-                                      <Undo2 className="w-3 h-3 text-orange-600" />
-                                      {order.returns.length} Return{order.returns.length !== 1 ? "s" : ""}
-                                    </Button>
-                                  </PopoverTrigger>
-                                  <PopoverContent className="w-80 p-3" align="start">
-                                    <div className="space-y-2">
-                                      <h4 className="font-bold text-xs text-orange-800 uppercase tracking-wider flex items-center gap-1 border-b pb-1">
-                                        <Undo2 className="w-3.5 h-3.5" /> Return Details
-                                      </h4>
-                                      <div className="space-y-1.5 max-h-[200px] overflow-y-auto pr-1">
-                                        {order.returns.map((ret) => (
-                                          <div key={ret.id} className="text-xs flex justify-between gap-2 border-b border-slate-100 pb-1 last:border-0">
-                                            <div className="min-w-0">
-                                              <p className="font-semibold text-slate-800 truncate">{ret.productName}</p>
-                                              <p className="text-[10px] text-muted-foreground font-mono">{ret.sku} · {ret.returnType}</p>
-                                            </div>
-                                            <div className="text-right shrink-0">
-                                              <p className="font-semibold">{ret.quantity} unit{ret.quantity !== 1 ? "s" : ""}</p>
-                                              <p className="text-[10px] text-orange-600 font-bold">LKR {ret.totalValue.toLocaleString()}</p>
-                                            </div>
-                                          </div>
-                                        ))}
-                                      </div>
-                                    </div>
-                                  </PopoverContent>
-                                </Popover>
+                                renderReturns(order)
                               ) : (
                                 <span className="text-muted-foreground text-xs">—</span>
                               )}
                             </TableCell>
-
-                            {/* Delivery Status */}
-                            <TableCell>
-                              {isCompleted ? (
-                                <span
-                                  className={cn(
-                                    "inline-flex items-center px-2 py-0.5 rounded-full text-xs font-medium border",
-                                    currentStatus === "Pending" && "bg-gray-100 text-gray-600 border-gray-200",
-                                    currentStatus === "Approved" && "bg-purple-100 text-purple-700 border-purple-200",
-                                    currentStatus === "Processing" && "bg-indigo-100 text-indigo-700 border-indigo-200",
-                                    currentStatus === "Checking" && "bg-cyan-100 text-cyan-700 border-cyan-200",
-                                    currentStatus === "Loading" && "bg-blue-100 text-blue-700 border-blue-200",
-                                    currentStatus === "Delivered" && "bg-green-100 text-green-700 border-green-200",
-                                  )}
-                                >
-                                  {currentStatus}
-                                </span>
-                              ) : (
-                                <div className="space-y-1">
-                                <Select
-                                  value={currentStatus}
-                                  onValueChange={(val) => {
-                                    if (val === CANCEL_REQUEST) {
-                                      setCancelDialog({ orderId: order.id, reason: state.cancelReason || "" });
-                                      return;
-                                    }
-                                    updateOrderState(order.id, "status", val);
-                                  }}
-                                >
-                                  <SelectTrigger
-                                    className={cn(
-                                      "w-full h-8 text-xs font-medium border",
-                                      currentStatus === "Pending" && "border-gray-200 bg-gray-50 text-gray-600",
-                                      currentStatus === "Approved" && "border-purple-200 bg-purple-50 text-purple-700",
-                                      currentStatus === "Processing" && "border-indigo-200 bg-indigo-50 text-indigo-700",
-                                      currentStatus === "Checking" && "border-cyan-200 bg-cyan-50 text-cyan-700",
-                                      currentStatus === "Loading" && "border-blue-200 bg-blue-50 text-blue-700",
-                                      currentStatus === "Delivered" && "border-green-200 bg-green-50 text-green-700",
-                                      currentStatus === CANCEL_REQUEST && "border-rose-200 bg-rose-50 text-rose-700",
-                                    )}
-                                  >
-                                    <SelectValue />
-                                  </SelectTrigger>
-                                  <SelectContent>
-                                    <SelectItem value="Delivered">Delivered</SelectItem>
-                                    {/* Back to Loading, deliver on a later load */}
-                                    <SelectItem value="Loading">Reschedule</SelectItem>
-                                    {/* Back to Loading + cancel request for approval */}
-                                    <SelectItem value={CANCEL_REQUEST}>Cancel Request</SelectItem>
-                                    {!["Delivered", "Loading", CANCEL_REQUEST].includes(currentStatus) && (
-                                      <SelectItem value={currentStatus} disabled>
-                                        {currentStatus}
-                                      </SelectItem>
-                                    )}
-                                  </SelectContent>
-                                </Select>
-                                {currentStatus === CANCEL_REQUEST && (
-                                  <button
-                                    type="button"
-                                    onClick={() => setCancelDialog({ orderId: order.id, reason: state.cancelReason || "" })}
-                                    className="block w-full text-left text-[10px] text-rose-700 truncate hover:underline"
-                                    title={state.cancelReason}
-                                  >
-                                    Reason: {state.cancelReason || "add reason"}
-                                  </button>
-                                )}
-                                </div>
-                              )}
-                            </TableCell>
-
+                            <TableCell>{renderStatus(order, r)}</TableCell>
                             <TableCell className="text-right">
-                              <span className="font-mono text-sm font-bold">
-                                {order.currentAmount.toLocaleString()}
-                              </span>
+                              <span className="font-mono text-sm font-bold">{order.currentAmount.toLocaleString()}</span>
                             </TableCell>
-
                             <TableCell className="text-right">
-                              {diff !== 0 ? (
-                                <span
-                                  className={cn(
-                                    "text-xs font-mono font-bold",
-                                    diff > 0 ? "text-green-600" : "text-red-600"
-                                  )}
-                                >
-                                  {diff > 0 ? "+" : ""}
-                                  {diff.toLocaleString()}
-                                </span>
-                              ) : (
-                                <span className="text-muted-foreground text-sm">—</span>
-                              )}
+                              {r.diff !== 0 ? renderDiff(r.diff) : <span className="text-muted-foreground text-sm">—</span>}
                             </TableCell>
-
-                            <TableCell>
-                              <Input
-                                disabled={isCompleted || isCancelled}
-                                placeholder="Add note..."
-                                value={state.notes || ""}
-                                onChange={(e) =>
-                                  updateOrderState(order.id, "notes", e.target.value)
-                                }
-                                className="h-8 text-xs bg-white border-slate-200 focus:border-slate-400 disabled:cursor-not-allowed"
-                              />
-                            </TableCell>
-
-                            <TableCell className="text-center">
-                              <Button
-                                size="sm"
-                                variant="ghost"
-                                disabled={isCompleted || isCancelled}
-                                onClick={() => handleEditInvoice(order.invoiceId, order.returnNoteNumber)}
-                                className="h-8 w-8 p-0 text-blue-600 hover:bg-blue-50 disabled:opacity-30"
-                                title={isCancelled ? "Order cancelled" : order.returnNoteNumber ? "Edit Return Note" : "Edit Invoice"}
-                              >
-                                <Edit3 className="w-3.5 h-3.5" />
-                              </Button>
-                            </TableCell>
+                            <TableCell>{renderNotes(order, r)}</TableCell>
+                            <TableCell className="text-center">{renderEdit(order, r)}</TableCell>
                           </TableRow>
                         );
                       })}
