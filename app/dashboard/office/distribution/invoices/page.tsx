@@ -235,30 +235,47 @@ export default function DistributionInvoicesPage() {
   useSessionScroll(LIST_KEY, listRestored && !loading && rawInvoices.length > 0, pageRootRef);
 
   return (
-    <div ref={pageRootRef} className="space-y-6">
-      <div className="flex flex-col gap-4 md:flex-row md:items-center md:justify-between">
-        <div>
-          <h1 className="text-3xl font-bold tracking-tight text-blue-900">
-            Distribution Bills
-          </h1>
-          <p className="text-muted-foreground mt-1">
+    <div ref={pageRootRef} className="space-y-4 sm:space-y-6">
+      {/* Title above the buttons until there is room for both on one line (xl) */}
+      <div className="flex flex-col gap-3 sm:gap-4 xl:flex-row xl:items-center xl:justify-between">
+        <div className="min-w-0">
+          <div className="flex items-start justify-between gap-2">
+            <h1 className="text-2xl sm:text-3xl font-bold tracking-tight text-blue-900">
+              Distribution Bills
+            </h1>
+            {/* Phone: refresh sits next to the title */}
+            <Button
+              variant="outline"
+              size="icon"
+              onClick={fetchInvoices}
+              disabled={loading}
+              title="Refresh Data"
+              className="sm:hidden shrink-0"
+            >
+              <RefreshCw className={`h-4 w-4 ${loading ? "animate-spin" : ""}`} />
+            </Button>
+          </div>
+          <p className="text-sm sm:text-base text-muted-foreground mt-1">
             Manage distribution bills, track payments, and view order status.
           </p>
         </div>
-        <div className="flex items-center gap-2">
+        {/* Phone: Create Bill full width, the rest in an even 2-column grid.
+            Tablet+: one row that wraps instead of running off screen. */}
+        <div className="grid grid-cols-2 gap-2 sm:flex sm:flex-wrap sm:items-center">
           <Button
             variant="outline"
             size="icon"
             onClick={fetchInvoices}
             disabled={loading}
             title="Refresh Data"
+            className="hidden sm:inline-flex"
           >
             <RefreshCw className={`h-4 w-4 ${loading ? "animate-spin" : ""}`} />
           </Button>
 
           <DropdownMenu>
             <DropdownMenuTrigger asChild>
-              <Button variant="outline">
+              <Button variant="outline" className="w-full sm:w-auto order-last sm:order-none">
                 <Download className="w-4 h-4 mr-2" /> Export
               </Button>
             </DropdownMenuTrigger>
@@ -303,7 +320,7 @@ export default function DistributionInvoicesPage() {
             onClick={() =>
               router.push("/dashboard/office/distribution/invoices/direct-bill")
             }
-            className="border-green-300 text-green-700 hover:bg-green-50 hover:text-green-800"
+            className="w-full sm:w-auto border-green-300 text-green-700 hover:bg-green-50 hover:text-green-800"
           >
             <Receipt className="w-4 h-4 mr-2" /> Direct Bill
           </Button>
@@ -313,6 +330,7 @@ export default function DistributionInvoicesPage() {
             onClick={() =>
               router.push("/dashboard/office/distribution/invoices/search-invoice")
             }
+            className="w-full sm:w-auto"
           >
             <Search className="w-4 h-4 mr-2" /> Search Invoice
           </Button>
@@ -322,7 +340,7 @@ export default function DistributionInvoicesPage() {
             onClick={() =>
               router.push("/dashboard/office/distribution/invoices/create-mrp")
             }
-            className="border-purple-300 text-purple-700 hover:bg-purple-50 hover:text-purple-800"
+            className="w-full sm:w-auto border-purple-300 text-purple-700 hover:bg-purple-50 hover:text-purple-800"
           >
             <Tags className="w-4 h-4 mr-2" /> MRP Invoice
           </Button>
@@ -331,7 +349,7 @@ export default function DistributionInvoicesPage() {
             onClick={() =>
               router.push("/dashboard/office/distribution/invoices/create")
             }
-            className="bg-blue-600 hover:bg-blue-700"
+            className="col-span-2 order-first sm:order-none w-full sm:w-auto h-11 sm:h-9 text-base sm:text-sm bg-blue-600 hover:bg-blue-700"
           >
             <Plus className="w-4 h-4 mr-2" /> Create Bill
           </Button>
@@ -341,7 +359,7 @@ export default function DistributionInvoicesPage() {
       <InvoiceStats invoices={invoices} />
 
       <Card>
-        <CardHeader>
+        <CardHeader className="px-3 sm:px-6">
           <div className="flex flex-col md:flex-row gap-4 items-center justify-between">
             {/* Search Bar */}
             <div className="relative w-full md:flex-1">
@@ -392,7 +410,7 @@ export default function DistributionInvoicesPage() {
             </div>
           </div>
         </CardHeader>
-        <CardContent>
+        <CardContent className="px-3 sm:px-6">
           <InvoiceTable
             invoices={paginatedInvoices}
             loading={loading}
