@@ -20,7 +20,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
-import { MapPin } from "lucide-react";
+import { MapPin, Store, Wallet } from "lucide-react";
 import { Customer, CustomerFormData, CustomerStatus } from "../types";
 
 interface CustomerDialogsProps {
@@ -70,22 +70,28 @@ export function CustomerDialogs({
   return (
     <>
       <Dialog open={isAddDialogOpen} onOpenChange={setIsAddDialogOpen}>
-        <DialogContent className="max-w-2xl max-h-[90vh] overflow-y-auto">
-          <DialogHeader>
-            <DialogTitle>
+        <DialogContent className="w-[calc(100vw-1rem)] max-w-[calc(100vw-1rem)] sm:max-w-2xl max-h-[92dvh] p-0 gap-0 flex flex-col overflow-hidden">
+          <DialogHeader className="px-4 py-3 sm:px-6 sm:py-4 border-b text-left shrink-0 pr-12">
+            <DialogTitle className="text-base sm:text-lg">
               {selectedCustomer ? "Edit Customer" : "Add New Customer"}
             </DialogTitle>
-            <DialogDescription>
+            <DialogDescription className="text-xs sm:text-sm">
               {selectedCustomer
                 ? "Update customer details."
                 : "Enter new customer information below."}
             </DialogDescription>
           </DialogHeader>
 
-          <div className="grid grid-cols-2 gap-4 py-4">
+          <div className="flex-1 overflow-y-auto overscroll-contain bg-slate-50 px-3 py-3 sm:px-6 sm:py-4 space-y-3">
+            <section className="rounded-xl border bg-white p-3 sm:p-4 grid grid-cols-2 gap-x-3 gap-y-3 sm:gap-x-4 sm:gap-y-4 shadow-xs">
+            <div className="col-span-2 flex items-center gap-2">
+              <span className="flex h-6 w-6 items-center justify-center rounded-md bg-blue-50 text-blue-600"><Store className="h-3.5 w-3.5" /></span>
+              <h3 className="text-xs font-semibold uppercase tracking-wide text-slate-700">Shop & contact</h3>
+            </div>
+
             {/* Shop Name */}
-            <div className="col-span-2 space-y-2">
-              <Label>Shop Name *</Label>
+            <div className="col-span-2 space-y-1.5 min-w-0">
+              <Label className="text-xs sm:text-sm">Shop Name *</Label>
               <Input
                 value={formData.shopName}
                 onChange={(e) =>
@@ -96,8 +102,8 @@ export function CustomerDialogs({
             </div>
 
             {/* Owner Name */}
-            <div className="space-y-2">
-              <Label>Owner / Contact Person (Optional)</Label>
+            <div className="space-y-1.5 min-w-0">
+              <Label className="text-xs sm:text-sm">Owner / Contact</Label>
               <Input
                 value={formData.ownerName}
                 onChange={(e) =>
@@ -108,9 +114,11 @@ export function CustomerDialogs({
             </div>
 
             {/* Phone */}
-            <div className="space-y-2">
-              <Label>Phone Number (Optional)</Label>
+            <div className="space-y-1.5 min-w-0">
+              <Label className="text-xs sm:text-sm">Phone</Label>
               <Input
+                type="tel"
+                inputMode="tel"
                 value={formData.phone}
                 onChange={(e) =>
                   setFormData({ ...formData, phone: e.target.value })
@@ -120,9 +128,10 @@ export function CustomerDialogs({
             </div>
 
             {/* Email */}
-            <div className="col-span-2 space-y-2">
-              <Label>Email (Optional)</Label>
+            <div className="col-span-2 space-y-1.5 min-w-0">
+              <Label className="text-xs sm:text-sm">Email (Optional)</Label>
               <Input
+                type="email"
                 value={formData.email}
                 onChange={(e) =>
                   setFormData({ ...formData, email: e.target.value })
@@ -131,9 +140,17 @@ export function CustomerDialogs({
               />
             </div>
 
+            </section>
+
+            <section className="rounded-xl border bg-white p-3 sm:p-4 grid grid-cols-2 gap-x-3 gap-y-3 sm:gap-x-4 sm:gap-y-4 shadow-xs">
+            <div className="col-span-2 flex items-center gap-2">
+              <span className="flex h-6 w-6 items-center justify-center rounded-md bg-emerald-50 text-emerald-600"><MapPin className="h-3.5 w-3.5" /></span>
+              <h3 className="text-xs font-semibold uppercase tracking-wide text-slate-700">Location</h3>
+            </div>
+
             {/* Address */}
-            <div className="col-span-2 space-y-2">
-              <Label>Address</Label>
+            <div className="col-span-2 space-y-1.5 min-w-0">
+              <Label className="text-xs sm:text-sm">Address</Label>
               <Input
                 value={formData.address}
                 onChange={(e) =>
@@ -144,8 +161,8 @@ export function CustomerDialogs({
             </div>
 
             {/* Route Dropdown */}
-            <div className="space-y-2">
-              <Label className="flex items-center gap-2">
+            <div className="space-y-1.5 min-w-0">
+              <Label className="flex items-center gap-1.5 text-xs sm:text-sm">
                 <MapPin className="w-3 h-3" /> Route / Area *
               </Label>
               <Select
@@ -172,10 +189,19 @@ export function CustomerDialogs({
               </Select>
             </div>
 
+            </section>
+
+            <section className="rounded-xl border bg-white p-3 sm:p-4 grid grid-cols-2 gap-x-3 gap-y-3 sm:gap-x-4 sm:gap-y-4 shadow-xs">
+            <div className="col-span-2 flex items-center gap-2">
+              <span className="flex h-6 w-6 items-center justify-center rounded-md bg-amber-50 text-amber-600"><Wallet className="h-3.5 w-3.5" /></span>
+              <h3 className="text-xs font-semibold uppercase tracking-wide text-slate-700">Account</h3>
+            </div>
+
             {/* Credit Limit */}
-            <div className="space-y-2">
-              <Label>Credit Limit (LKR)</Label>
+            <div className="space-y-1.5 min-w-0">
+              <Label className="text-xs sm:text-sm">Credit Limit (LKR)</Label>
               <Input
+                inputMode="numeric"
                 type="number"
                 min="0"
                 value={formData.creditLimit}
@@ -189,8 +215,8 @@ export function CustomerDialogs({
             </div>
 
             {/* Status */}
-            <div className="space-y-2">
-              <Label>Status</Label>
+            <div className="space-y-1.5 min-w-0">
+              <Label className="text-xs sm:text-sm">Status</Label>
               <Select
                 value={formData.status}
                 onValueChange={(v) =>
@@ -207,9 +233,10 @@ export function CustomerDialogs({
                 </SelectContent>
               </Select>
             </div>
+            </section>
           </div>
 
-          <DialogFooter>
+          <DialogFooter className="shrink-0 border-t bg-white px-4 py-3 sm:px-6 grid grid-cols-2 gap-2 sm:flex sm:justify-end">
             <Button variant="outline" onClick={() => setIsAddDialogOpen(false)}>
               Cancel
             </Button>
