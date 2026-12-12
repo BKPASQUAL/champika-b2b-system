@@ -38,6 +38,7 @@ import {
   RefreshCw,
   PackageCheck,
   Folder,
+  BarChart3,
 } from "lucide-react";
 import {
   Table,
@@ -50,6 +51,7 @@ import {
 import { toast } from "sonner";
 import { Order, OrderStatus } from "../types";
 import { getUserBusinessContext } from "@/app/middleware/businessAuth";
+import { OrderAnalyticsDialog } from "@/app/dashboard/office/distribution/orders/_components/OrderAnalyticsDialog";
 import { downloadLoadingSummary, printLoadingSummary } from "../loading/print-loading-summary";
 import { printBulkInvoices } from "@/app/lib/invoice-print";
 import { isExchangeOrder, getReturnNoteNumber, buildExchangeSummaryHtml } from "@/app/lib/return-note-print";
@@ -96,6 +98,12 @@ export default function DistributionCheckingOrdersPage() {
   });
 
   const [selectedOrders, setSelectedOrders] = useState<string[]>([]);
+  // Admin only: profit analytics of the selected orders (same popup as Pending)
+  const [showAnalytics, setShowAnalytics] = useState(false);
+  const [isAdmin, setIsAdmin] = useState(false);
+  useEffect(() => {
+    setIsAdmin(getUserBusinessContext()?.role === "admin");
+  }, []);
 
   const [statusDialogOpen, setStatusDialogOpen] = useState(false);
   const [targetStatus, setTargetStatus] = useState<OrderStatus>("Processing");
@@ -283,6 +291,24 @@ export default function DistributionCheckingOrdersPage() {
 
         {selectedOrders.length > 0 && (
           <div className="flex flex-wrap gap-2 animate-in fade-in zoom-in duration-300">
+            {isAdmin && (
+              <>
+                <Button
+                  variant="outline"
+                  onClick={() => setShowAnalytics(true)}
+                  className="bg-sky-50 border-sky-200 text-sky-800 hover:bg-sky-100"
+                >
+                  <BarChart3 className="w-4 h-4 mr-2" />
+                  Analytics ({selectedOrders.length})
+                </Button>
+                <OrderAnalyticsDialog
+                  open={showAnalytics}
+                  onOpenChange={setShowAnalytics}
+                  orderIds={selectedOrders}
+                  title="Checking Orders — Analytics"
+                />
+              </>
+            )}
             <Button
               variant="outline"
               onClick={() => {

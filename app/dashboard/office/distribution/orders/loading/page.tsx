@@ -1,7 +1,7 @@
 // app/dashboard/office/distribution/orders/loading/page.tsx
 "use client";
 
-import { useState, useCallback, useMemo } from "react";
+import { useState, useEffect, useCallback, useMemo } from "react";
 import { useCachedFetch } from "@/hooks/useCachedFetch";
 import { useRouter } from "next/navigation";
 import { Card, CardContent, CardHeader } from "@/components/ui/card";
@@ -49,11 +49,13 @@ import {
   Eye,
   MoreHorizontal,
   Undo2,
+  BarChart3,
 } from "lucide-react";
 import { toast } from "sonner";
 import { LoadingSheetDialog } from "@/app/dashboard/admin/orders/_components/LoadingSheetDialog";
 import { downloadLoadingSummary, printLoadingSummary } from "./print-loading-summary";
 import { getUserBusinessContext } from "@/app/middleware/businessAuth";
+import { OrderAnalyticsDialog } from "@/app/dashboard/office/distribution/orders/_components/OrderAnalyticsDialog";
 import { useOrderPortal } from "@/app/dashboard/office/distribution/orders/_components/useOrderPortal";
 
 
@@ -104,6 +106,12 @@ export default function DistributionLoadingOrdersPage() {
       : "all"
   );
   const [selectedOrders, setSelectedOrders] = useState<string[]>([]);
+  // Admin only: profit analytics of the selected orders (same popup as Pending)
+  const [showAnalytics, setShowAnalytics] = useState(false);
+  const [isAdmin, setIsAdmin] = useState(false);
+  useEffect(() => {
+    setIsAdmin(getUserBusinessContext()?.role === "admin");
+  }, []);
   const [isDialogOpen, setIsDialogOpen] = useState(false);
 
   const [addToExistingOpen, setAddToExistingOpen] = useState(false);
@@ -289,6 +297,24 @@ export default function DistributionLoadingOrdersPage() {
           </Button>
           {selectedOrders.length > 0 && (
             <>
+              {isAdmin && (
+                <>
+                  <Button
+                    variant="outline"
+                    onClick={() => setShowAnalytics(true)}
+                    className="bg-sky-50 border-sky-200 text-sky-800 hover:bg-sky-100"
+                  >
+                    <BarChart3 className="w-4 h-4 mr-2" />
+                    Analytics ({selectedOrders.length})
+                  </Button>
+                  <OrderAnalyticsDialog
+                    open={showAnalytics}
+                    onOpenChange={setShowAnalytics}
+                    orderIds={selectedOrders}
+                    title="Loading Orders — Analytics"
+                  />
+                </>
+              )}
               <Button
                 variant="outline"
                 onClick={() => printLoadingSummary(selectedOrders)}

@@ -49,6 +49,7 @@ import {
   Folder,
   FolderPlus,
   FolderX,
+  BarChart3,
 } from "lucide-react";
 import { toast } from "sonner";
 import { Order, OrderStatus } from "../types";
@@ -56,6 +57,7 @@ import { downloadLoadingSummary, printLoadingSummary } from "../loading/print-lo
 import { printBulkInvoices } from "@/app/lib/invoice-print";
 import { isExchangeOrder, getReturnNoteNumber, buildExchangeSummaryHtml } from "@/app/lib/return-note-print";
 import { getUserBusinessContext } from "@/app/middleware/businessAuth";
+import { OrderAnalyticsDialog } from "@/app/dashboard/office/distribution/orders/_components/OrderAnalyticsDialog";
 
 interface LorryGroup {
   id: string;
@@ -96,6 +98,12 @@ export default function ProcessingOrdersPage() {
   });
 
   const [selectedOrders, setSelectedOrders] = useState<string[]>([]);
+  // Admin only: profit analytics of the selected orders (same popup as Pending)
+  const [showAnalytics, setShowAnalytics] = useState(false);
+  const [isAdmin, setIsAdmin] = useState(false);
+  useEffect(() => {
+    setIsAdmin(getUserBusinessContext()?.role === "admin");
+  }, []);
 
   const [statusDialogOpen, setStatusDialogOpen] = useState(false);
   const [targetStatus, setTargetStatus] = useState<OrderStatus>("Approved");
@@ -399,6 +407,24 @@ export default function ProcessingOrdersPage() {
 
         {selectedOrders.length > 0 && (
           <div className="flex flex-wrap gap-2 animate-in fade-in zoom-in duration-300">
+            {isAdmin && (
+              <>
+                <Button
+                  variant="outline"
+                  onClick={() => setShowAnalytics(true)}
+                  className="bg-sky-50 border-sky-200 text-sky-800 hover:bg-sky-100"
+                >
+                  <BarChart3 className="w-4 h-4 mr-2" />
+                  Analytics ({selectedOrders.length})
+                </Button>
+                <OrderAnalyticsDialog
+                  open={showAnalytics}
+                  onOpenChange={setShowAnalytics}
+                  orderIds={selectedOrders}
+                  title="Processing Orders — Analytics"
+                />
+              </>
+            )}
             <Button
               variant="outline"
               onClick={() => {
