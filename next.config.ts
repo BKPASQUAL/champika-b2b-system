@@ -8,7 +8,7 @@ const withSerwist = withSerwistInit({
 });
 
 const nextConfig: NextConfig = {
-  serverExternalPackages: ["@sparticuz/chromium", "puppeteer-core", "puppeteer", "web-push"],
+  serverExternalPackages: ["web-push"],
 };
 
 export default withSerwist(nextConfig);

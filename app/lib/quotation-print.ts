@@ -3,6 +3,7 @@
  * Client-side print & download helpers for quotations.
  */
 import { toast } from "sonner";
+import { htmlToPdfBlob } from "./html-to-pdf";
 import {
   generateQuotationHTML,
   generateHalfPageQuotationHTML,
@@ -110,33 +111,7 @@ export const generateQuotationPdfBlob = async (
       ? quotationOrId
       : quotationOrId.id || quotationOrId._id;
 
-  const disableServerPdf = process.env.NEXT_PUBLIC_DISABLE_SERVER_PDF === "true";
-
-  // Try server-side Puppeteer first (if not disabled to save Vercel costs)
-  if (!disableServerPdf) {
-    try {
-      const controller = new AbortController();
-      const timer = setTimeout(() => controller.abort(), 8000);
-      try {
-        const res = await fetch(
-          `/api/quotations/${id}/pdf?division=${divisionKey}&showBranding=${showBranding}`,
-          { signal: controller.signal }
-        );
-        if (!res.ok) throw new Error(`HTTP ${res.status}`);
-        const disposition = res.headers.get("Content-Disposition") || "";
-        const match = disposition.match(/filename="([^"]+)"/);
-        const filename = match ? match[1] : `${id}.pdf`;
-        const blob = await res.blob();
-        return { blob, filename };
-      } finally {
-        clearTimeout(timer);
-      }
-    } catch {
-      // Fallback to fast client-side PDF
-    }
-  }
-
-  // Client-side fallback: html2canvas + jsPDF
+  // Built in the browser (html2canvas + jsPDF) — no server/Chromium involved
   let data: any;
   if (typeof quotationOrId === "string") {
     const res = await fetch(`/api/quotations/${id}`);
@@ -147,56 +122,9 @@ export const generateQuotationPdfBlob = async (
   }
 
   const quotationNo = data.quotationNo || data.quotation_no || id;
-  const filename = `${quotationNo}.pdf`;
   const html = await generateQuotationHTML(data, divisionKey, "", showBranding);
-  const fullHtml = getDocumentWrapper(html, quotationNo);
-
-  const iframe = document.createElement("iframe");
-  iframe.style.cssText =
-    "position:fixed;left:-9999px;top:0;width:794px;height:1123px;border:none;visibility:hidden;";
-  document.body.appendChild(iframe);
-
-  try {
-    await new Promise<void>((resolve) => {
-      iframe.onload = () => resolve();
-      iframe.contentDocument!.open();
-      iframe.contentDocument!.write(fullHtml);
-      iframe.contentDocument!.close();
-    });
-    await new Promise((r) => setTimeout(r, 400));
-
-    const [{ default: html2canvas }, { default: jsPDF }] = await Promise.all([
-      import("html2canvas"),
-      import("jspdf"),
-    ]);
-
-    const body = iframe.contentDocument!.body;
-    body.style.margin = "0";
-    const canvas = await html2canvas(body, {
-      scale: 2,
-      useCORS: true,
-      logging: false,
-      backgroundColor: "#ffffff",
-      windowWidth: 794,
-    });
-
-    const imgData = canvas.toDataURL("image/jpeg", 0.95);
-    const pdf = new jsPDF({ orientation: "portrait", unit: "mm", format: "a4" });
-    const pageW = pdf.internal.pageSize.getWidth();
-    const pageH = pdf.internal.pageSize.getHeight();
-    const imgH = (canvas.height * pageW) / canvas.width;
-
-    let yOffset = 0;
-    while (yOffset < imgH) {
-      if (yOffset > 0) pdf.addPage();
-      pdf.addImage(imgData, "JPEG", 0, -yOffset, pageW, imgH);
-      yOffset += pageH;
-    }
-
-    return { blob: pdf.output("blob"), filename };
-  } finally {
-    document.body.removeChild(iframe);
-  }
+  const blob = await htmlToPdfBlob(getDocumentWrapper(html, quotationNo));
+  return { blob, filename: `${quotationNo}.pdf` };
 };
 
 // ── Share Quotation PDF ─────────────────────────────────────────────────────

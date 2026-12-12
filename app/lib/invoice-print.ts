@@ -2,11 +2,11 @@
  * invoice-print.ts
  * Client-side print & download helpers.
  *
- * PDF generation is now done server-side via /api/invoices/[id]/pdf
- * (Puppeteer / headless Chromium) so the downloaded PDF is pixel-identical
- * to what the browser print engine produces — no more html2canvas differences.
+ * PDFs are built in the browser (see ./html-to-pdf), one PDF page per
+ * invoice page block, so no server-side Chromium is needed.
  */
 import { toast } from "sonner";
+import { htmlToPdfBlob } from "./html-to-pdf";
 import {
   generateInvoiceHTML,
   generateHalfPageInvoiceHTML,
@@ -168,10 +168,8 @@ export const printBulkInvoices = async (
   }
 };
 
-// ── Generate PDF Blob (server Puppeteer → client-side fallback) ──────────────
-// Tries the Puppeteer API first (best quality). If the server fails or times
-// out (e.g. no Chrome on Vercel), falls back to html2canvas + jsPDF so the
-// function always resolves.
+// ── Generate PDF Blob (in the browser: html2canvas + jsPDF) ──────────────────
+// No server/Chromium involved — keeps Vercel functions small and CPU-free.
 export const generateInvoicePdfBlob = async (
   invoiceOrId: string | any,
   divisionKey: keyof typeof DIVISIONS = "admin"
@@ -181,33 +179,6 @@ export const generateInvoicePdfBlob = async (
       ? invoiceOrId
       : invoiceOrId.id || invoiceOrId._id;
 
-  const disableServerPdf = process.env.NEXT_PUBLIC_DISABLE_SERVER_PDF === "true";
-
-  // ── 1. Try server-side Puppeteer (if not disabled to save Vercel costs) ────
-  if (!disableServerPdf) {
-    try {
-      const controller = new AbortController();
-      const timer = setTimeout(() => controller.abort(), 8000);
-      try {
-        const res = await fetch(
-          `/api/invoices/${id}/pdf?division=${divisionKey}`,
-          { signal: controller.signal }
-        );
-        if (!res.ok) throw new Error(`HTTP ${res.status}`);
-        const disposition = res.headers.get("Content-Disposition") || "";
-        const match = disposition.match(/filename="([^"]+)"/);
-        const filename = match ? match[1] : `${id}.pdf`;
-        const blob = await res.blob();
-        return { blob, filename };
-      } finally {
-        clearTimeout(timer);
-      }
-    } catch {
-      // Server unavailable or slow — fall through to fast client-side generation
-    }
-  }
-
-  // ── 2. Client-side fallback: html2canvas + jsPDF ─────────────────────────
   let data: any;
   if (typeof invoiceOrId === "string") {
     const res = await fetch(`/api/invoices/${id}`);
@@ -218,56 +189,9 @@ export const generateInvoicePdfBlob = async (
   }
 
   const invoiceNo = data.invoiceNo || data.invoice_no || id;
-  const filename = `${invoiceNo}.pdf`;
   const html = await generateInvoiceHTML(data, divisionKey);
-  const fullHtml = getDocumentWrapper(html, invoiceNo);
-
-  const iframe = document.createElement("iframe");
-  iframe.style.cssText =
-    "position:fixed;left:-9999px;top:0;width:794px;height:1123px;border:none;visibility:hidden;";
-  document.body.appendChild(iframe);
-
-  try {
-    await new Promise<void>((resolve) => {
-      iframe.onload = () => resolve();
-      iframe.contentDocument!.open();
-      iframe.contentDocument!.write(fullHtml);
-      iframe.contentDocument!.close();
-    });
-    await new Promise((r) => setTimeout(r, 400));
-
-    const [{ default: html2canvas }, { default: jsPDF }] = await Promise.all([
-      import("html2canvas"),
-      import("jspdf"),
-    ]);
-
-    const body = iframe.contentDocument!.body;
-    body.style.margin = "0";
-    const canvas = await html2canvas(body, {
-      scale: 2,
-      useCORS: true,
-      logging: false,
-      backgroundColor: "#ffffff",
-      windowWidth: 794,
-    });
-
-    const imgData = canvas.toDataURL("image/jpeg", 0.95);
-    const pdf = new jsPDF({ orientation: "portrait", unit: "mm", format: "a4" });
-    const pageW = pdf.internal.pageSize.getWidth();
-    const pageH = pdf.internal.pageSize.getHeight();
-    const imgH = (canvas.height * pageW) / canvas.width;
-
-    let yOffset = 0;
-    while (yOffset < imgH) {
-      if (yOffset > 0) pdf.addPage();
-      pdf.addImage(imgData, "JPEG", 0, -yOffset, pageW, imgH);
-      yOffset += pageH;
-    }
-
-    return { blob: pdf.output("blob"), filename };
-  } finally {
-    document.body.removeChild(iframe);
-  }
+  const blob = await htmlToPdfBlob(getDocumentWrapper(html, invoiceNo));
+  return { blob, filename: `${invoiceNo}.pdf` };
 };
 
 // ── Share Invoice PDF ───────────────────────────────────────────────────────
@@ -347,11 +271,11 @@ export const shareBulkInvoices = async (
   onLoadingChange?.(true);
   const tid = toast.loading(`Generating ${invoiceIds.length} PDF(s)…`);
   try {
-    // A few at a time so the server PDF route isn't flooded
+    // Two at a time — PDFs are built on the device, keep phones responsive
     const results: { blob: Blob; filename: string }[] = [];
-    for (let i = 0; i < invoiceIds.length; i += 4) {
+    for (let i = 0; i < invoiceIds.length; i += 2) {
       const chunk = await Promise.all(
-        invoiceIds.slice(i, i + 4).map((id) => generateInvoicePdfBlob(id, divisionKey))
+        invoiceIds.slice(i, i + 2).map((id) => generateInvoicePdfBlob(id, divisionKey))
       );
       results.push(...chunk);
       toast.loading(`Generating PDFs… ${results.length}/${invoiceIds.length}`, { id: tid });
