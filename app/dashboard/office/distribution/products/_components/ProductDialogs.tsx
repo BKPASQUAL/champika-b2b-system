@@ -20,7 +20,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
-import { Camera, Upload, X, Loader2, Plus, Save } from "lucide-react";
+import { Camera, Upload, X, Loader2, Plus, Save, Package, Tag, DollarSign, Boxes } from "lucide-react";
 import { Product, ProductFormData } from "../types";
 import { toast } from "sonner";
 
@@ -253,11 +253,11 @@ export function ProductDialogs({
 
   return (
     <Dialog open={isAddDialogOpen} onOpenChange={setIsAddDialogOpen}>
-      <DialogContent className="max-w-3xl max-h-[90vh] overflow-y-auto">
-        <DialogHeader>
-          <div className="flex justify-between items-center pr-8">
-            <div>
-              <DialogTitle className="flex items-center gap-3">
+      <DialogContent className="w-[calc(100vw-1rem)] max-w-[calc(100vw-1rem)] sm:max-w-3xl max-h-[92dvh] p-0 gap-0 flex flex-col overflow-hidden">
+        <DialogHeader className="px-4 py-3 sm:px-6 sm:py-4 border-b text-left shrink-0">
+          <div className="flex justify-between items-start gap-3 pr-8">
+            <div className="min-w-0">
+              <DialogTitle className="flex flex-wrap items-center gap-2 text-base sm:text-lg">
                 {selectedProduct ? "Edit Product" : "Add New Product"}
                 {/* SKU Badge */}
                 {selectedProduct && formData.sku && (
@@ -266,12 +266,12 @@ export function ProductDialogs({
                   </span>
                 )}
               </DialogTitle>
-              <DialogDescription>
+              <DialogDescription className="hidden sm:block">
                 Details for product inventory and distribution.
               </DialogDescription>
             </div>
 
-            <div className="flex items-center space-x-2 border p-2 rounded-lg bg-muted/50">
+            <div className="flex shrink-0 items-center gap-2 border px-2 py-1.5 rounded-lg bg-muted/50">
               <Switch
                 id="active-mode"
                 checked={formData.isActive}
@@ -286,38 +286,52 @@ export function ProductDialogs({
           </div>
         </DialogHeader>
 
-        <div className="grid grid-cols-2 gap-4 py-4">
+        <div className="flex-1 overflow-y-auto overscroll-contain bg-slate-50 px-3 py-3 sm:px-6 sm:py-4 space-y-3">
+          <section className="rounded-xl border bg-white p-3 sm:p-4 grid grid-cols-2 gap-x-3 gap-y-3 sm:gap-x-4 sm:gap-y-4 shadow-xs">
+          <div className="col-span-2 flex items-center gap-2">
+            <span className="flex h-6 w-6 items-center justify-center rounded-md bg-blue-50 text-blue-600"><Package className="h-3.5 w-3.5" /></span>
+            <h3 className="text-xs font-semibold uppercase tracking-wide text-slate-700">Basic details</h3>
+          </div>
+
           {/* ✅ NAME & COMPANY CODE ROW (Nested Grid) */}
-          <div className="col-span-2 grid grid-cols-3 gap-4">
+          <div className="col-span-2 grid grid-cols-3 gap-3 sm:gap-4">
             {/* Product Name - Takes 2/3 Width */}
-            <div className="col-span-2 space-y-2">
-              <Label>Product Name *</Label>
+            <div className="col-span-2 space-y-1.5">
+              <Label className="text-xs sm:text-sm">Product Name *</Label>
               <Input
                 value={formData.name}
                 onChange={(e) =>
                   setFormData({ ...formData, name: e.target.value })
                 }
-                placeholder="e.g. SuperBright LED Bulb 9W"
+                placeholder="e.g. LED Bulb 9W"
               />
             </div>
 
             {/* Company Code - Takes 1/3 Width */}
-            <div className="col-span-1 space-y-2">
-              <Label>Company Code</Label>
+            <div className="space-y-1.5">
+              <Label className="text-xs sm:text-sm">Company Code</Label>
               <Input
                 value={formData.companyCode}
                 onChange={(e) =>
                   setFormData({ ...formData, companyCode: e.target.value })
                 }
-                placeholder="e.g. CMP-001"
+                placeholder="CMP-001"
                 className="font-mono"
               />
             </div>
           </div>
 
+          </section>
+
+          <section className="rounded-xl border bg-white p-3 sm:p-4 grid grid-cols-2 gap-x-3 gap-y-3 sm:gap-x-4 sm:gap-y-4 shadow-xs">
+          <div className="col-span-2 flex items-center gap-2">
+            <span className="flex h-6 w-6 items-center justify-center rounded-md bg-violet-50 text-violet-600"><Tag className="h-3.5 w-3.5" /></span>
+            <h3 className="text-xs font-semibold uppercase tracking-wide text-slate-700">Classification</h3>
+          </div>
+
           {/* Category Selection */}
-          <div className="space-y-2">
-            <Label>Category *</Label>
+          <div className="space-y-1.5">
+            <Label className="text-xs sm:text-sm">Category *</Label>
             <Select
               value={formData.category}
               onValueChange={(val) => {
@@ -333,7 +347,7 @@ export function ProductDialogs({
               }}
             >
               <SelectTrigger className="w-full">
-                <SelectValue placeholder="Select Category" />
+                <SelectValue placeholder="Category" />
               </SelectTrigger>
               <SelectContent>
                 {mainCategories.map((c) => (
@@ -345,8 +359,8 @@ export function ProductDialogs({
             </Select>
           </div>
 
-          <div className="space-y-2">
-            <Label>Sub Category</Label>
+          <div className="space-y-1.5">
+            <Label className="text-xs sm:text-sm">Sub Category</Label>
             <Select
               value={formData.subCategory}
               onValueChange={(val) =>
@@ -362,7 +376,7 @@ export function ProductDialogs({
               disabled={!formData.category}
             >
               <SelectTrigger className="w-full">
-                <SelectValue placeholder="Select Sub Category" />
+                <SelectValue placeholder="Sub category" />
               </SelectTrigger>
               <SelectContent>
                 <SelectItem value="none">
@@ -378,9 +392,9 @@ export function ProductDialogs({
           </div>
 
           {/* Product Family */}
-          <div className="space-y-2">
+          <div className="space-y-1.5">
             <div className="flex items-center justify-between">
-              <Label>Product Family</Label>
+              <Label className="text-xs sm:text-sm">Product Family</Label>
               {formData.category && (
                 <Button
                   variant="ghost"
@@ -392,7 +406,7 @@ export function ProductDialogs({
                   }}
                 >
                   <Plus className="w-3 h-3 mr-1" />
-                  {isAddingFamily ? "Cancel" : "Add New"}
+                  {isAddingFamily ? "Cancel" : "New"}
                 </Button>
               )}
             </div>
@@ -435,7 +449,7 @@ export function ProductDialogs({
                 disabled={!formData.category}
               >
                 <SelectTrigger className="w-full">
-                  <SelectValue placeholder="Select Product Family" />
+                  <SelectValue placeholder="Family" />
                 </SelectTrigger>
                 <SelectContent>
                   <SelectItem value="none">None</SelectItem>
@@ -456,9 +470,9 @@ export function ProductDialogs({
           </div>
 
           {/* Specification with Add New Logic */}
-          <div className="col-span-1 space-y-2">
+          <div className="space-y-1.5">
             <div className="flex items-center justify-between">
-              <Label>Specification</Label>
+              <Label className="text-xs sm:text-sm">Specification</Label>
               {formData.category && (
                 <Button
                   variant="ghost"
@@ -470,7 +484,7 @@ export function ProductDialogs({
                   }}
                 >
                   <Plus className="w-3 h-3 mr-1" />
-                  {isAddingSpec ? "Cancel" : "Add New"}
+                  {isAddingSpec ? "Cancel" : "New"}
                 </Button>
               )}
             </div>
@@ -507,7 +521,7 @@ export function ProductDialogs({
                 disabled={!formData.category}
               >
                 <SelectTrigger className="w-full">
-                  <SelectValue placeholder="Select Spec" />
+                  <SelectValue placeholder="Spec" />
                 </SelectTrigger>
                 <SelectContent>
                   <SelectItem value="none">None</SelectItem>
@@ -528,8 +542,8 @@ export function ProductDialogs({
           </div>
 
           {/* Brand */}
-          <div className="space-y-2">
-            <Label>Brand</Label>
+          <div className="space-y-1.5">
+            <Label className="text-xs sm:text-sm">Brand</Label>
             <Select
               value={formData.brand}
               onValueChange={(val) =>
@@ -541,7 +555,7 @@ export function ProductDialogs({
               }
             >
               <SelectTrigger className="w-full">
-                <SelectValue placeholder="Select Brand" />
+                <SelectValue placeholder="Brand" />
               </SelectTrigger>
               <SelectContent>
                 <SelectItem value="none">None</SelectItem>
@@ -555,8 +569,8 @@ export function ProductDialogs({
           </div>
 
           {/* Sub Brand */}
-          <div className="space-y-2">
-            <Label>Sub Brand</Label>
+          <div className="space-y-1.5">
+            <Label className="text-xs sm:text-sm">Sub Brand</Label>
             <Select
               value={formData.subBrand}
               onValueChange={(val) =>
@@ -568,7 +582,7 @@ export function ProductDialogs({
               disabled={!formData.brand}
             >
               <SelectTrigger className="w-full">
-                <SelectValue placeholder="Select Sub Brand" />
+                <SelectValue placeholder="Sub brand" />
               </SelectTrigger>
               <SelectContent>
                 <SelectItem value="none">None</SelectItem>
@@ -582,8 +596,8 @@ export function ProductDialogs({
           </div>
 
           {/* Supplier */}
-          <div className="space-y-2">
-            <Label>Supplier *</Label>
+          <div className="col-span-2 space-y-1.5">
+            <Label className="text-xs sm:text-sm">Supplier *</Label>
             <Select
               value={formData.supplier}
               onValueChange={async (val) => {
@@ -599,7 +613,7 @@ export function ProductDialogs({
               }}
             >
               <SelectTrigger className="w-full">
-                <SelectValue placeholder="Select Supplier" />
+                <SelectValue placeholder="Choose supplier" />
               </SelectTrigger>
               <SelectContent>
                 {suppliers.map((s) => (
@@ -611,12 +625,21 @@ export function ProductDialogs({
             </Select>
           </div>
 
+          </section>
+
+          <section className="rounded-xl border bg-white p-3 sm:p-4 grid grid-cols-2 gap-x-3 gap-y-3 sm:gap-x-4 sm:gap-y-4 shadow-xs">
+          <div className="col-span-2 flex items-center gap-2">
+            <span className="flex h-6 w-6 items-center justify-center rounded-md bg-emerald-50 text-emerald-600"><DollarSign className="h-3.5 w-3.5" /></span>
+            <h3 className="text-xs font-semibold uppercase tracking-wide text-slate-700">Pricing</h3>
+          </div>
+
           {/* Pricing Section */}
-          <div className="col-span-2 grid grid-cols-2 sm:grid-cols-4 gap-4 border-t pt-4">
-            <div className="space-y-2 relative">
-              <Label>Cost Price (LKR)</Label>
+          <div className="col-span-2 grid grid-cols-2 sm:grid-cols-4 gap-3 sm:gap-4">
+            <div className="space-y-1.5">
+              <Label className="text-xs sm:text-sm">Cost<span className="hidden sm:inline"> Price</span> (LKR)</Label>
               <Input
                 type="number"
+                inputMode="decimal"
                 step="0.01"
                 value={formData.costPrice}
                 onChange={(e) =>
@@ -627,13 +650,13 @@ export function ProductDialogs({
                 }
               />
               {isMultiPack && Number(formData.costPrice) > 0 && (
-                <p className="text-[10px] text-muted-foreground absolute -bottom-4 left-0">
+                <p className="text-[10px] text-muted-foreground -mt-1">
                   Per Pcs: {(Number(formData.costPrice) / packQuantity).toFixed(2)}
                 </p>
               )}
             </div>
-            <div className="space-y-2 relative">
-              <Label>Selling Price (LKR)</Label>
+            <div className="space-y-1.5">
+              <Label className="text-xs sm:text-sm">Selling<span className="hidden sm:inline"> Price</span> (LKR)</Label>
               <Input
                 type="number"
                 step="0.01"
@@ -647,13 +670,13 @@ export function ProductDialogs({
                 className="border-green-200 focus-visible:ring-green-400"
               />
               {isMultiPack && Number(formData.sellingPrice) > 0 && (
-                <p className="text-[10px] text-muted-foreground absolute -bottom-4 left-0">
+                <p className="text-[10px] text-muted-foreground -mt-1">
                   Per Pcs: {(Number(formData.sellingPrice) / packQuantity).toFixed(2)}
                 </p>
               )}
             </div>
-            <div className="space-y-2 relative">
-              <Label className="text-purple-700">Retail Price (LKR)</Label>
+            <div className="space-y-1.5">
+              <Label className="text-xs sm:text-sm text-purple-700">Retail<span className="hidden sm:inline"> Price</span> (LKR)</Label>
               <Input
                 type="number"
                 step="0.01"
@@ -668,13 +691,13 @@ export function ProductDialogs({
                 className="border-purple-200 focus-visible:ring-purple-400"
               />
               {isMultiPack && Number(formData.retailPrice) > 0 && (
-                <p className="text-[10px] text-muted-foreground absolute -bottom-4 left-0">
+                <p className="text-[10px] text-muted-foreground -mt-1">
                   Per Pcs: {(Number(formData.retailPrice) / packQuantity).toFixed(2)}
                 </p>
               )}
             </div>
-            <div className="space-y-2 relative">
-              <Label>MRP (LKR)</Label>
+            <div className="space-y-1.5">
+              <Label className="text-xs sm:text-sm">MRP (LKR)</Label>
               <Input
                 type="number"
                 step="0.01"
@@ -687,17 +710,25 @@ export function ProductDialogs({
                 }
               />
               {isMultiPack && Number(formData.mrp) > 0 && (
-                <p className="text-[10px] text-muted-foreground absolute -bottom-4 left-0">
+                <p className="text-[10px] text-muted-foreground -mt-1">
                   Per Pcs: {(Number(formData.mrp) / packQuantity).toFixed(2)}
                 </p>
               )}
             </div>
           </div>
 
+          </section>
+
+          <section className="rounded-xl border bg-white p-3 sm:p-4 grid grid-cols-2 gap-x-3 gap-y-3 sm:gap-x-4 sm:gap-y-4 shadow-xs">
+          <div className="col-span-2 flex items-center gap-2">
+            <span className="flex h-6 w-6 items-center justify-center rounded-md bg-amber-50 text-amber-600"><Boxes className="h-3.5 w-3.5" /></span>
+            <h3 className="text-xs font-semibold uppercase tracking-wide text-slate-700">Stock</h3>
+          </div>
+
           {/* Stock Section */}
-          <div className="col-span-2 grid grid-cols-3 gap-4 pt-4">
-            <div className="space-y-2 relative">
-              <Label>Pack Size (Unit)</Label>
+          <div className="col-span-2 grid grid-cols-2 sm:grid-cols-3 gap-3 sm:gap-4">
+            <div className="col-span-2 sm:col-span-1 space-y-1.5">
+              <Label className="text-xs sm:text-sm">Pack Size (Unit)</Label>
               <Select
                 value={formData.unitOfMeasure}
                 onValueChange={(val) =>
@@ -705,7 +736,7 @@ export function ProductDialogs({
                 }
               >
                 <SelectTrigger className="w-full">
-                  <SelectValue placeholder="Select Pack Size" />
+                  <SelectValue placeholder="Pack size" />
                 </SelectTrigger>
                 <SelectContent>
                   {/* Always show Pcs as a default option if it wasn't added manually */}
@@ -720,8 +751,8 @@ export function ProductDialogs({
                 </SelectContent>
               </Select>
             </div>
-            <div className="space-y-2">
-              <Label>Initial Stock</Label>
+            <div className="space-y-1.5">
+              <Label className="text-xs sm:text-sm">Initial Stock</Label>
               <Input
                 type="number"
                 value={formData.stock}
@@ -734,8 +765,8 @@ export function ProductDialogs({
                 }
               />
             </div>
-            <div className="space-y-2">
-              <Label>Min Stock Alert</Label>
+            <div className="space-y-1.5">
+              <Label className="text-xs sm:text-sm">Min Stock</Label>
               <Input
                 type="number"
                 value={formData.minStock}
@@ -750,7 +781,10 @@ export function ProductDialogs({
           </div>
 
           {/* Images */}
-          <div className="col-span-2 space-y-3 pt-4 border-t mt-2">
+          </section>
+
+          <section className="rounded-xl border bg-white p-3 sm:p-4 space-y-3 shadow-xs">
+          <div className="space-y-3">
             <div className="flex items-center justify-between">
               <Label className="flex items-center gap-2">
                 <Camera className="w-4 h-4" /> Images
@@ -759,7 +793,7 @@ export function ProductDialogs({
                 {formData.images.length}/6
               </span>
             </div>
-            <div className="grid grid-cols-6 gap-3">
+            <div className="grid grid-cols-4 sm:grid-cols-6 gap-2 sm:gap-3">
               {showUpload && (
                 <div
                   className="aspect-square rounded-lg border-2 border-dashed flex flex-col items-center justify-center cursor-pointer hover:bg-slate-50 transition-all"
@@ -793,7 +827,7 @@ export function ProductDialogs({
                   />
                   <button
                     onClick={() => removeImage(index)}
-                    className="absolute top-1 right-1 bg-red-500 text-white rounded-full p-0.5 opacity-0 group-hover:opacity-100 transition-opacity"
+                    className="absolute top-1 right-1 bg-red-500 text-white rounded-full p-1 sm:p-0.5 sm:opacity-0 sm:group-hover:opacity-100 transition-opacity"
                   >
                     <X className="w-3 h-3" />
                   </button>
@@ -807,9 +841,10 @@ export function ProductDialogs({
               ))}
             </div>
           </div>
+        </section>
         </div>
 
-        <DialogFooter>
+        <DialogFooter className="shrink-0 border-t bg-white px-4 py-3 sm:px-6 grid grid-cols-2 gap-2 sm:flex sm:justify-end">
           <Button
             variant="outline"
             onClick={() => setIsAddDialogOpen(false)}

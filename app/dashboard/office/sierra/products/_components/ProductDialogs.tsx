@@ -252,11 +252,11 @@ export function ProductDialogs({
   return (
     <>
       <Dialog open={isAddDialogOpen} onOpenChange={setIsAddDialogOpen}>
-        <DialogContent className="max-w-3xl max-h-[90vh] overflow-y-auto">
-          <DialogHeader>
-            <div className="flex justify-between items-center pr-8">
-              <div>
-                <DialogTitle className="text-red-900 flex items-center gap-3">
+        <DialogContent className="w-[calc(100vw-1rem)] max-w-[calc(100vw-1rem)] sm:max-w-3xl max-h-[92dvh] p-0 gap-0 flex flex-col overflow-hidden">
+          <DialogHeader className="px-4 py-3 sm:px-6 sm:py-4 border-b text-left shrink-0">
+            <div className="flex flex-col sm:flex-row sm:justify-between sm:items-center gap-2 pr-8">
+              <div className="min-w-0">
+                <DialogTitle className="text-red-900 flex flex-wrap items-center gap-2 text-base sm:text-lg">
                   {selectedProduct
                     ? "Edit Sierra Product"
                     : "Add Sierra Product"}
@@ -267,12 +267,12 @@ export function ProductDialogs({
                     </span>
                   )}
                 </DialogTitle>
-                <DialogDescription>
+                <DialogDescription className="hidden sm:block">
                   Details for Sierra Agency exclusive product.
                 </DialogDescription>
               </div>
 
-              <div className="flex items-center space-x-2 border p-2 rounded-lg bg-red-50/50">
+              <div className="flex shrink-0 items-center gap-2 border px-2 py-1.5 rounded-lg bg-red-50/50">
                 <Switch
                   id="active-mode"
                   checked={formData.isActive}
@@ -288,11 +288,11 @@ export function ProductDialogs({
             </div>
           </DialogHeader>
 
-          <div className="grid grid-cols-2 gap-4 py-4">
+          <div className="flex-1 overflow-y-auto overscroll-contain px-4 py-4 sm:px-6 grid grid-cols-1 sm:grid-cols-2 gap-x-4 gap-y-4 content-start">
             {/* ✅ NAME & COMPANY CODE ROW (Nested Grid) */}
-            <div className="col-span-2 grid grid-cols-3 gap-4">
+            <div className="sm:col-span-2 grid grid-cols-1 sm:grid-cols-3 gap-4">
               {/* Product Name - Takes 2/3 Width */}
-              <div className="col-span-2 space-y-2">
+              <div className="sm:col-span-2 space-y-2">
                 <Label>Product Name *</Label>
                 <Input
                   value={formData.name}
@@ -304,7 +304,7 @@ export function ProductDialogs({
               </div>
 
               {/* Company Code - Takes 1/3 Width */}
-              <div className="col-span-1 space-y-2">
+              <div className="space-y-2">
                 <Label>Company Code</Label>
                 <Input
                   value={formData.companyCode}
@@ -458,7 +458,7 @@ export function ProductDialogs({
             </div>
 
             {/* Specification */}
-            <div className="col-span-1 space-y-2">
+            <div className="space-y-2">
               <div className="flex items-center justify-between">
                 <Label>Specification</Label>
                 {formData.category && (
@@ -584,7 +584,7 @@ export function ProductDialogs({
             </div>
 
             {/* Pricing Section */}
-            <div className="col-span-2 grid grid-cols-3 gap-4 border-t pt-4">
+            <div className="sm:col-span-2 grid grid-cols-2 sm:grid-cols-3 gap-3 sm:gap-4 border-t pt-4">
               <div className="space-y-2">
                 <Label>MRP (LKR)</Label>
                 <Input
@@ -631,7 +631,7 @@ export function ProductDialogs({
             </div>
 
             {/* Stock Section */}
-            <div className="col-span-2 grid grid-cols-3 gap-4">
+            <div className="sm:col-span-2 grid grid-cols-2 sm:grid-cols-3 gap-3 sm:gap-4">
               <div className="space-y-2">
                 <Label>Unit</Label>
                 <Select
@@ -681,7 +681,7 @@ export function ProductDialogs({
             </div>
 
             {/* Images */}
-            <div className="col-span-2 space-y-3 pt-4 border-t mt-2">
+            <div className="sm:col-span-2 space-y-3 pt-4 border-t mt-2">
               <div className="flex items-center justify-between">
                 <Label className="flex items-center gap-2">
                   <Camera className="w-4 h-4" /> Images
@@ -690,7 +690,7 @@ export function ProductDialogs({
                   {formData.images.length}/6
                 </span>
               </div>
-              <div className="grid grid-cols-6 gap-3">
+              <div className="grid grid-cols-4 sm:grid-cols-6 gap-2 sm:gap-3">
                 {showUpload && (
                   <div
                     className="aspect-square rounded-lg border-2 border-dashed flex flex-col items-center justify-center cursor-pointer hover:bg-red-50 transition-all"
@@ -724,7 +724,7 @@ export function ProductDialogs({
                     />
                     <button
                       onClick={() => removeImage(index)}
-                      className="absolute top-1 right-1 bg-red-500 text-white rounded-full p-0.5 opacity-0 group-hover:opacity-100 transition-opacity"
+                      className="absolute top-1 right-1 bg-red-500 text-white rounded-full p-0.5 sm:opacity-0 sm:group-hover:opacity-100 transition-opacity"
                     >
                       <X className="w-3 h-3" />
                     </button>
@@ -740,7 +740,7 @@ export function ProductDialogs({
             </div>
           </div>
 
-          <DialogFooter>
+          <DialogFooter className="shrink-0 border-t bg-white px-4 py-3 sm:px-6 grid grid-cols-2 gap-2 sm:flex sm:justify-end">
             <Button
               variant="outline"
               onClick={() => setIsAddDialogOpen(false)}
