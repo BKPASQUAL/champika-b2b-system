@@ -1143,10 +1143,12 @@ export async function PATCH(
           .maybeSingle();
 
         const invNo = invData?.invoice_no || "";
+        // Only returns tagged with THIS order / bill. (Matching on customer_id
+        // here used to delete the customer's returns on all their other bills.)
         const orConditions = [
           `reason.ilike.%ORD-${id}%`,
-          invNo ? `reason.ilike.%${invNo}%` : null,
-          currentOrder.customer_id ? `customer_id.eq.${currentOrder.customer_id}` : null,
+          // "CHD-4508]" matches [CHD-4508] and [INV:CHD-4508] but not CHD-45080
+          invNo ? `reason.ilike.%${invNo}]%` : null,
         ].filter(Boolean).join(",");
 
         const { data: returnItems } = await supabaseAdmin

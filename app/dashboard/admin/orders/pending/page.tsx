@@ -269,7 +269,9 @@ export default function PendingOrdersPage() {
       });
     });
 
-    return list;
+    // Orders waiting on a cancellation request live under "Cancel Requests":
+    // leave them out here so the rep / All counts match the rows shown
+    return list.filter((o) => o.isReturn || !o.notes?.includes("[CANCEL_REQUEST:"));
   }, [rawOrders, pendingReturns]);
 
   // Unique sales reps derived from loaded orders & returns
