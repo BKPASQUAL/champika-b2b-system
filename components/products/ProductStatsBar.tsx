@@ -3,6 +3,7 @@
 
 import React from "react";
 import { AlertTriangle, DollarSign, Package, XCircle } from "lucide-react";
+import { StatTile } from "@/components/ui/StatTile";
 
 type Accent = "blue" | "orange" | "red";
 
@@ -11,44 +12,6 @@ const ACCENT: Record<Accent, { tile: string; value: string }> = {
   orange: { tile: "bg-orange-50 text-orange-600", value: "text-orange-700" },
   red: { tile: "bg-red-50 text-red-600", value: "text-red-700" },
 };
-
-function StatTile({
-  icon: Icon,
-  tile,
-  label,
-  value,
-  valueClass = "text-slate-900",
-  hint,
-  fullValue = false,
-}: {
-  icon: React.ComponentType<{ className?: string }>;
-  tile: string;
-  label: string;
-  value: React.ReactNode;
-  valueClass?: string;
-  hint?: string;
-  /** Never cut the value (long amounts): smaller on phones, wraps if needed. */
-  fullValue?: boolean;
-}) {
-  return (
-    <div className="flex items-center gap-3 rounded-xl border bg-card px-3 py-3 shadow-sm sm:px-4 min-w-0">
-      <div className={`flex h-9 w-9 sm:h-10 sm:w-10 shrink-0 items-center justify-center rounded-lg ${tile}`}>
-        <Icon className="h-4 w-4 sm:h-5 sm:w-5" />
-      </div>
-      <div className="min-w-0">
-        <div className="text-[11px] sm:text-xs font-medium text-muted-foreground truncate">{label}</div>
-        <div
-          className={`font-bold leading-tight tabular-nums ${
-            fullValue ? "text-sm sm:text-lg xl:text-xl break-all" : "text-base sm:text-xl truncate"
-          } ${valueClass}`}
-        >
-          {value}
-        </div>
-        {hint && <div className="hidden sm:block text-[11px] text-muted-foreground truncate">{hint}</div>}
-      </div>
-    </div>
-  );
-}
 
 export function ProductStatsBar({
   total,

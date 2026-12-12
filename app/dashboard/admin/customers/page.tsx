@@ -1,6 +1,7 @@
 // app/dashboard/admin/customers/page.tsx
 "use client";
 
+import { StatTile } from "@/components/ui/StatTile";
 import React, { useState, useCallback } from "react";
 import { useRouter } from "next/navigation";
 import { useCachedFetch } from "@/hooks/useCachedFetch";
@@ -17,8 +18,10 @@ import {
   Loader2,
   RefreshCw,
   Map,
+  Building2,
 } from "lucide-react";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { BUSINESS_THEMES } from "@/app/config/business-constants";
+import { Card, CardContent, CardHeader } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import {
@@ -133,6 +136,15 @@ export default function CustomersPage() {
   );
 
   // Handlers
+  // Business name -> theme colour (for the dots in the business dropdown)
+  const businessTextClass: Record<string, string> = {};
+  for (const c of customers) {
+    if (c.businessName && !businessTextClass[c.businessName]) {
+      const t = BUSINESS_THEMES[c.businessId as keyof typeof BUSINESS_THEMES];
+      if (t?.textClass) businessTextClass[c.businessName] = t.textClass;
+    }
+  }
+
   const handleSort = (field: SortField) => {
     if (sortField === field) setSortOrder(sortOrder === "asc" ? "desc" : "asc");
     else {
@@ -263,73 +275,69 @@ export default function CustomersPage() {
       </div>
 
       {/* Customer counts */}
-      <div className="grid gap-3 sm:gap-4 grid-cols-2 lg:grid-cols-4">
-        <Card>
-          <CardHeader className="flex flex-row items-center justify-between pb-2">
-            <CardTitle className="text-sm font-medium">Total Customers</CardTitle>
-            <Users className="w-4 h-4 text-muted-foreground" />
-          </CardHeader>
-          <CardContent>
-            <div className="text-2xl font-bold">{customers.length.toLocaleString()}</div>
-            <p className="text-xs text-muted-foreground mt-1">All businesses</p>
-          </CardContent>
-        </Card>
-        <Card>
-          <CardHeader className="flex flex-row items-center justify-between pb-2">
-            <CardTitle className="text-sm font-medium">Active</CardTitle>
-            <TrendingUp className="w-4 h-4 text-green-600" />
-          </CardHeader>
-          <CardContent>
-            <div className="text-2xl font-bold text-green-600">{activeCount.toLocaleString()}</div>
-            <p className="text-xs text-muted-foreground mt-1">
-              {(customers.length - activeCount).toLocaleString()} inactive
-            </p>
-          </CardContent>
-        </Card>
-        <Card>
-          <CardHeader className="flex flex-row items-center justify-between pb-2">
-            <CardTitle className="text-sm font-medium">With Balance</CardTitle>
-            <Users className="w-4 h-4 text-amber-600" />
-          </CardHeader>
-          <CardContent>
-            <div className="text-2xl font-bold text-amber-600">{owingCount.toLocaleString()}</div>
-            <p className="text-xs text-muted-foreground mt-1">Customers owing money</p>
-          </CardContent>
-        </Card>
-        <Card>
-          <CardHeader className="flex flex-row items-center justify-between pb-2">
-            <CardTitle className="text-sm font-medium">Total Outstanding</CardTitle>
-            <Wallet className="w-4 h-4 text-red-600" />
-          </CardHeader>
-          <CardContent>
-            <div className="text-lg sm:text-2xl font-bold text-red-600 break-words">
-              LKR {Math.round(totalOutstanding).toLocaleString()}
-            </div>
-            <p className="text-xs text-muted-foreground mt-1">All customer balances</p>
-          </CardContent>
-        </Card>
+      <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+        <StatTile
+          icon={Users}
+          tile="bg-blue-50 text-blue-600"
+          label="Total Customers"
+          value={customers.length.toLocaleString()}
+          hint="All businesses"
+        />
+        <StatTile
+          icon={TrendingUp}
+          tile="bg-emerald-50 text-emerald-600"
+          label="Active"
+          value={activeCount.toLocaleString()}
+          valueClass="text-emerald-600"
+          hint={`${(customers.length - activeCount).toLocaleString()} inactive`}
+        />
+        <StatTile
+          icon={Users}
+          tile="bg-amber-50 text-amber-600"
+          label="With Balance"
+          value={owingCount.toLocaleString()}
+          valueClass="text-amber-600"
+          hint="Customers owing money"
+        />
+        <StatTile
+          icon={Wallet}
+          tile="bg-red-50 text-red-600"
+          label="Total Outstanding (LKR)"
+          value={Math.round(totalOutstanding).toLocaleString()}
+          valueClass="text-red-600"
+          hint="All customer balances"
+          fullValue
+        />
       </div>
 
-      {/* Count per business — click to filter */}
+      {/* Count per business — tap to filter */}
       {businessCounts.length > 0 && (
-        <div className="flex gap-2 overflow-x-auto pb-1 -mx-1 px-1 sm:flex-wrap sm:overflow-visible [&>button]:shrink-0">
-          <Button
-            size="sm"
-            variant={businessFilter === "all" ? "default" : "outline"}
-            onClick={() => { setBusinessFilter("all"); setCurrentPage(1); }}
-          >
-            All ({customers.length})
-          </Button>
-          {businessCounts.map(([name, count]) => (
-            <Button
-              key={name}
-              size="sm"
-              variant={businessFilter === name ? "default" : "outline"}
-              onClick={() => { setBusinessFilter(name); setCurrentPage(1); }}
-            >
-              {name} ({count})
-            </Button>
-          ))}
+        <div className="hidden sm:flex sm:flex-wrap gap-2">
+          {[["all", customers.length] as [string, number], ...businessCounts].map(([name, count]) => {
+            const active = businessFilter === name;
+            return (
+              <button
+                key={name}
+                type="button"
+                onClick={() => { setBusinessFilter(name); setCurrentPage(1); }}
+                className={`snap-start shrink-0 inline-flex max-w-[16rem] items-center gap-2 rounded-full border px-3 py-1.5 text-xs sm:text-sm font-medium transition-colors ${
+                  active
+                    ? "border-slate-900 bg-slate-900 text-white"
+                    : "border-border bg-white text-slate-700 hover:bg-slate-50"
+                }`}
+                title={name === "all" ? "All businesses" : name}
+              >
+                <span className="truncate">{name === "all" ? "All" : name}</span>
+                <span
+                  className={`shrink-0 rounded-full px-1.5 py-0.5 text-[10px] font-semibold tabular-nums ${
+                    active ? "bg-white/20 text-white" : "bg-slate-100 text-slate-600"
+                  }`}
+                >
+                  {Number(count).toLocaleString()}
+                </span>
+              </button>
+            );
+          })}
         </div>
       )}
 
@@ -346,13 +354,46 @@ export default function CustomersPage() {
                 className="pl-9 w-full"
               />
             </div>
-            <div className="w-full md:w-auto">
+            <div className="grid grid-cols-2 gap-2 w-full md:flex md:w-auto">
+              {businessCounts.length > 0 && (
+                <div className="sm:hidden min-w-0">
+                  <Select value={businessFilter} onValueChange={(v) => { setBusinessFilter(v); setCurrentPage(1); }}>
+                    <SelectTrigger className="w-full">
+                      <SelectValue placeholder="Business">
+                        <span className="flex items-center gap-2 min-w-0">
+                          <Building2 className="h-4 w-4 shrink-0 text-muted-foreground" />
+                          <span className="truncate">{businessFilter === "all" ? "All businesses" : businessFilter}</span>
+                        </span>
+                      </SelectValue>
+                    </SelectTrigger>
+                    <SelectContent position="popper" align="start" className="w-[min(20rem,calc(100vw-2rem))] p-1">
+                      {[["all", customers.length] as [string, number], ...businessCounts].map(([name, count]) => {
+                        const themeText =
+                          name === "all" ? "text-slate-500" : businessTextClass[name] || "text-slate-400";
+                        return (
+                          <SelectItem key={name} value={name} className="py-2.5 pr-8 [&>span:last-child]:flex-1 [&>span:last-child]:min-w-0">
+                            <span className="flex w-full items-center gap-2.5 min-w-0">
+                              <span className={`h-2.5 w-2.5 shrink-0 rounded-full bg-current ${themeText}`} />
+                              <span className="flex-1 truncate text-sm">{name === "all" ? "All businesses" : name}</span>
+                              <span className="shrink-0 rounded-full bg-slate-100 px-2 py-0.5 text-[11px] font-semibold tabular-nums text-slate-600">
+                                {Number(count).toLocaleString()}
+                              </span>
+                            </span>
+                          </SelectItem>
+                        );
+                      })}
+                    </SelectContent>
+                  </Select>
+                </div>
+              )}
+              <div className={businessCounts.length > 0 ? "min-w-0 col-span-1 sm:col-span-2 md:col-span-1" : "min-w-0 col-span-2"}>
               <Select value={routeFilter} onValueChange={(v) => { setRouteFilter(v); setCurrentPage(1); }}>
                 <SelectTrigger className="w-full md:w-[180px]"><SelectValue placeholder="Route" /></SelectTrigger>
                 <SelectContent>
                   {routes.map((r) => <SelectItem key={r} value={r}>{r === "all" ? "All Routes" : r}</SelectItem>)}
                 </SelectContent>
               </Select>
+              </div>
             </div>
           </div>
           <p className="text-sm text-muted-foreground">
