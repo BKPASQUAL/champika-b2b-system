@@ -1,6 +1,7 @@
 // app/dashboard/office/retail/products/page.tsx
 "use client";
 
+import { ProductMobileCard, ProductCardGrid, fmtQty } from "@/components/products/ProductMobileCard";
 import { smartScore } from "@/lib/smart-search";
 import React, { useState, useMemo, useEffect, useCallback } from "react";
 import { useRouter } from "next/navigation";
@@ -420,13 +421,14 @@ export default function RetailProductCatalogPage() {
             {retailOnlyView ? "Retail-exclusive products" : "All available products"}
           </p>
         </div>
-        <div className="flex items-center gap-2">
+        <div className="grid grid-cols-3 gap-2 w-full sm:flex sm:w-auto sm:items-center">
           {/* ── Generate Report Dropdown ── */}
           <DropdownMenu>
             <DropdownMenuTrigger asChild>
-              <Button variant="outline" size="sm" className="shadow-sm border-purple-200 hover:bg-purple-50 text-purple-800">
-                <Download className="w-4 h-4 mr-2 text-purple-600" />
-                Generate Report
+              <Button variant="outline" size="sm" className="w-full sm:w-auto shadow-sm border-purple-200 hover:bg-purple-50 text-purple-800">
+                <Download className="w-4 h-4 mr-1.5 sm:mr-2 text-purple-600" />
+                <span className="sm:hidden">Report</span>
+                <span className="hidden sm:inline">Generate Report</span>
               </Button>
             </DropdownMenuTrigger>
             <DropdownMenuContent align="end" className="w-64">
@@ -463,13 +465,13 @@ export default function RetailProductCatalogPage() {
             </DropdownMenuContent>
           </DropdownMenu>
 
-          <Button variant="outline" size="sm" onClick={fetchData} disabled={l1}>
-            <RefreshCw className={`w-4 h-4 mr-2 ${l1 ? "animate-spin" : ""}`} />
+          <Button variant="outline" size="sm" className="w-full sm:w-auto" onClick={fetchData} disabled={l1}>
+            <RefreshCw className={`w-4 h-4 mr-1.5 sm:mr-2 ${l1 ? "animate-spin" : ""}`} />
             Refresh
           </Button>
           <Button
             size="sm"
-            className="bg-purple-600 hover:bg-purple-700"
+            className="w-full sm:w-auto bg-purple-600 hover:bg-purple-700"
             onClick={() => { resetForm(); setIsAddDialogOpen(true); }}
           >
             <Plus className="w-4 h-4 mr-2" />
@@ -785,7 +787,7 @@ export default function RetailProductCatalogPage() {
                           product.stock === 0 ? "text-red-600 font-bold" :
                           product.stock < product.minStock ? "text-destructive font-medium" : ""
                         }>
-                          {product.stock} {product.unitOfMeasure}
+                          {fmtQty(product.stock)} {product.unitOfMeasure}
                         </span>
                       </TableCell>
 
@@ -856,7 +858,7 @@ export default function RetailProductCatalogPage() {
           </div>
 
           {/* ── Mobile Cards ── */}
-          <div className="lg:hidden">
+          <div className="lg:hidden min-w-0 w-full">
             {l1 ? (
               <div className="text-center py-12 text-muted-foreground">
                 <Loader2 className="w-6 h-6 animate-spin mx-auto mb-2" />
@@ -868,113 +870,65 @@ export default function RetailProductCatalogPage() {
                 {retailOnlyView ? "No retail-only products found." : "No products found."}
               </div>
             ) : (
-              <div className="divide-y">
+              <ProductCardGrid>
                 {paginatedProducts.map((product) => (
-                  <div key={product.id} className="p-4 flex gap-3">
-                    {/* Image */}
-                    <div className="shrink-0">
-                      {product.images?.[0] ? (
-                        <button onClick={() => setLightboxImage(product.images[0])}>
-                          <img
-                            src={product.images[0]}
-                            alt={product.name}
-                            className="w-16 h-16 rounded-lg object-cover border border-border"
-                          />
-                        </button>
-                      ) : (
-                        <div className="w-16 h-16 rounded-lg border border-border bg-muted flex items-center justify-center">
-                          <span className="text-muted-foreground text-[10px]">No img</span>
-                        </div>
-                      )}
-                    </div>
-
-                    {/* Content */}
-                    <div className="flex-1 min-w-0">
-                      <div className="flex flex-wrap items-start gap-1.5 mb-0.5">
-                        <span className="font-semibold text-sm">{product.name}</span>
-                        {product.retailOnly && (
-                          <span className="inline-flex items-center px-1.5 py-0.5 rounded-full text-[10px] font-medium bg-purple-100 text-purple-700">
-                            <ShoppingBag className="w-2.5 h-2.5 mr-0.5" /> Retail
-                          </span>
-                        )}
-                        {product.stock === 0 && (
-                          <span className="inline-flex items-center px-1.5 py-0.5 rounded-full text-[10px] font-medium bg-red-100 text-red-700">
-                            <AlertTriangle className="w-2.5 h-2.5 mr-0.5" /> Out
-                          </span>
-                        )}
-                      </div>
-                      <p className="text-[11px] text-muted-foreground font-mono mb-2">{product.sku}</p>
-
-                      {/* Badges */}
-                      <div className="flex flex-wrap gap-1 mb-2">
-                        <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-medium bg-primary/10 text-primary">
-                          <Tag className="w-2.5 h-2.5 mr-1" /> {product.category}
+                  <ProductMobileCard
+                    key={product.id}
+                    name={product.name}
+                    image={product.images?.[0]}
+                    onImageClick={setLightboxImage}
+                    sku={product.sku}
+                    extraBadges={
+                      product.retailOnly ? (
+                        <span className="inline-flex items-center gap-0.5 rounded-full bg-purple-100 px-1.5 py-0.5 font-sans text-[10px] font-medium text-purple-700">
+                          <ShoppingBag className="w-2.5 h-2.5" /> Retail Only
                         </span>
-                        <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-medium bg-blue-100 text-blue-700">
-                          <Building2 className="w-2.5 h-2.5 mr-1" /> {product.supplier}
-                        </span>
-                      </div>
-
-                      {/* Price grid */}
-                      <div className="grid grid-cols-3 gap-1 mb-2 text-xs">
-                        <div className="bg-muted/50 rounded p-1.5 text-center">
-                          <div className="text-muted-foreground text-[10px] mb-0.5">Selling</div>
-                          <div className="text-green-600 font-medium">LKR {product.sellingPrice.toLocaleString()}</div>
-                        </div>
-                        <div className="bg-purple-50 rounded p-1.5 text-center">
-                          <div className="text-muted-foreground text-[10px] mb-0.5">Retail</div>
-                          <div className="text-purple-700 font-semibold">
-                            {product.retailPrice ? `LKR ${Number(product.retailPrice).toLocaleString()}` : "—"}
-                          </div>
-                        </div>
-                        <div className="bg-muted/50 rounded p-1.5 text-center">
-                          <div className="text-muted-foreground text-[10px] mb-0.5">Stock</div>
-                          <div className={`font-medium ${product.stock === 0 ? "text-red-600" : ""}`}>
-                            {product.stock} {product.unitOfMeasure}
-                          </div>
-                        </div>
-                      </div>
-
-                      {/* Actions */}
-                      <div className="flex items-center gap-1">
-                        <label className="flex items-center gap-1.5 mr-1 text-xs text-purple-700">
+                      ) : null
+                    }
+                    chips={[
+                      { label: product.category, tone: "primary", icon: "tag" },
+                      product.supplier && { label: product.supplier, tone: "blue", icon: "supplier", truncate: true },
+                    ]}
+                    prices={[
+                      { label: "Selling", value: product.sellingPrice, color: "text-green-600" },
+                      { label: "Retail", value: product.retailPrice, color: "text-purple-700" },
+                      { label: "MRP", value: product.mrp },
+                    ]}
+                    stock={product.stock}
+                    minStock={product.minStock}
+                    unit={product.unitOfMeasure}
+                    onView={() => router.push(`/dashboard/admin/products/${product.id}`)}
+                    onEdit={() => handleEdit(product)}
+                    onDelete={() => { setSelectedProduct(product); setIsDeleteDialogOpen(true); }}
+                    toolbar={
+                      <>
+                        <label className="flex items-center gap-1.5 text-xs font-medium text-purple-700">
                           <Switch
                             checked={isRetailOnlyOn(product)}
                             disabled={savingRetailOnly}
                             onCheckedChange={(v) => handleToggleRetailOnly(product, v)}
                           />
-                          Retail
+                          Retail only
                           {product.id in pendingRetailOnly && (
-                            <span className="text-[10px] text-amber-600">•</span>
+                            <span className="text-[10px] text-amber-600">• unsaved</span>
                           )}
                         </label>
                         <Button
                           variant="outline"
                           size="sm"
-                          className="h-7 px-2 text-xs text-purple-700 border-purple-200 hover:bg-purple-50"
+                          className="ml-auto h-8 px-2.5 text-xs text-purple-700 border-purple-200 hover:bg-purple-50"
                           onClick={() => {
                             setPriceDialogProduct(product);
                             setNewRetailPrice(product.retailPrice ? String(product.retailPrice) : "");
                           }}
                         >
-                          <DollarSign className="w-3 h-3 mr-1" /> Retail Price
+                          <DollarSign className="w-3.5 h-3.5 mr-1" /> Retail Price
                         </Button>
-                        <Button variant="ghost" size="icon-sm"
-                          onClick={() => router.push(`/dashboard/admin/products/${product.id}`)}>
-                          <Eye className="w-4 h-4" />
-                        </Button>
-                        <Button variant="ghost" size="icon-sm" onClick={() => handleEdit(product)}>
-                          <Edit className="w-4 h-4" />
-                        </Button>
-                        <Button variant="ghost" size="icon-sm"
-                          onClick={() => { setSelectedProduct(product); setIsDeleteDialogOpen(true); }}>
-                          <Trash2 className="w-4 h-4 text-destructive" />
-                        </Button>
-                      </div>
-                    </div>
-                  </div>
+                      </>
+                    }
+                  />
                 ))}
-              </div>
+              </ProductCardGrid>
             )}
           </div>
 

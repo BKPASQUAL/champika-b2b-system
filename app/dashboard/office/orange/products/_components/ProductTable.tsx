@@ -29,6 +29,7 @@ import {
 } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { Product, SortField, SortOrder } from "../types";
+import { ProductMobileCard, ProductCardGrid, fmtQty } from "@/components/products/ProductMobileCard";
 import { TablePagination } from "@/components/ui/TablePagination";
 
 interface ProductTableProps {
@@ -147,193 +148,39 @@ export function ProductTable({
   return (
     <>
       {/* ─── MOBILE & TABLET: Card Grid (hidden on lg+) ─── */}
-      <div className="lg:hidden">
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-3 p-4">
-          {products.map((product) => {
-            const packQty = getPackQuantity(product.unitOfMeasure);
-            const isMultiPack = packQty > 1;
-
-            return (
-              <div
-                key={product.id}
-                onClick={(e) => handleRowOpen(e, `/dashboard/office/orange/products/${product.id}`, (h) => router.push(h))}
-                className={`cursor-pointer hover:bg-blue-50/30 rounded-xl border bg-white shadow-sm overflow-hidden flex flex-col ${
-                  !product.isActive ? "opacity-60" : ""
-                } ${selectedIds.has(product.id) ? "ring-1 ring-purple-300" : ""}`}
-              >
-                {/* Card Header */}
-                <div className="bg-orange-50/60 px-4 py-3 border-b flex items-start justify-between gap-2">
-                  <div className="flex items-start gap-2 flex-1 min-w-0">
-                    <Checkbox
-                      checked={selectedIds.has(product.id)}
-                      onCheckedChange={() => toggleOne(product.id)}
-                      className="mt-0.5 shrink-0"
-                    />
-                    <div className="flex-1 min-w-0">
-                      <p className="font-semibold text-sm text-foreground leading-snug line-clamp-2">
-                        {product.name}
-                      </p>
-                      <div className="flex flex-wrap gap-x-3 gap-y-0.5 mt-1">
-                        <span className="text-[11px] text-muted-foreground font-mono">
-                          SKU: {product.sku}
-                        </span>
-                        {product.companyCode && (
-                          <span className="text-[11px] text-muted-foreground font-mono">
-                            CC: {product.companyCode}
-                          </span>
-                        )}
-                      </div>
-                    </div>
-                  </div>
-
-                  {/* Stock Alert */}
-                  <div className="shrink-0">
-                    {product.stock === 0 ? (
-                      <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-bold bg-red-100 text-red-700">
-                        <AlertTriangle className="w-3 h-3 mr-1" /> Out
-                      </span>
-                    ) : product.stock < product.minStock ? (
-                      <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-bold bg-amber-100 text-amber-700">
-                        <AlertTriangle className="w-3 h-3 mr-1" /> Low
-                      </span>
-                    ) : null}
-                  </div>
-                </div>
-
-                {/* Card Body */}
-                <div className="px-4 py-3 flex-1 space-y-3">
-                  {/* Badges Row */}
-                  <div className="flex flex-wrap gap-2">
-                    <span className="inline-flex items-center px-2 py-0.5 rounded-full text-xs font-medium bg-primary/10 text-primary">
-                      <Tag className="w-3 h-3 mr-1" />
-                      {product.category}
-                    </span>
-                    <span className="inline-flex items-center px-2 py-0.5 rounded-full text-xs font-medium bg-blue-100 text-blue-700">
-                      <Building2 className="w-3 h-3 mr-1" />
-                      {product.supplier}
-                    </span>
-                    <span className="inline-flex items-center px-2 py-0.5 rounded-full text-xs font-medium bg-orange-100 text-orange-700">
-                      <Percent className="w-3 h-3 mr-1" />
-                      {product.commissionValue ?? 0}%
-                    </span>
-                    {product.isActive ? (
-                      <Badge
-                        variant="outline"
-                        className="border-green-500 text-green-600 bg-green-50 text-[11px] px-2"
-                      >
-                        Active
-                      </Badge>
-                    ) : (
-                      <Badge
-                        variant="outline"
-                        className="border-gray-400 text-gray-500 bg-gray-100 text-[11px] px-2"
-                      >
-                        Inactive
-                      </Badge>
-                    )}
-                  </div>
-
-                  {/* Price Grid */}
-                  <div className={`grid ${showCost ? "grid-cols-3" : "grid-cols-2"} gap-2 text-center`}>
-                    {showCost && (
-                      <div className="bg-slate-50 rounded-lg px-2 py-2">
-                        <p className="text-[10px] text-muted-foreground mb-0.5">Cost</p>
-                        <p className="text-xs font-semibold text-blue-600">
-                          {product.costPrice > 0
-                            ? `LKR ${product.costPrice.toLocaleString()}`
-                            : "-"}
-                        </p>
-                        {isMultiPack && product.costPrice > 0 && (
-                          <p className="text-[9px] text-muted-foreground">
-                            Pcs: {(product.costPrice / packQty).toFixed(2)}
-                          </p>
-                        )}
-                      </div>
-                    )}
-                    <div className="bg-green-50 rounded-lg px-2 py-2">
-                      <p className="text-[10px] text-muted-foreground mb-0.5">Price</p>
-                      <p className="text-xs font-semibold text-green-600">
-                        LKR {product.sellingPrice.toLocaleString()}
-                      </p>
-                      {isMultiPack && product.sellingPrice > 0 && (
-                        <p className="text-[9px] text-muted-foreground">
-                          Pcs: {(product.sellingPrice / packQty).toFixed(2)}
-                        </p>
-                      )}
-                    </div>
-                    <div className="bg-slate-50 rounded-lg px-2 py-2">
-                      <p className="text-[10px] text-muted-foreground mb-0.5">MRP</p>
-                      <p className="text-xs font-semibold">
-                        {product.mrp > 0
-                          ? `LKR ${product.mrp.toLocaleString()}`
-                          : "-"}
-                      </p>
-                      {isMultiPack && product.mrp > 0 && (
-                        <p className="text-[9px] text-muted-foreground">
-                          Pcs: {(product.mrp / packQty).toFixed(2)}
-                        </p>
-                      )}
-                    </div>
-                  </div>
-
-                  {/* Stock Row */}
-                  <div className="flex items-center justify-between text-sm">
-                    <span className="text-muted-foreground text-xs">Stock</span>
-                    <span
-                      className={`font-medium text-xs ${
-                        product.stock === 0
-                          ? "text-red-600"
-                          : product.stock < product.minStock
-                          ? "text-amber-600"
-                          : "text-foreground"
-                      }`}
-                    >
-                      {product.stock}{" "}
-                      <span className="font-normal text-muted-foreground">
-                        {product.unitOfMeasure}
-                      </span>
-                    </span>
-                  </div>
-                </div>
-
-                {/* Card Footer: Actions */}
-                <div className="px-4 py-2 border-t bg-slate-50/50 flex items-center justify-end gap-1">
-                  <Button
-                    variant="ghost"
-                    size="sm"
-                    className="h-8 px-3 text-slate-500 hover:text-orange-600 hover:bg-orange-50"
-                    onClick={() =>
-                      router.push(
-                        `/dashboard/office/orange/products/${product.id}`
-                      )
-                    }
-                  >
-                    <Eye className="w-4 h-4 mr-1" />
-                    <span className="text-xs">View</span>
-                  </Button>
-                  <Button
-                    variant="ghost"
-                    size="sm"
-                    className="h-8 px-3 text-slate-500 hover:text-blue-600 hover:bg-blue-50"
-                    onClick={() => onEdit(product)}
-                  >
-                    <Edit className="w-4 h-4 mr-1" />
-                    <span className="text-xs">Edit</span>
-                  </Button>
-                  <Button
-                    variant="ghost"
-                    size="sm"
-                    className="h-8 px-3 text-slate-500 hover:text-red-600 hover:bg-red-50"
-                    onClick={() => onDelete(product)}
-                  >
-                    <Trash2 className="w-4 h-4 mr-1" />
-                    <span className="text-xs">Delete</span>
-                  </Button>
-                </div>
-              </div>
-            );
-          })}
-        </div>
+      <div className="lg:hidden min-w-0 w-full">
+        <ProductCardGrid>
+          {products.map((product) => (
+            <ProductMobileCard
+              key={product.id}
+              name={product.name}
+              image={product.images?.[0]}
+              sku={product.sku}
+              companyCode={product.companyCode}
+              isActive={product.isActive}
+              chips={[
+                { label: product.category, tone: "primary", icon: "tag" },
+                product.supplier && { label: product.supplier, tone: "blue", icon: "supplier", truncate: true },
+                (product.commissionValue ?? 0) > 0 && { label: `Comm ${product.commissionValue}%`, tone: "orange" },
+              ]}
+              prices={[
+                ...(showCost ? [{ label: "Cost", value: product.costPrice, color: "text-blue-600" }] : []),
+                { label: "Price", value: product.sellingPrice, color: "text-green-600" },
+                { label: "MRP", value: product.mrp },
+              ]}
+              packQty={getPackQuantity(product.unitOfMeasure)}
+              stock={product.stock}
+              minStock={product.minStock}
+              unit={product.unitOfMeasure}
+              selected={selectedIds.has(product.id)}
+              onToggleSelect={() => toggleOne(product.id)}
+              onOpen={(e) => handleRowOpen(e, `/dashboard/office/orange/products/${product.id}`, (h) => router.push(h))}
+              onView={() => router.push(`/dashboard/office/orange/products/${product.id}`)}
+              onEdit={() => onEdit(product)}
+              onDelete={() => onDelete(product)}
+            />
+          ))}
+        </ProductCardGrid>
         {pagination}
       </div>
 
@@ -509,7 +356,7 @@ export function ProductTable({
                             : ""
                         }
                       >
-                        {product.stock} {product.unitOfMeasure}
+                        {fmtQty(product.stock)} {product.unitOfMeasure}
                       </span>
                     </TableCell>
                     {showCost && (

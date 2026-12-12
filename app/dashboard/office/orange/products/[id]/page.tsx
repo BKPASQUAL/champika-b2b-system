@@ -1,5 +1,7 @@
 "use client";
 
+import { PriceHistoryMobileList } from "@/components/products/PriceHistoryMobileList";
+import { ProductAnalyticsCharts } from "@/components/products/ProductAnalyticsCharts";
 import { useState, useEffect, use } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -42,28 +44,12 @@ import {
   ShoppingCart,
   Pencil,
 } from "lucide-react";
-import {
-  BarChart,
-  Bar,
-  XAxis,
-  YAxis,
-  CartesianGrid,
-  Tooltip,
-  Legend,
-  ResponsiveContainer,
-  LineChart,
-  PieChart,
-  Pie,
-  Cell,
-  Line,
-} from "recharts";
 import { Product, ProductFormData } from "../types";
 import { ProductDialogs } from "../_components/ProductDialogs";
 import { useCachedFetch } from "@/hooks/useCachedFetch";
 import { toast } from "sonner";
 import { BUSINESS_IDS } from "@/app/config/business-constants";
 
-const COLORS = ["#0088FE", "#00C49F", "#FFBB28", "#FF8042", "#8884D8"];
 const ITEMS_PER_PAGE = 10;
 
 interface Transaction {
@@ -321,26 +307,30 @@ export default function OrangeProductDetailsPage({
   };
 
   return (
-    <div className="space-y-6">
-      <div className="flex items-center gap-4">
-        <Button variant="outline" size="icon" onClick={() => router.back()}>
-          <ArrowLeft className="h-4 w-4" />
-        </Button>
-        <div>
-          <h2 className="text-3xl font-bold tracking-tight text-red-950">
-            {product.name}
-          </h2>
-          <div className="flex items-center gap-2 text-muted-foreground mt-1">
-            <Badge variant="outline">{product.category}</Badge>
-            <span>•</span>
-            <span className="text-sm">SKU: {product.sku}</span>
-            <span>•</span>
-            <span className="text-sm font-medium text-red-700">
-              {product.supplier}
-            </span>
+    <div className="space-y-4 sm:space-y-6 min-w-0">
+      <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:gap-4">
+        <div className="flex items-start gap-3 sm:gap-4 min-w-0 flex-1">
+          <Button variant="outline" size="icon" className="shrink-0 mt-0.5 sm:mt-1" onClick={() => router.back()}>
+            <ArrowLeft className="h-4 w-4" />
+          </Button>
+          <div className="min-w-0 flex-1">
+            <h2 className="text-xl sm:text-2xl lg:text-3xl font-bold tracking-tight wrap-break-word leading-tight text-red-950">
+              {product.name}
+            </h2>
+            <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-muted-foreground mt-1.5">
+              <Badge variant="outline">{product.category}</Badge>
+              <span className="hidden sm:inline">•</span>
+              <span className="text-xs sm:text-sm whitespace-nowrap">SKU: {product.sku}</span>
+              {product.supplier && (
+                <>
+                  <span className="hidden sm:inline">•</span>
+                  <span className="text-xs sm:text-sm w-full sm:w-auto font-medium text-red-700">{product.supplier}</span>
+                </>
+              )}
+            </div>
           </div>
         </div>
-        <Button className="ml-auto" onClick={openEdit}>
+        <Button className="w-full sm:w-auto shrink-0" onClick={openEdit}>
           <Pencil className="h-4 w-4 mr-2" /> Edit Product
         </Button>
       </div>
@@ -358,14 +348,14 @@ export default function OrangeProductDetailsPage({
         categories={categories}
       />
 
-      <div className="grid gap-3 grid-cols-2 md:grid-cols-4">
+      <div className="grid gap-3 grid-cols-2 lg:grid-cols-4">
         <Card className="border-t-4 border-t-red-600 shadow-sm">
-          <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-            <CardTitle className="text-sm font-medium">Current Stock</CardTitle>
+          <CardHeader className="flex flex-row items-center justify-between gap-2 space-y-0 p-3 pb-2 sm:p-6 sm:pb-2">
+            <CardTitle className="text-xs sm:text-sm font-medium">Current Stock</CardTitle>
             <Package className="h-4 w-4 text-muted-foreground" />
           </CardHeader>
-          <CardContent>
-            <div className="text-2xl font-bold">
+          <CardContent className="p-3 pt-0 sm:p-6 sm:pt-0">
+            <div className="text-lg sm:text-2xl font-bold wrap-break-word">
               {product.stock} {product.unitOfMeasure}
             </div>
             {product.stock <= product.minStock && (
@@ -377,12 +367,12 @@ export default function OrangeProductDetailsPage({
         </Card>
 
         <Card>
-          <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-            <CardTitle className="text-sm font-medium">Total Sold</CardTitle>
+          <CardHeader className="flex flex-row items-center justify-between gap-2 space-y-0 p-3 pb-2 sm:p-6 sm:pb-2">
+            <CardTitle className="text-xs sm:text-sm font-medium">Total Sold</CardTitle>
             <TrendingUp className="h-4 w-4 text-muted-foreground" />
           </CardHeader>
-          <CardContent>
-            <div className="text-2xl font-bold">
+          <CardContent className="p-3 pt-0 sm:p-6 sm:pt-0">
+            <div className="text-lg sm:text-2xl font-bold wrap-break-word">
               {analytics.summary.totalUnitsSold}
             </div>
             <p className="text-xs text-muted-foreground mt-1">Lifetime units</p>
@@ -390,12 +380,12 @@ export default function OrangeProductDetailsPage({
         </Card>
 
         <Card>
-          <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-            <CardTitle className="text-sm font-medium">Total Revenue</CardTitle>
+          <CardHeader className="flex flex-row items-center justify-between gap-2 space-y-0 p-3 pb-2 sm:p-6 sm:pb-2">
+            <CardTitle className="text-xs sm:text-sm font-medium">Total Revenue</CardTitle>
             <DollarSign className="h-4 w-4 text-muted-foreground" />
           </CardHeader>
-          <CardContent>
-            <div className="text-2xl font-bold text-red-700">
+          <CardContent className="p-3 pt-0 sm:p-6 sm:pt-0">
+            <div className="text-lg sm:text-2xl font-bold wrap-break-word text-red-700">
               LKR {analytics.summary.totalRevenue.toLocaleString()}
             </div>
             <p className="text-xs text-muted-foreground mt-1">Lifetime sales</p>
@@ -403,12 +393,12 @@ export default function OrangeProductDetailsPage({
         </Card>
 
         <Card>
-          <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-            <CardTitle className="text-sm font-medium">Profit Margin</CardTitle>
+          <CardHeader className="flex flex-row items-center justify-between gap-2 space-y-0 p-3 pb-2 sm:p-6 sm:pb-2">
+            <CardTitle className="text-xs sm:text-sm font-medium">Profit Margin</CardTitle>
             <BarChart3 className="h-4 w-4 text-muted-foreground" />
           </CardHeader>
-          <CardContent>
-            <div className="text-2xl font-bold text-green-600">
+          <CardContent className="p-3 pt-0 sm:p-6 sm:pt-0">
+            <div className="text-lg sm:text-2xl font-bold wrap-break-word text-green-600">
               {analytics.summary.margin.toFixed(1)}%
             </div>
             <p className="text-xs text-muted-foreground mt-1">
@@ -419,7 +409,7 @@ export default function OrangeProductDetailsPage({
       </div>
 
       <Tabs defaultValue="history" className="space-y-4">
-        <TabsList className="w-full sm:w-auto">
+        <TabsList className="w-full sm:w-auto max-w-full overflow-x-auto justify-start">
           <TabsTrigger value="history"><span className="sm:hidden">History</span><span className="hidden sm:inline">Transaction History</span></TabsTrigger>
           <TabsTrigger value="prices"><span className="sm:hidden">Prices</span><span className="hidden sm:inline">Price History</span></TabsTrigger>
           <TabsTrigger value="analytics">Analytics</TabsTrigger>
@@ -803,6 +793,10 @@ export default function OrangeProductDetailsPage({
               </CardDescription>
             </CardHeader>
             <CardContent>
+              <div className="md:hidden">
+                <PriceHistoryMobileList items={product.priceHistory} formatCurrency={formatCurrency} />
+              </div>
+              <div className="hidden md:block">
               <Table>
                 <TableHeader>
                   <TableRow>
@@ -840,140 +834,13 @@ export default function OrangeProductDetailsPage({
                   )}
                 </TableBody>
               </Table>
+              </div>
             </CardContent>
           </Card>
         </TabsContent>
 
         <TabsContent value="analytics" className="space-y-4">
-          <div className="grid gap-4 md:grid-cols-2">
-            {/* Price History Line Chart */}
-            <Card className="col-span-2">
-              <CardHeader>
-                <CardTitle>Price History</CardTitle>
-                <CardDescription>
-                  Cost price and selling price changes over time
-                </CardDescription>
-              </CardHeader>
-              <CardContent>
-                {priceTimeline.length < 2 ? (
-                  <div className="flex items-center justify-center h-[200px] text-muted-foreground text-sm">
-                    No price changes recorded yet.
-                  </div>
-                ) : (
-                  <ResponsiveContainer width="100%" height={260}>
-                    <LineChart data={priceTimeline}>
-                      <CartesianGrid strokeDasharray="3 3" />
-                      <XAxis dataKey="date" tick={{ fontSize: 12 }} />
-                      <YAxis tickFormatter={(v) => `LKR ${v.toLocaleString()}`} width={100} />
-                      <Tooltip formatter={(value: any) => `LKR ${Number(value).toLocaleString()}`} />
-                      <Legend />
-                      <Line type="monotone" dataKey="costPrice" name="Cost Price" stroke="#ef4444" strokeWidth={2} dot={{ r: 4 }} />
-                      <Line type="monotone" dataKey="sellingPrice" name="Selling Price" stroke="#22c55e" strokeWidth={2} dot={{ r: 4 }} />
-                      <Line type="monotone" dataKey="mrp" name="MRP" stroke="#3b82f6" strokeWidth={2} dot={{ r: 4 }} strokeDasharray="4 4" />
-                    </LineChart>
-                  </ResponsiveContainer>
-                )}
-              </CardContent>
-            </Card>
-
-            <Card className="col-span-2">
-              <CardHeader>
-                <CardTitle>Monthly Sales & Profit</CardTitle>
-                <CardDescription>
-                  Performance over the last 12 months
-                </CardDescription>
-              </CardHeader>
-              <CardContent>
-                <ResponsiveContainer width="100%" height={300}>
-                  <BarChart data={analytics.monthly}>
-                    <CartesianGrid strokeDasharray="3 3" />
-                    <XAxis dataKey="name" />
-                    <YAxis yAxisId="left" />
-                    <YAxis yAxisId="right" orientation="right" />
-                    <Tooltip />
-                    <Legend />
-                    <Bar
-                      yAxisId="left"
-                      dataKey="revenue"
-                      name="Revenue"
-                      fill="#DC2626"
-                    />
-                    <Line
-                      yAxisId="right"
-                      type="monotone"
-                      dataKey="profit"
-                      name="Profit"
-                      stroke="#059669"
-                      strokeWidth={2}
-                    />
-                  </BarChart>
-                </ResponsiveContainer>
-              </CardContent>
-            </Card>
-
-            <Card>
-              <CardHeader>
-                <CardTitle>Sales by Business Context</CardTitle>
-              </CardHeader>
-              <CardContent>
-                <ResponsiveContainer width="100%" height={300}>
-                  <PieChart>
-                    <Pie
-                      data={analytics.business}
-                      dataKey="value"
-                      nameKey="name"
-                      cx="50%"
-                      cy="50%"
-                      outerRadius={80}
-                      label={({ name, percent }) =>
-                        `${name ?? ""} ${((percent || 0) * 100).toFixed(0)}%`
-                      }
-                    >
-                      {analytics.business.map((_: any, index: number) => (
-                        <Cell
-                          key={`cell-${index}`}
-                          fill={COLORS[index % COLORS.length]}
-                        />
-                      ))}
-                    </Pie>
-                    <Tooltip
-                      formatter={(value: any) =>
-                        `LKR ${(Number(value) || 0).toLocaleString()}`
-                      }
-                    />
-                  </PieChart>
-                </ResponsiveContainer>
-              </CardContent>
-            </Card>
-
-            <Card>
-              <CardHeader>
-                <CardTitle>Top Selling Representatives</CardTitle>
-              </CardHeader>
-              <CardContent>
-                <ResponsiveContainer width="100%" height={300}>
-                  <BarChart data={analytics.reps} layout="vertical">
-                    <CartesianGrid strokeDasharray="3 3" />
-                    <XAxis type="number" hide />
-                    <YAxis dataKey="name" type="category" width={100} />
-                    <Tooltip
-                      formatter={(value: any) =>
-                        `LKR ${(Number(value) || 0).toLocaleString()}`
-                      }
-                    />
-                    <Bar dataKey="value" fill="#8884d8" name="Revenue">
-                      {analytics.reps.map((_: any, index: number) => (
-                        <Cell
-                          key={`cell-${index}`}
-                          fill={COLORS[index % COLORS.length]}
-                        />
-                      ))}
-                    </Bar>
-                  </BarChart>
-                </ResponsiveContainer>
-              </CardContent>
-            </Card>
-          </div>
+          <ProductAnalyticsCharts priceTimeline={priceTimeline} analytics={analytics} businessTitle="Sales by Business Context" />
         </TabsContent>
 
         <TabsContent value="details">
@@ -1066,6 +933,10 @@ export default function OrangeProductDetailsPage({
                 </CardDescription>
               </CardHeader>
               <CardContent>
+                <div className="md:hidden">
+                  <PriceHistoryMobileList items={product.priceHistory} formatCurrency={formatCurrency} />
+                </div>
+                <div className="hidden md:block">
                 <Table>
                   <TableHeader>
                     <TableRow>
@@ -1098,6 +969,7 @@ export default function OrangeProductDetailsPage({
                     ))}
                   </TableBody>
                 </Table>
+                </div>
               </CardContent>
             </Card>
           )}

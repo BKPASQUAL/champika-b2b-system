@@ -28,7 +28,9 @@ import {
 } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { Product, SortField, SortOrder } from "../types";
+import { ProductMobileCard, ProductCardGrid, fmtQty } from "@/components/products/ProductMobileCard";
 import { TablePagination } from "@/components/ui/TablePagination";
+
 
 interface ProductTableProps {
   products: Product[];
@@ -306,7 +308,7 @@ export function ProductTable({
                         : product.stock < product.minStock ? "text-destructive font-medium"
                         : ""
                       }>
-                        {product.stock} {product.unitOfMeasure}
+                        {fmtQty(product.stock)} {product.unitOfMeasure}
                       </span>
                     </TableCell>
                     {showCost && (
@@ -356,154 +358,45 @@ export function ProductTable({
       </div>
 
       {/* ── MOBILE / TABLET CARDS (< lg) ── */}
-      <div className="lg:hidden">
+      <div className="lg:hidden min-w-0 w-full">
         {products.length === 0 ? (
           <div className="text-center py-12 text-muted-foreground">No products found</div>
         ) : (
-          <div className="divide-y">
-            {products.map((product) => {
-              const packQty = getPackQuantity(product.unitOfMeasure);
-              const isMultiPack = packQty > 1;
-              return (
-                <div
-                  key={product.id}
-                  onClick={(e) => openProduct(e, product.id)}
-                  className={`p-4 flex gap-3 cursor-pointer hover:bg-blue-50/30 ${!product.isActive ? "opacity-60 bg-muted/20" : ""} ${selectedIds.has(product.id) ? "bg-purple-50/40" : ""}`}
-                >
-                  {/* Checkbox */}
-                  <div className="flex items-start pt-1 shrink-0" onClick={(e) => e.stopPropagation()}>
-                    <Checkbox
-                      checked={selectedIds.has(product.id)}
-                      onCheckedChange={() => toggleOne(product.id)}
-                    />
-                  </div>
-                  {/* Image */}
-                  <div className="shrink-0">
-
-                    {product.images?.[0] ? (
-                      <button onClick={() => setLightboxImage(product.images[0])} className="focus:outline-none">
-                        <img
-                          src={product.images[0]}
-                          alt={product.name}
-                          className="w-16 h-16 rounded-lg object-cover border border-border hover:opacity-80 cursor-zoom-in transition-opacity"
-                        />
-                      </button>
-                    ) : (
-                      <div className="w-16 h-16 rounded-lg border border-border bg-muted flex items-center justify-center">
-                        <span className="text-muted-foreground text-[10px]">No img</span>
-                      </div>
-                    )}
-                  </div>
-
-                  {/* Content */}
-                  <div className="flex-1 min-w-0">
-                    {/* Name + status + stock badge */}
-                    <div className="flex flex-wrap items-start gap-1.5 mb-1">
-                      <span className="font-semibold text-sm leading-tight">{product.name}</span>
-                      {product.isActive ? (
-                        <Badge variant="outline" className="text-[10px] border-green-500 text-green-600 bg-green-50 px-1.5 py-0">Active</Badge>
-                      ) : (
-                        <Badge variant="outline" className="text-[10px] border-gray-400 text-gray-500 bg-gray-100 px-1.5 py-0">Inactive</Badge>
-                      )}
-                      {product.stock === 0 ? (
-                        <span className="inline-flex items-center px-1.5 py-0.5 rounded-full text-[10px] font-medium bg-red-100 text-red-700 whitespace-nowrap">
-                          <AlertTriangle className="w-3 h-3 mr-0.5" /> Out of Stock
-                        </span>
-                      ) : product.stock < product.minStock ? (
-                        <span className="inline-flex items-center px-1.5 py-0.5 rounded-full text-[10px] font-medium bg-destructive/10 text-destructive whitespace-nowrap">
-                          <AlertTriangle className="w-3 h-3 mr-0.5" /> Low Stock
-                        </span>
-                      ) : null}
-                    </div>
-
-                    {/* SKU + company code */}
-                    <div className="flex gap-3 text-[11px] text-muted-foreground font-mono mb-2">
-                      {product.sku && <span>SKU: {product.sku}</span>}
-                      {product.companyCode && <span>CC: {product.companyCode}</span>}
-                    </div>
-
-                    {/* Badges */}
-                    <div className="flex flex-wrap gap-1.5 mb-2">
-                      <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-medium bg-primary/10 text-primary">
-                        <Tag className="w-2.5 h-2.5 mr-1" /> {product.category}
-                      </span>
-                      {product.subCategory && (
-                        <span className="inline-flex items-center px-1.5 py-0.5 rounded text-[10px] font-medium bg-slate-100 text-slate-700 border border-slate-200">
-                          {product.subCategory}
-                        </span>
-                      )}
-                      {product.productFamily && (
-                        <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-medium bg-amber-100 text-amber-800">
-                          {product.productFamily}
-                        </span>
-                      )}
-                      <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-medium bg-blue-100 text-blue-700">
-                        <Building2 className="w-2.5 h-2.5 mr-1" /> {product.supplier}
-                      </span>
-                      <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-medium bg-orange-100 text-orange-700">
-                        <Percent className="w-2.5 h-2.5 mr-1" /> {product.commissionValue ?? 0}%
-                      </span>
-                    </div>
-
-                    {/* Prices grid */}
-                    <div className={`grid ${showCost ? "grid-cols-4" : "grid-cols-3"} gap-1 mb-2 text-xs`}>
-                      {showCost && (
-                        <div className="bg-muted/50 rounded p-1.5 text-center">
-                          <div className="text-muted-foreground text-[10px] mb-0.5">Cost</div>
-                          <div className="text-blue-600 font-medium">LKR {product.costPrice.toLocaleString()}</div>
-                          {isMultiPack && product.costPrice > 0 && (
-                            <div className="text-[9px] text-muted-foreground">Pcs: {(product.costPrice / packQty).toFixed(2)}</div>
-                          )}
-                        </div>
-                      )}
-                      <div className="bg-muted/50 rounded p-1.5 text-center">
-                        <div className="text-muted-foreground text-[10px] mb-0.5">Selling</div>
-                        <div className="text-green-600 font-semibold">LKR {product.sellingPrice.toLocaleString()}</div>
-                        {isMultiPack && product.sellingPrice > 0 && (
-                          <div className="text-[9px] text-muted-foreground">Pcs: {(product.sellingPrice / packQty).toFixed(2)}</div>
-                        )}
-                      </div>
-                      <div className="bg-muted/50 rounded p-1.5 text-center">
-                        <div className="text-muted-foreground text-[10px] mb-0.5">Retail</div>
-                        <div className="text-purple-600 font-semibold">
-                          {product.retailPrice && product.retailPrice > 0 ? `LKR ${product.retailPrice.toLocaleString()}` : "-"}
-                        </div>
-                        {isMultiPack && product.retailPrice && product.retailPrice > 0 && (
-                          <div className="text-[9px] text-muted-foreground">Pcs: {(product.retailPrice / packQty).toFixed(2)}</div>
-                        )}
-                      </div>
-                      <div className="bg-muted/50 rounded p-1.5 text-center">
-                        <div className="text-muted-foreground text-[10px] mb-0.5">MRP</div>
-                        <div className="font-medium">{product.mrp > 0 ? `LKR ${product.mrp.toLocaleString()}` : "-"}</div>
-                        {isMultiPack && product.mrp > 0 && (
-                          <div className="text-[9px] text-muted-foreground">Pcs: {(product.mrp / packQty).toFixed(2)}</div>
-                        )}
-                      </div>
-                    </div>
-
-                    {/* Stock + actions */}
-                    <div className="flex items-center justify-between">
-                      <span className={`text-xs font-medium ${
-                        product.stock === 0 ? "text-red-600"
-                        : product.stock < product.minStock ? "text-destructive"
-                        : "text-muted-foreground"
-                      }`}>
-                        Stock: {product.stock} {product.unitOfMeasure}
-                      </span>
-                      <div className="flex items-center gap-1">
-                        <Button variant="ghost" size="icon-sm" onClick={() => router.push(`/dashboard/office/distribution/products/${product.id}`)}>
-                          <Eye className="w-4 h-4" />
-                        </Button>
-                        <Button variant="ghost" size="icon-sm" onClick={() => onEdit(product)}>
-                          <Edit className="w-4 h-4" />
-                        </Button>
-                      </div>
-                    </div>
-                  </div>
-                </div>
-              );
-            })}
-          </div>
+          <ProductCardGrid>
+            {products.map((product) => (
+              <ProductMobileCard
+                key={product.id}
+                name={product.name}
+                image={product.images?.[0]}
+                onImageClick={setLightboxImage}
+                sku={product.sku}
+                companyCode={product.companyCode}
+                isActive={product.isActive}
+                chips={[
+                  { label: product.category, tone: "primary", icon: "tag" },
+                  product.subCategory && { label: product.subCategory, tone: "slate" },
+                  product.productFamily && { label: product.productFamily, tone: "amber" },
+                  product.supplier && { label: product.supplier, tone: "blue", icon: "supplier", truncate: true },
+                  (product.commissionValue ?? 0) > 0 && { label: `Comm ${product.commissionValue}%`, tone: "orange" },
+                ]}
+                prices={[
+                  ...(showCost ? [{ label: "Cost", value: product.costPrice, color: "text-blue-600" }] : []),
+                  { label: "Selling", value: product.sellingPrice, color: "text-green-600" },
+                  { label: "Retail", value: product.retailPrice, color: "text-purple-600" },
+                  { label: "MRP", value: product.mrp },
+                ]}
+                packQty={getPackQuantity(product.unitOfMeasure)}
+                stock={product.stock}
+                minStock={product.minStock}
+                unit={product.unitOfMeasure}
+                selected={selectedIds.has(product.id)}
+                onToggleSelect={() => toggleOne(product.id)}
+                onOpen={(e) => openProduct(e, product.id)}
+                onView={() => router.push(`/dashboard/office/distribution/products/${product.id}`)}
+                onEdit={() => onEdit(product)}
+              />
+            ))}
+          </ProductCardGrid>
         )}
       </div>
 

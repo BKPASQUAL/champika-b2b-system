@@ -31,10 +31,10 @@ export function ProductHeader({
           Manage Sierra Agency inventory and pricing.
         </p>
       </div>
-      <div className="flex items-center gap-2">
+      <div className="grid grid-cols-2 gap-2 w-full sm:flex sm:w-auto sm:items-center">
         <DropdownMenu>
           <DropdownMenuTrigger asChild>
-            <Button variant="outline">
+            <Button variant="outline" className="w-full sm:w-auto">
               <Download className="w-4 h-4 mr-2" /> Export
             </Button>
           </DropdownMenuTrigger>
@@ -48,7 +48,7 @@ export function ProductHeader({
           </DropdownMenuContent>
         </DropdownMenu>
 
-        <Button onClick={onAddClick} className="bg-red-600 hover:bg-red-700">
+        <Button onClick={onAddClick} className="w-full sm:w-auto bg-red-600 hover:bg-red-700">
           <Plus className="w-4 h-4 mr-2" /> Add Product
         </Button>
       </div>

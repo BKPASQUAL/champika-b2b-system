@@ -52,15 +52,14 @@ export function ProductHeader({
           Manage exclusive inventory for Orange Agency
         </p>
       </div>
-      <div className="flex items-center gap-2 self-start sm:self-auto">
+      <div className="grid grid-cols-2 gap-2 w-full sm:flex sm:w-auto sm:items-center">
         <DropdownMenu>
           <DropdownMenuTrigger asChild>
             <Button
-              variant="outline"
-              className="border-orange-200 hover:bg-orange-50 text-orange-700 shadow-sm"
+              variant="outline" className="w-full sm:w-auto border-orange-200 hover:bg-orange-50 text-orange-700 shadow-sm"
             >
-              <Download className="w-4 h-4 sm:mr-2 text-orange-600" />
-              <span className="hidden sm:inline">Generate Report</span>
+              <Download className="w-4 h-4 mr-2 text-orange-600" />
+              <span className="sm:hidden">Report</span><span className="hidden sm:inline">Generate Report</span>
             </Button>
           </DropdownMenuTrigger>
           <DropdownMenuContent align="end" className="w-64">
@@ -102,11 +101,11 @@ export function ProductHeader({
 
         <Button
           onClick={onAddClick}
-          className="bg-orange-600 hover:bg-orange-700 text-white"
+          className="w-full sm:w-auto bg-orange-600 hover:bg-orange-700 text-white"
         >
-          <Plus className="w-4 h-4 sm:mr-2" />
+          <Plus className="w-4 h-4 mr-2" />
           <span className="hidden sm:inline">Add Orange Product</span>
-          <span className="sm:hidden">Add</span>
+          <span className="sm:hidden">Add Product</span>
         </Button>
       </div>
     </div>

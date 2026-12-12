@@ -399,8 +399,8 @@ export default function ProductsPage() {
       />
       <ProductStats products={products} />
 
-      <Card>
-        <CardHeader>
+      <Card className="min-w-0 overflow-hidden">
+        <CardHeader className="p-3 sm:p-6">
           <ProductFilters
             searchQuery={searchQuery}
             setSearchQuery={setSearchQuery}

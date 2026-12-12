@@ -27,6 +27,7 @@ import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Product, SortField, SortOrder } from "../types";
+import { ProductMobileCard, ProductCardGrid, fmtQty } from "@/components/products/ProductMobileCard";
 import { TablePagination } from "@/components/ui/TablePagination";
 
 interface ProductTableProps {
@@ -111,128 +112,42 @@ export function ProductTable({
   return (
     <>
       {/* ── MOBILE / TABLET CARDS (< lg) ── */}
-      <div className="lg:hidden">
+      <div className="lg:hidden min-w-0 w-full">
         {products.length === 0 ? (
           <div className="text-center py-12 text-muted-foreground">No Wireman products found</div>
         ) : (
-          <div className="divide-y">
+          <ProductCardGrid>
             {products.map((product) => (
-              <div key={product.id} onClick={(e) => handleRowOpen(e, `/dashboard/office/wireman/products/${product.id}`, (h) => router.push(h))} className={`cursor-pointer hover:bg-blue-50/30 p-4 flex gap-3 hover:bg-red-50/10 transition-colors ${selectedIds.has(product.id) ? "bg-purple-50/40" : ""} ${!product.isActive ? "opacity-50 bg-muted/20" : ""}`}>
-                {/* Checkbox */}
-                <div className="flex items-start pt-1 shrink-0">
-                  <Checkbox
-                    checked={selectedIds.has(product.id)}
-                    onCheckedChange={() => toggleOne(product.id)}
-                  />
-                </div>
-                {/* Image */}
-                <div className="shrink-0">
-                  {product.images?.[0] ? (
-                    <button onClick={() => setLightboxImage(product.images[0])} className="focus:outline-none">
-                      <img
-                        src={product.images[0]}
-                        alt={product.name}
-                        className="w-16 h-16 rounded-lg object-cover border border-border hover:opacity-80 cursor-zoom-in transition-opacity"
-                      />
-                    </button>
-                  ) : (
-                    <div className="w-16 h-16 rounded-lg border border-red-100 bg-red-50/30 flex items-center justify-center">
-                      <span className="text-muted-foreground text-[10px]">No img</span>
-                    </div>
-                  )}
-                </div>
-
-                {/* Content */}
-                <div className="flex-1 min-w-0">
-                  {/* Name + badges */}
-                  <div className="flex flex-wrap items-start gap-1.5 mb-1">
-                    <span className="font-semibold text-sm leading-tight">{product.name}</span>
-                    {!product.isActive && (
-                      <span className="inline-flex items-center px-1.5 py-0.5 rounded text-[10px] font-bold bg-gray-200 text-gray-600 whitespace-nowrap">
-                        Inactive
-                      </span>
-                    )}
-                    {product.stock === 0 ? (
-                      <span className="inline-flex items-center px-1.5 py-0.5 rounded text-[10px] font-bold bg-red-100 text-red-700 whitespace-nowrap">
-                        <XCircle className="w-3 h-3 mr-0.5" /> Out of Stock
-                      </span>
-                    ) : product.stock < product.minStock ? (
-                      <span className="inline-flex items-center px-1.5 py-0.5 rounded text-[10px] font-bold bg-amber-100 text-amber-700 whitespace-nowrap">
-                        <AlertTriangle className="w-3 h-3 mr-0.5" /> Low Stock
-                      </span>
-                    ) : null}
-                  </div>
-
-                  {/* SKU + Company Code */}
-                  <div className="flex flex-wrap gap-3 text-[11px] text-muted-foreground font-mono mb-2">
-                    {product.sku && <span>SKU: {product.sku}</span>}
-                    {product.companyCode && (
-                      <span className="bg-slate-100 px-1.5 py-0.5 rounded border text-slate-700">
-                        CC: {product.companyCode}
-                      </span>
-                    )}
-                  </div>
-
-                  {/* Category + Commission */}
-                  <div className="flex flex-wrap gap-1.5 mb-2">
-                    <span className="inline-flex items-center px-2 py-0.5 rounded-md text-[11px] font-medium bg-slate-100 text-slate-700 border">
-                      <Tag className="w-2.5 h-2.5 mr-1" /> {product.category}
-                    </span>
-                    <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-medium bg-orange-100 text-orange-700">
-                      Commission: {product.commissionValue ?? 0}%
-                    </span>
-                  </div>
-
-                  {/* Price grid */}
-                  <div className={`grid ${showCost ? "grid-cols-4" : "grid-cols-3"} gap-1 mb-2 text-xs`}>
-                    {showCost && (
-                      <div className="bg-blue-50 rounded p-1.5 text-center">
-                        <div className="text-muted-foreground text-[10px] mb-0.5">Cost</div>
-                        <div className="text-blue-600 font-medium">{product.costPrice > 0 ? `LKR ${product.costPrice.toLocaleString()}` : "-"}</div>
-                      </div>
-                    )}
-                    <div className="bg-muted/50 rounded p-1.5 text-center">
-                      <div className="text-muted-foreground text-[10px] mb-0.5">MRP</div>
-                      <div className="font-medium">{product.mrp > 0 ? `LKR ${product.mrp.toLocaleString()}` : "-"}</div>
-                    </div>
-                    <div className="bg-orange-50 rounded p-1.5 text-center">
-                      <div className="text-muted-foreground text-[10px] mb-0.5">Discount</div>
-                      <div className="text-orange-600 font-medium">{product.discountPercent ? product.discountPercent.toFixed(2) : "0.00"}%</div>
-                    </div>
-                    <div className="bg-green-50 rounded p-1.5 text-center">
-                      <div className="text-muted-foreground text-[10px] mb-0.5">Price</div>
-                      <div className="text-green-600 font-semibold">LKR {product.sellingPrice.toLocaleString()}</div>
-                    </div>
-                  </div>
-
-                  {/* Stock + actions */}
-                  <div className="flex items-center justify-between">
-                    <span className={`text-xs font-medium ${
-                      product.stock === 0 ? "text-red-600"
-                      : product.stock < product.minStock ? "text-amber-600"
-                      : "text-muted-foreground"
-                    }`}>
-                      Stock: {product.stock} {product.unitOfMeasure}
-                    </span>
-                    <div className="flex items-center gap-1">
-                      <Button variant="ghost" size="icon" className="h-8 w-8 text-slate-500 hover:text-red-600 hover:bg-red-50"
-                        onClick={() => router.push(`/dashboard/office/wireman/products/${product.id}`)}>
-                        <Eye className="w-4 h-4" />
-                      </Button>
-                      <Button variant="ghost" size="icon" className="h-8 w-8 text-slate-500 hover:text-blue-600 hover:bg-blue-50"
-                        onClick={() => onEdit(product)}>
-                        <Edit className="w-4 h-4" />
-                      </Button>
-                      <Button variant="ghost" size="icon" className="h-8 w-8 text-slate-500 hover:text-red-600 hover:bg-red-50"
-                        onClick={() => onDelete(product)}>
-                        <Trash2 className="w-4 h-4" />
-                      </Button>
-                    </div>
-                  </div>
-                </div>
-              </div>
+              <ProductMobileCard
+                key={product.id}
+                name={product.name}
+                image={product.images?.[0]}
+                onImageClick={setLightboxImage}
+                sku={product.sku}
+                companyCode={product.companyCode}
+                isActive={product.isActive}
+                chips={[
+                  { label: product.category, tone: "primary", icon: "tag" },
+                  (product.commissionValue ?? 0) > 0 && { label: `Comm ${product.commissionValue}%`, tone: "orange" },
+                ]}
+                prices={[
+                  ...(showCost ? [{ label: "Cost", value: product.costPrice, color: "text-blue-600" }] : []),
+                  { label: "MRP", value: product.mrp },
+                  { label: "Disc", value: product.discountPercent, color: "text-orange-600", percent: true },
+                  { label: "Price", value: product.sellingPrice, color: "text-green-600" },
+                ]}
+                stock={product.stock}
+                minStock={product.minStock}
+                unit={product.unitOfMeasure}
+                selected={selectedIds.has(product.id)}
+                onToggleSelect={() => toggleOne(product.id)}
+                onOpen={(e) => handleRowOpen(e, `/dashboard/office/wireman/products/${product.id}`, (h) => router.push(h))}
+                onView={() => router.push(`/dashboard/office/wireman/products/${product.id}`)}
+                onEdit={() => onEdit(product)}
+                onDelete={() => onDelete(product)}
+              />
             ))}
-          </div>
+          </ProductCardGrid>
         )}
       </div>
 
@@ -430,7 +345,7 @@ export function ProductTable({
                             : "text-foreground"
                       }`}
                     >
-                      {product.stock}{" "}
+                      {fmtQty(product.stock)}{" "}
                       <span className="text-xs font-normal text-muted-foreground">
                         {product.unitOfMeasure}
                       </span>

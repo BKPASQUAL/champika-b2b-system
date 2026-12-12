@@ -1,5 +1,7 @@
 "use client";
 
+import { PriceHistoryMobileList } from "@/components/products/PriceHistoryMobileList";
+import { ProductAnalyticsCharts } from "@/components/products/ProductAnalyticsCharts";
 import { useState, useEffect, useMemo, use } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -41,27 +43,11 @@ import {
   ShoppingCart,
   Pencil,
 } from "lucide-react";
-import {
-  BarChart,
-  Bar,
-  XAxis,
-  YAxis,
-  CartesianGrid,
-  Tooltip,
-  Legend,
-  ResponsiveContainer,
-  LineChart,
-  PieChart,
-  Pie,
-  Cell,
-  Line,
-} from "recharts";
 import { Product, ProductFormData } from "../types";
 import { ProductDialogs } from "../_components/ProductDialogs";
 import { useCachedFetch } from "@/hooks/useCachedFetch";
 import { toast } from "sonner";
 
-const COLORS = ["#0088FE", "#00C49F", "#FFBB28", "#FF8042", "#8884D8"];
 const ITEMS_PER_PAGE = 10;
 
 // Transaction Interface
@@ -401,21 +387,29 @@ export default function ProductDetailsPage({
   return (
     <div className="space-y-6 ">
       {/* Header */}
-      <div className="flex items-center gap-4">
-        <Button variant="outline" size="icon" onClick={() => router.back()}>
-          <ArrowLeft className="h-4 w-4" />
-        </Button>
-        <div>
-          <h2 className="text-3xl font-bold tracking-tight">{product.name}</h2>
-          <div className="flex items-center gap-2 text-muted-foreground mt-1">
-            <Badge variant="outline">{product.category}</Badge>
-            <span>•</span>
-            <span className="text-sm">SKU: {product.sku}</span>
-            <span>•</span>
-            <span className="text-sm">{product.supplier}</span>
+      <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:gap-4">
+        <div className="flex items-start gap-3 sm:gap-4 min-w-0 flex-1">
+          <Button variant="outline" size="icon" className="shrink-0 mt-0.5 sm:mt-1" onClick={() => router.back()}>
+            <ArrowLeft className="h-4 w-4" />
+          </Button>
+          <div className="min-w-0 flex-1">
+            <h2 className="text-xl sm:text-2xl lg:text-3xl font-bold tracking-tight wrap-break-word leading-tight">
+              {product.name}
+            </h2>
+            <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-muted-foreground mt-1.5">
+              <Badge variant="outline">{product.category}</Badge>
+              <span className="hidden sm:inline">•</span>
+              <span className="text-xs sm:text-sm whitespace-nowrap">SKU: {product.sku}</span>
+              {product.supplier && (
+                <>
+                  <span className="hidden sm:inline">•</span>
+                  <span className="text-xs sm:text-sm w-full sm:w-auto">{product.supplier}</span>
+                </>
+              )}
+            </div>
           </div>
         </div>
-        <Button className="ml-auto" onClick={openEdit}>
+        <Button className="w-full sm:w-auto shrink-0" onClick={openEdit}>
           <Pencil className="h-4 w-4 mr-2" /> Edit Product
         </Button>
       </div>
@@ -435,14 +429,14 @@ export default function ProductDetailsPage({
       />
 
       {/* Summary Cards */}
-      <div className="grid gap-3 grid-cols-2 md:grid-cols-4">
+      <div className="grid gap-3 grid-cols-2 lg:grid-cols-4">
         <Card>
-          <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-            <CardTitle className="text-sm font-medium">Current Stock</CardTitle>
+          <CardHeader className="flex flex-row items-center justify-between gap-2 space-y-0 p-3 pb-2 sm:p-6 sm:pb-2">
+            <CardTitle className="text-xs sm:text-sm font-medium">Current Stock</CardTitle>
             <Package className="h-4 w-4 text-muted-foreground" />
           </CardHeader>
-          <CardContent>
-            <div className="text-2xl font-bold">
+          <CardContent className="p-3 pt-0 sm:p-6 sm:pt-0">
+            <div className="text-lg sm:text-2xl font-bold wrap-break-word">
               {product.stock} {product.unitOfMeasure}
             </div>
             {product.stock <= product.minStock && (
@@ -454,12 +448,12 @@ export default function ProductDetailsPage({
         </Card>
 
         <Card>
-          <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-            <CardTitle className="text-sm font-medium">Total Sold</CardTitle>
+          <CardHeader className="flex flex-row items-center justify-between gap-2 space-y-0 p-3 pb-2 sm:p-6 sm:pb-2">
+            <CardTitle className="text-xs sm:text-sm font-medium">Total Sold</CardTitle>
             <TrendingUp className="h-4 w-4 text-muted-foreground" />
           </CardHeader>
-          <CardContent>
-            <div className="text-2xl font-bold">
+          <CardContent className="p-3 pt-0 sm:p-6 sm:pt-0">
+            <div className="text-lg sm:text-2xl font-bold wrap-break-word">
               {analytics.summary.totalUnitsSold}
             </div>
             <p className="text-xs text-muted-foreground mt-1">Lifetime units</p>
@@ -467,12 +461,12 @@ export default function ProductDetailsPage({
         </Card>
 
         <Card>
-          <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-            <CardTitle className="text-sm font-medium">Total Revenue</CardTitle>
+          <CardHeader className="flex flex-row items-center justify-between gap-2 space-y-0 p-3 pb-2 sm:p-6 sm:pb-2">
+            <CardTitle className="text-xs sm:text-sm font-medium">Total Revenue</CardTitle>
             <DollarSign className="h-4 w-4 text-muted-foreground" />
           </CardHeader>
-          <CardContent>
-            <div className="text-2xl font-bold">
+          <CardContent className="p-3 pt-0 sm:p-6 sm:pt-0">
+            <div className="text-lg sm:text-2xl font-bold wrap-break-word">
               LKR {analytics.summary.totalRevenue.toLocaleString()}
             </div>
             <p className="text-xs text-muted-foreground mt-1">Lifetime sales</p>
@@ -480,12 +474,12 @@ export default function ProductDetailsPage({
         </Card>
 
         <Card>
-          <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-            <CardTitle className="text-sm font-medium">Profit Margin</CardTitle>
+          <CardHeader className="flex flex-row items-center justify-between gap-2 space-y-0 p-3 pb-2 sm:p-6 sm:pb-2">
+            <CardTitle className="text-xs sm:text-sm font-medium">Profit Margin</CardTitle>
             <BarChart3 className="h-4 w-4 text-muted-foreground" />
           </CardHeader>
-          <CardContent>
-            <div className="text-2xl font-bold text-green-600">
+          <CardContent className="p-3 pt-0 sm:p-6 sm:pt-0">
+            <div className="text-lg sm:text-2xl font-bold wrap-break-word text-green-600">
               {analytics.summary.margin.toFixed(1)}%
             </div>
             <p className="text-xs text-muted-foreground mt-1">
@@ -496,7 +490,7 @@ export default function ProductDetailsPage({
       </div>
 
       <Tabs defaultValue="history" className="space-y-4">
-        <TabsList className="w-full sm:w-auto">
+        <TabsList className="w-full sm:w-auto max-w-full overflow-x-auto justify-start">
           <TabsTrigger value="history"><span className="sm:hidden">History</span><span className="hidden sm:inline">Transaction History</span></TabsTrigger>
           <TabsTrigger value="prices"><span className="sm:hidden">Prices</span><span className="hidden sm:inline">Price History</span></TabsTrigger>
           <TabsTrigger value="suppliers">Suppliers</TabsTrigger>
@@ -884,6 +878,10 @@ export default function ProductDetailsPage({
               </CardDescription>
             </CardHeader>
             <CardContent>
+              <div className="md:hidden">
+                <PriceHistoryMobileList items={product.priceHistory} formatCurrency={formatCurrency} />
+              </div>
+              <div className="hidden md:block">
               <Table>
                 <TableHeader>
                   <TableRow>
@@ -921,147 +919,14 @@ export default function ProductDetailsPage({
                   )}
                 </TableBody>
               </Table>
+              </div>
             </CardContent>
           </Card>
         </TabsContent>
 
         {/* --- ANALYTICS TAB --- */}
         <TabsContent value="analytics" className="space-y-4">
-          <div className="grid gap-4 md:grid-cols-2">
-            {/* Price History Line Chart */}
-            <Card className="col-span-2">
-              <CardHeader>
-                <CardTitle>Price History</CardTitle>
-                <CardDescription>
-                  Cost price and selling price changes over time
-                </CardDescription>
-              </CardHeader>
-              <CardContent>
-                {priceTimeline.length < 2 ? (
-                  <div className="flex items-center justify-center h-[200px] text-muted-foreground text-sm">
-                    No price changes recorded yet.
-                  </div>
-                ) : (
-                  <ResponsiveContainer width="100%" height={260}>
-                    <LineChart data={priceTimeline}>
-                      <CartesianGrid strokeDasharray="3 3" />
-                      <XAxis dataKey="date" tick={{ fontSize: 12 }} />
-                      <YAxis tickFormatter={(v) => `LKR ${v.toLocaleString()}`} width={100} />
-                      <Tooltip formatter={(value: any) => `LKR ${Number(value).toLocaleString()}`} />
-                      <Legend />
-                      <Line type="monotone" dataKey="costPrice" name="Cost Price" stroke="#ef4444" strokeWidth={2} dot={{ r: 4 }} />
-                      <Line type="monotone" dataKey="sellingPrice" name="Selling Price" stroke="#22c55e" strokeWidth={2} dot={{ r: 4 }} />
-                      <Line type="monotone" dataKey="mrp" name="MRP" stroke="#3b82f6" strokeWidth={2} dot={{ r: 4 }} strokeDasharray="4 4" />
-                    </LineChart>
-                  </ResponsiveContainer>
-                )}
-              </CardContent>
-            </Card>
-
-            <Card className="col-span-2">
-              <CardHeader>
-                <CardTitle>Monthly Sales & Profit</CardTitle>
-                <CardDescription>
-                  Performance over the last 12 months
-                </CardDescription>
-              </CardHeader>
-              <CardContent>
-                <ResponsiveContainer width="100%" height={300}>
-                  <BarChart data={analytics.monthly}>
-                    <CartesianGrid strokeDasharray="3 3" />
-                    <XAxis dataKey="name" />
-                    <YAxis yAxisId="left" />
-                    <YAxis yAxisId="right" orientation="right" />
-                    <Tooltip />
-                    <Legend />
-                    <Bar
-                      yAxisId="left"
-                      dataKey="revenue"
-                      name="Revenue"
-                      fill="#0088FE"
-                    />
-                    <Line
-                      yAxisId="right"
-                      type="monotone"
-                      dataKey="profit"
-                      name="Profit"
-                      stroke="#00C49F"
-                      strokeWidth={2}
-                    />
-                  </BarChart>
-                </ResponsiveContainer>
-              </CardContent>
-            </Card>
-
-            <Card>
-              <CardHeader>
-                <CardTitle>Sales by Business</CardTitle>
-              </CardHeader>
-              <CardContent>
-                <ResponsiveContainer width="100%" height={300}>
-                  <PieChart>
-                    <Pie
-                      data={analytics.business}
-                      dataKey="value"
-                      nameKey="name"
-                      cx="50%"
-                      cy="50%"
-                      outerRadius={80}
-                      label={({
-                        name,
-                        percent,
-                      }: {
-                        name?: string;
-                        percent?: number;
-                      }) =>
-                        `${name ?? ""} ${((percent || 0) * 100).toFixed(0)}%`
-                      }
-                    >
-                      {analytics.business.map((_: any, index: number) => (
-                        <Cell
-                          key={`cell-${index}`}
-                          fill={COLORS[index % COLORS.length]}
-                        />
-                      ))}
-                    </Pie>
-                    <Tooltip
-                      formatter={(value: any) =>
-                        `LKR ${(Number(value) || 0).toLocaleString()}`
-                      }
-                    />
-                  </PieChart>
-                </ResponsiveContainer>
-              </CardContent>
-            </Card>
-
-            <Card>
-              <CardHeader>
-                <CardTitle>Top Selling Representatives</CardTitle>
-              </CardHeader>
-              <CardContent>
-                <ResponsiveContainer width="100%" height={300}>
-                  <BarChart data={analytics.reps} layout="vertical">
-                    <CartesianGrid strokeDasharray="3 3" />
-                    <XAxis type="number" hide />
-                    <YAxis dataKey="name" type="category" width={100} />
-                    <Tooltip
-                      formatter={(value: any) =>
-                        `LKR ${(Number(value) || 0).toLocaleString()}`
-                      }
-                    />
-                    <Bar dataKey="value" fill="#8884d8" name="Revenue">
-                      {analytics.reps.map((_: any, index: number) => (
-                        <Cell
-                          key={`cell-${index}`}
-                          fill={COLORS[index % COLORS.length]}
-                        />
-                      ))}
-                    </Bar>
-                  </BarChart>
-                </ResponsiveContainer>
-              </CardContent>
-            </Card>
-          </div>
+          <ProductAnalyticsCharts priceTimeline={priceTimeline} analytics={analytics} businessTitle="Sales by Business" />
         </TabsContent>
 
         {/* --- DETAILS TAB --- */}
@@ -1155,6 +1020,10 @@ export default function ProductDetailsPage({
                 </CardDescription>
               </CardHeader>
               <CardContent>
+                <div className="md:hidden">
+                  <PriceHistoryMobileList items={product.priceHistory} formatCurrency={formatCurrency} />
+                </div>
+                <div className="hidden md:block">
                 <Table>
                   <TableHeader>
                     <TableRow>
@@ -1187,6 +1056,7 @@ export default function ProductDetailsPage({
                     ))}
                   </TableBody>
                 </Table>
+                </div>
               </CardContent>
             </Card>
           )}
@@ -1196,7 +1066,7 @@ export default function ProductDetailsPage({
         <TabsContent value="suppliers" className="space-y-4">
           <div className="grid gap-4 md:grid-cols-3">
             {/* Primary Supplier Info */}
-            <Card className="md:col-span-1">
+            <Card className="min-w-0 md:col-span-1">
               <CardHeader>
                 <CardTitle className="text-lg">Primary Supplier</CardTitle>
                 <CardDescription>Default supplier configured for this product</CardDescription>
@@ -1222,7 +1092,7 @@ export default function ProductDetailsPage({
             </Card>
 
             {/* Add Secondary Supplier Form */}
-            <Card className="md:col-span-2">
+            <Card className="min-w-0 md:col-span-2">
               <CardHeader>
                 <CardTitle className="text-lg">Add Secondary Supplier</CardTitle>
                 <CardDescription>Associate an additional supplier with this product</CardDescription>
@@ -1288,12 +1158,70 @@ export default function ProductDetailsPage({
             </Card>
 
             {/* Secondary Suppliers Table */}
-            <Card className="col-span-3">
+            <Card className="min-w-0 md:col-span-3">
               <CardHeader>
                 <CardTitle className="text-lg">Associated Secondary Suppliers</CardTitle>
                 <CardDescription>Other suppliers who can provide this product</CardDescription>
               </CardHeader>
               <CardContent>
+                {/* Mobile cards */}
+                    <div className="md:hidden space-y-2">
+                      {secondarySuppliers.length === 0 ? (
+                        <div className="text-center py-6 px-3 text-sm text-muted-foreground border-2 border-dashed rounded-lg">
+                          No secondary suppliers associated with this product yet.
+                        </div>
+                      ) : (
+                        secondarySuppliers.map((ss) => (
+                          <div key={ss.supplierId} className="border rounded-lg p-3 space-y-2 bg-white">
+                            <div className="flex items-start justify-between gap-2">
+                              <div className="min-w-0">
+                                <div className="font-medium text-sm wrap-break-word">{ss.name}</div>
+                                <div className="font-mono text-[11px] text-muted-foreground">{ss.supplierCode}</div>
+                              </div>
+                              <span
+                                className={`shrink-0 inline-flex items-center rounded-full px-2 py-0.5 text-xs font-medium ${
+                                  ss.status === "Active"
+                                    ? "bg-green-50 text-green-700 ring-1 ring-inset ring-green-600/20"
+                                    : "bg-red-50 text-red-700 ring-1 ring-inset ring-red-600/20"
+                                }`}
+                              >
+                                {ss.status}
+                              </span>
+                            </div>
+                            <div className="grid grid-cols-2 gap-2 text-xs">
+                              <div>
+                                <div className="text-muted-foreground">Cost Price</div>
+                                <div className="font-mono font-medium">
+                                  {ss.costPrice !== null && ss.costPrice !== undefined ? formatCurrency(ss.costPrice) : <span className="text-muted-foreground italic font-sans font-normal">No override</span>}
+                                </div>
+                              </div>
+                              <div>
+                                <div className="text-muted-foreground">Commission</div>
+                                <div className="font-medium text-orange-600">
+                                  {ss.commissionValue !== null && ss.commissionValue !== undefined ? `${ss.commissionValue}%` : <span className="text-muted-foreground italic font-normal">No override</span>}
+                                </div>
+                              </div>
+                            </div>
+                            <div className="flex items-end justify-between gap-2 pt-2 border-t">
+                              <div className="text-xs text-muted-foreground min-w-0">
+                                <div className="truncate">{ss.phone || "—"}</div>
+                                <div className="truncate">{ss.email || "—"}</div>
+                              </div>
+                              <Button
+                                variant="outline"
+                                size="sm"
+                                className="shrink-0 h-8 text-red-600 border-red-200 hover:bg-red-50 hover:text-red-700"
+                                onClick={() => handleRemoveSecondarySupplier(ss.supplierId)}
+                              >
+                                Remove
+                              </Button>
+                            </div>
+                          </div>
+                        ))
+                      )}
+                    </div>
+
+                    <div className="hidden md:block">
                 <Table>
                   <TableHeader>
                     <TableRow>
@@ -1354,6 +1282,7 @@ export default function ProductDetailsPage({
                     )}
                   </TableBody>
                 </Table>
+                </div>
               </CardContent>
             </Card>
           </div>

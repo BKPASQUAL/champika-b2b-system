@@ -50,10 +50,10 @@ export function ProductHeader({
           Manage products and inventory for Champika B2B
         </p>
       </div>
-      <div className="flex items-center gap-2">
+      <div className="grid grid-cols-2 gap-2 w-full sm:flex sm:w-auto sm:items-center">
         <DropdownMenu>
           <DropdownMenuTrigger asChild>
-            <Button variant="outline" className="shadow-sm">
+            <Button variant="outline" className="w-full sm:w-auto shadow-sm">
               <Download className="w-4 h-4 mr-2 text-blue-600" /> Generate Report
             </Button>
           </DropdownMenuTrigger>
@@ -94,7 +94,7 @@ export function ProductHeader({
           </DropdownMenuContent>
         </DropdownMenu>
 
-        <Button onClick={onAddClick}>
+        <Button onClick={onAddClick} className="w-full sm:w-auto">
           <Plus className="w-4 h-4 mr-2" /> Add New Product
         </Button>
       </div>

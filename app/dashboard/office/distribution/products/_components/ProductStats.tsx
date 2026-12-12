@@ -35,7 +35,7 @@ export function ProductStats({ products }: ProductStatsProps) {
         <CardContent className="px-3 pb-3 sm:px-6 sm:pb-6">
           <div className="font-bold text-blue-600 leading-tight">
             <span className="text-[10px] font-semibold tracking-wide">LKR</span>
-            <div className="text-sm sm:text-xl break-all leading-tight">{totalCostValue.toLocaleString()}</div>
+            <div className="text-base sm:text-xl break-all leading-tight tabular-nums">{totalCostValue.toLocaleString(undefined, { maximumFractionDigits: 2 })}</div>
           </div>
           <p className="text-xs text-muted-foreground mt-1">Acquisition cost</p>
         </CardContent>

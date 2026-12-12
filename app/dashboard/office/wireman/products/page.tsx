@@ -397,8 +397,8 @@ export default function WiremanProductsPage() {
         </div>
       )}
 
-      <Card className="border-red-100">
-        <CardHeader>
+      <Card className="min-w-0 overflow-hidden border-red-100">
+        <CardHeader className="p-3 sm:p-6">
           <ProductFilters
             searchQuery={searchQuery}
             setSearchQuery={setSearchQuery}

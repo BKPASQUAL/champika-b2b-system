@@ -36,7 +36,7 @@ export function ProductFilters({
   onToggleCost,
 }: ProductFiltersProps) {
   return (
-    <div className="flex flex-col md:flex-row gap-4 p-4">
+    <div className="flex flex-col md:flex-row gap-3 md:gap-4 md:p-4">
       <div className="relative flex-1">
         <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
         <Input
@@ -46,9 +46,9 @@ export function ProductFilters({
           className="pl-9"
         />
       </div>
-      <div className="flex items-center gap-2">
+      <div className="grid grid-cols-2 gap-2 w-full md:flex md:w-auto md:items-center">
         <Select value={categoryFilter} onValueChange={setCategoryFilter}>
-          <SelectTrigger className="w-[180px]">
+          <SelectTrigger className="w-full md:w-[160px]">
             <SelectValue placeholder="Category" />
           </SelectTrigger>
           <SelectContent>
@@ -61,7 +61,7 @@ export function ProductFilters({
         </Select>
 
         <Select value={stockFilter} onValueChange={setStockFilter}>
-          <SelectTrigger className="w-[180px]">
+          <SelectTrigger className="w-full md:w-[160px]">
             <SelectValue placeholder="Stock Status" />
           </SelectTrigger>
           <SelectContent>
@@ -71,7 +71,7 @@ export function ProductFilters({
             <SelectItem value="out-of-stock">Out of Stock</SelectItem>
           </SelectContent>
         </Select>
-        <Button variant="outline" size="sm" onClick={onToggleCost} className="gap-1.5 text-xs h-9 shrink-0">
+        <Button variant="outline" size="sm" onClick={onToggleCost} className="gap-1.5 text-xs h-9 w-full md:w-auto shrink-0 col-span-2">
           {showCost ? <EyeOff className="w-3.5 h-3.5" /> : <Eye className="w-3.5 h-3.5" />}
           {showCost ? "Hide Cost" : "Show Cost"}
         </Button>
