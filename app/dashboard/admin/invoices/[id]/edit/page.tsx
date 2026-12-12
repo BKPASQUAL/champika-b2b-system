@@ -36,6 +36,7 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
+import { MrpDiscountInput } from "@/components/ui/mrp-discount-input";
 import { Label } from "@/components/ui/label";
 import {
   Command,
@@ -884,7 +885,19 @@ export default function EditInvoicePage({
               </div>
 
               {/* Price & Discount */}
-              <div className="grid grid-cols-3 gap-4">
+              <div className="grid grid-cols-5 gap-4">
+                <div className="space-y-2">
+                  <Label>MRP</Label>
+                  <Input value={currentItem.mrp || "-"} disabled className="bg-muted" />
+                </div>
+                <div className="space-y-2">
+                  <Label>MRP Disc %</Label>
+                  <MrpDiscountInput
+                    mrp={currentItem.mrp || 0}
+                    unitPrice={currentItem.unitPrice || 0}
+                    onUnitPriceChange={(v) => setCurrentItem((c: any) => ({ ...c, unitPrice: v }))}
+                  />
+                </div>
                 <div className="space-y-2">
                   <Label>Unit Price</Label>
                   <Input

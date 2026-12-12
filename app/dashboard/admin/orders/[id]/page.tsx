@@ -42,6 +42,7 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
+import { MrpDiscountInput } from "@/components/ui/mrp-discount-input";
 import { Label } from "@/components/ui/label";
 import { Separator } from "@/components/ui/separator";
 import {
@@ -113,6 +114,7 @@ interface OrderItem {
   name: string;
   unit: string;
   price: number;
+  mrp?: number;
   sellingPrice: number;
   costPrice: number;
   qty: number;
@@ -377,7 +379,7 @@ export default function ViewOrderPage({
       quantity: String(item.qty),
       freeQuantity: String(item.free),
       unit: item.unit,
-      mrp: product?.mrp || 0,
+      mrp: product?.mrp || item.mrp || 0,
       unitPrice: item.price,
       costPrice: item.costPrice ?? product?.cost_price ?? 0,
       discountPercent: String(item.discountPercent),
@@ -1191,7 +1193,7 @@ export default function ViewOrderPage({
                 </div>
 
                 {/* MRP / Unit Price / Cost / Discount / Total / Profit */}
-                <div className="grid grid-cols-3 gap-4">
+                <div className="grid grid-cols-4 gap-4">
                   <div className="space-y-2">
                     <Label>MRP</Label>
                     <Input
@@ -1203,6 +1205,14 @@ export default function ViewOrderPage({
                       onKeyDown={handleKeyDown}
                       placeholder="0.00"
                       disabled={!currentItem.productId}
+                    />
+                  </div>
+                  <div className="space-y-2">
+                    <Label>MRP Disc %</Label>
+                    <MrpDiscountInput
+                      mrp={currentItem.mrp || 0}
+                      unitPrice={currentItem.unitPrice || 0}
+                      onUnitPriceChange={(v) => setCurrentItem((c: any) => ({ ...c, unitPrice: v }))}
                     />
                   </div>
                   <div className="space-y-2">

@@ -56,6 +56,7 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
+import { MrpDiscountInput } from "@/components/ui/mrp-discount-input";
 import { Label } from "@/components/ui/label";
 import {
   Command,
@@ -897,10 +898,18 @@ export default function OrangeEditInvoicePage({
                 </div>
               </div>
 
-              <div className="grid grid-cols-4 gap-4">
+              <div className="grid grid-cols-5 gap-4">
                 <div className="space-y-2">
                   <Label>MRP</Label>
                   <Input type="number" value={currentItem.mrp || ""} onChange={(e) => setCurrentItem({ ...currentItem, mrp: e.target.value === "" ? "" : Number(e.target.value) })} onKeyDown={handleKeyDown} placeholder="0.00" disabled={!currentItem.productId || isReadOnly} />
+                </div>
+                <div className="space-y-2">
+                  <Label>MRP Disc %</Label>
+                  <MrpDiscountInput
+                    mrp={currentItem.mrp || 0}
+                    unitPrice={currentItem.unitPrice || 0}
+                    onUnitPriceChange={(v) => setCurrentItem((c: any) => ({ ...c, unitPrice: v }))}
+                  />
                 </div>
                 <div className="space-y-2">
                   <Label>Unit Price</Label>
