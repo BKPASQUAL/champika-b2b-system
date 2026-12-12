@@ -21,9 +21,22 @@ interface Props {
   invoiceNo: string;
   orderStatus: string;
   onSuccess: () => void;
+  /** Extra classes for the trigger button (e.g. to fit a button grid) */
+  className?: string;
+  /** Label: shown from sm up by default; pass a class to change that */
+  labelClassName?: string;
+  label?: string;
 }
 
-export function CancelInvoiceButton({ id, invoiceNo, orderStatus, onSuccess }: Props) {
+export function CancelInvoiceButton({
+  id,
+  invoiceNo,
+  orderStatus,
+  onSuccess,
+  className,
+  labelClassName = "hidden sm:inline",
+  label = "Cancel Invoice",
+}: Props) {
   const [isAdmin, setIsAdmin] = useState(false);
   const [open, setOpen] = useState(false);
   const [reason, setReason] = useState("");
@@ -66,10 +79,10 @@ export function CancelInvoiceButton({ id, invoiceNo, orderStatus, onSuccess }: P
         variant="outline"
         size="sm"
         onClick={() => setOpen(true)}
-        className="bg-background text-orange-600 border-orange-200 hover:bg-orange-50 hover:text-orange-700"
+        className={`bg-background text-orange-600 border-orange-200 hover:bg-orange-50 hover:text-orange-700 ${className || ""}`}
       >
         <XCircle className="w-4 h-4 sm:mr-2" />
-        <span className="hidden sm:inline">Cancel Invoice</span>
+        <span className={labelClassName}>{label}</span>
       </Button>
 
       <AlertDialog open={open} onOpenChange={setOpen}>

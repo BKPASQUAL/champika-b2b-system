@@ -49,6 +49,8 @@ export interface ItemChange {
   unit: string;
   returnType?: string;
   price?: number;
+  /** Unit price before the change (logged when only the price was edited too) */
+  oldPrice?: number;
   oldTotal?: number;
   oldDiscount?: number;
   newDiscount?: number;
@@ -93,7 +95,8 @@ export function buildRestore(
         : undefined);
     if (existing) {
       const discountPercent = c.oldDiscount ?? existing.discountPercent ?? 0;
-      const gross = existing.price * c.oldQty;
+      const oldPrice = c.type === "changed" && c.oldPrice != null ? c.oldPrice : existing.price;
+      const gross = oldPrice * c.oldQty;
       const total = c.oldTotal || gross - (gross * discountPercent) / 100;
       return {
         items: items.map((i) =>
@@ -102,6 +105,7 @@ export function buildRestore(
                 ...i,
                 qty: c.oldQty,
                 free: c.oldFree,
+                price: oldPrice,
                 discountPercent,
                 discountAmount: Math.max(0, gross - total),
                 total,
@@ -230,6 +234,17 @@ export function ItemChangesCard({
     added: c.type === "added",
   });
 
+  // "Changed" rows: name what actually changed
+  const priceChanged = (c: ItemChange) =>
+    c.type === "changed" && c.oldPrice != null && Math.abs((c.oldPrice || 0) - (c.price || 0)) > 0.005;
+  const changedLabel = (c: ItemChange) => {
+    if (c.type !== "changed") return TYPE_LABEL[c.type];
+    if (c.oldQty !== c.newQty || c.oldFree !== c.newFree) return "Qty Changed";
+    if (priceChanged(c)) return "Price Changed";
+    if (Math.abs((c.oldDiscount ?? 0) - (c.newDiscount ?? 0)) > 0.01) return "Disc Changed";
+    return "Changed";
+  };
+
   const typeBadge = (c: ItemChange) => {
     const { removed, added } = kindOf(c);
     return (
@@ -243,12 +258,25 @@ export function ItemChangesCard({
             : "bg-amber-50 text-amber-700 border-amber-200"
         )}
       >
-        {TYPE_LABEL[c.type]}
+        {changedLabel(c)}
       </span>
     );
   };
 
-  const discountNote = (c: ItemChange) => {
+  const discountNote = (c: ItemChange) => (
+    <>
+      {priceChanged(c) && (
+        <div className="text-[10px] mt-1 whitespace-nowrap">
+          <span className="text-slate-400 line-through">Rs {(c.oldPrice || 0).toFixed(2)}</span>
+          <span className="mx-1 text-slate-400">→</span>
+          <span className="font-bold text-blue-700">Rs {(c.price || 0).toFixed(2)}</span>
+        </div>
+      )}
+      {discountOnly(c)}
+    </>
+  );
+
+  const discountOnly = (c: ItemChange) => {
     const od = c.oldDiscount ?? 0;
     const nd = c.newDiscount ?? 0;
     if (c.type === "added" && nd > 0)

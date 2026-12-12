@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import React, { useState, useEffect, use } from "react";
 import { useOrderLock } from "@/hooks/useOrderLock";
 import { useRouter } from "next/navigation";
@@ -24,6 +25,8 @@ import {
   XCircle,
   Undo2,
   PackagePlus,
+  UserRound,
+  ReceiptText,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
@@ -65,6 +68,8 @@ import {
   DialogFooter,
   DialogDescription,
 } from "@/components/ui/dialog";
+import { PayToLorryOrderNotice } from "@/components/PayToLorryOrderNotice";
+import { CustomerDueInvoicesCard } from "@/components/CustomerDueInvoicesCard";
 import { toast } from "sonner";
 import { cn } from "@/lib/utils";
 import {
@@ -1459,6 +1464,19 @@ export default function ProcessOrderPage({
                   {order.customer?.name}
                 </span>
               </div>
+              {/* Quick links: customer profile (due bills, history) and this bill */}
+              <div className="grid grid-cols-2 gap-2">
+                <Button variant="outline" size="sm" className="h-9" asChild disabled={!order.customerId}>
+                  <Link href={`${"/dashboard/admin"}/customers/${order.customerId}`}>
+                    <UserRound className="w-4 h-4 mr-1.5" /> View Customer
+                  </Link>
+                </Button>
+                <Button variant="outline" size="sm" className="h-9" asChild disabled={!order.invoiceId}>
+                  <Link href={`${"/dashboard/admin"}/invoices/${order.invoiceId}`}>
+                    <ReceiptText className="w-4 h-4 mr-1.5" /> View Bill
+                  </Link>
+                </Button>
+              </div>
               <Separator />
               <div className="space-y-3 text-sm">
                 <div className="flex items-start gap-3">
@@ -1525,6 +1543,12 @@ export default function ProcessOrderPage({
               </CardFooter>
             )}
           </Card>
+
+          {/* Overdue unlock used for this bill: rep's reason / message */}
+          <PayToLorryOrderNotice customerId={order.customerId} invoiceId={order.invoiceId} />
+
+          {/* Customer's other unpaid bills */}
+          <CustomerDueInvoicesCard customerId={order.customerId} excludeInvoiceNo={order.invoiceNo} />
         </div>
       </div>
 

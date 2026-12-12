@@ -301,9 +301,9 @@ export default function WiremanViewInvoicePage({
     <div className="bg-muted/40">
       <div className="mx-auto space-y-8">
         {/* --- Top Header Section --- */}
-        <div className="flex flex-col md:flex-row md:items-start justify-between gap-6">
+        <div className="flex flex-col xl:flex-row xl:items-start justify-between gap-3 xl:gap-6">
           <div className="space-y-1">
-            <div className="flex items-center gap-3">
+            <div className="flex items-center gap-2 sm:gap-3 flex-wrap">
               <Button
                 variant="outline"
                 size="icon"
@@ -329,7 +329,7 @@ export default function WiremanViewInvoicePage({
                 </Badge>
               )}
             </div>
-            <p className="text-sm text-muted-foreground ml-11">
+            <p className="text-xs sm:text-sm text-muted-foreground ml-10 sm:ml-11">
               Invoice Date:{" "}
               {new Date(invoice.date).toLocaleDateString(undefined, {
                 weekday: "long",
@@ -340,7 +340,7 @@ export default function WiremanViewInvoicePage({
             </p>
           </div>
 
-          <div className="flex items-center gap-2 ml-11 md:ml-0">
+          <div className="grid grid-cols-3 sm:grid-cols-4 gap-2 xl:flex xl:flex-wrap xl:items-center xl:justify-end [&>button]:w-full [&>button]:h-auto [&>button]:min-h-9 [&>button]:px-2 [&>button]:py-1.5 [&>button]:whitespace-normal [&>button]:text-center [&>button]:leading-tight [&>button]:text-xs sm:[&>button]:text-sm xl:[&>button]:w-auto xl:[&>button]:px-3">
             {/* Refresh Button */}
             <Button
               variant="outline"

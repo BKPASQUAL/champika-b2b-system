@@ -336,9 +336,9 @@ export default function DistributionViewInvoicePage({
     <div className="bg-muted/40 p-3 md:p-4 lg:p-0">
       <div className="mx-auto space-y-4">
         {/* --- Top Header Section --- */}
-        <div className="flex flex-col md:flex-row md:items-start justify-between gap-3 md:gap-4">
+        <div className="flex flex-col xl:flex-row xl:items-start justify-between gap-3 xl:gap-4">
           <div className="space-y-1">
-            <div className="flex items-center gap-3 flex-wrap">
+            <div className="flex items-center gap-2 sm:gap-3 flex-wrap">
               <Button
                 variant="outline"
                 size="icon"
@@ -353,12 +353,12 @@ export default function DistributionViewInvoicePage({
               >
                 <ArrowLeft className="w-4 h-4" />
               </Button>
-              <h1 className="text-2xl font-bold tracking-tight text-foreground">
+              <h1 className="text-xl sm:text-2xl font-bold tracking-tight text-foreground">
                 Invoice {invoice.invoiceNo}
               </h1>
               {renderOrderStatusBadge(invoice.orderStatus || "Pending")}
             </div>
-            <p className="text-sm text-muted-foreground ml-11">
+            <p className="text-xs sm:text-sm text-muted-foreground ml-10 sm:ml-11">
               Created on{" "}
               {new Date(invoice.date).toLocaleDateString(undefined, {
                 weekday: "long",
@@ -369,17 +369,17 @@ export default function DistributionViewInvoicePage({
             </p>
           </div>
 
-          <div className="flex items-center gap-2 flex-wrap ml-11 md:ml-0">
+          <div className="grid grid-cols-4 gap-2 xl:flex xl:flex-wrap xl:items-center xl:justify-end [&>button]:w-full xl:[&>button]:w-auto">
             {/* Refresh Button */}
             <Button
               variant="outline"
               size="sm"
-              className="bg-background"
+              className={`bg-background h-auto min-h-9 flex-col gap-1 px-1 py-2 text-[11px] leading-none sm:flex-row sm:gap-0 sm:px-3 sm:text-sm`}
               onClick={() => { fetchInvoice(true); fetchReturns(); }}
               disabled={refreshing}
             >
-              <RefreshCw className={`w-4 h-4 md:mr-2 text-muted-foreground ${refreshing ? "animate-spin" : ""}`} />
-              <span className="hidden md:inline">{refreshing ? "Refreshing…" : "Refresh"}</span>
+              <RefreshCw className={`w-4 h-4 sm:mr-2 text-muted-foreground ${refreshing ? "animate-spin" : ""}`} />
+              <span className="truncate max-w-full">{refreshing ? "Refreshing…" : "Refresh"}</span>
             </Button>
 
             {/* History Sheet */}
@@ -389,9 +389,9 @@ export default function DistributionViewInvoicePage({
                   variant="outline"
                   size="sm"
                   onClick={fetchHistory}
-                  className="bg-background"
+                  className={`bg-background h-auto min-h-9 flex-col gap-1 px-1 py-2 text-[11px] leading-none sm:flex-row sm:gap-0 sm:px-3 sm:text-sm`}
                 >
-                  <History className="w-4 h-4 mr-2 text-muted-foreground" />
+                  <History className="w-4 h-4 sm:mr-2 text-muted-foreground" />
                   History
                 </Button>
               </SheetTrigger>
@@ -443,11 +443,11 @@ export default function DistributionViewInvoicePage({
             <Button
               variant="outline"
               size="sm"
-              className="bg-background"
+              className={`bg-background h-auto min-h-9 flex-col gap-1 px-1 py-2 text-[11px] leading-none sm:flex-row sm:gap-0 sm:px-3 sm:text-sm`}
               onClick={() => downloadInvoice(id)}
             >
-              <Download className="w-4 h-4 md:mr-2 text-muted-foreground" />
-              <span className="hidden md:inline">Download</span>
+              <Download className="w-4 h-4 sm:mr-2 text-muted-foreground" />
+              <span className="truncate max-w-full">Download</span>
             </Button>
 
             {/* Print Button — choose Normal price or MRP format */}
@@ -456,7 +456,7 @@ export default function DistributionViewInvoicePage({
                 <Button
                   variant="outline"
                   size="sm"
-                  className="bg-background"
+                  className={`bg-background h-auto min-h-9 flex-col gap-1 px-1 py-2 text-[11px] leading-none sm:flex-row sm:gap-0 sm:px-3 sm:text-sm`}
                   disabled={!["Loading", "In Transit", "Delivered"].includes(invoice.orderStatus)}
                   title={
                     !["Loading", "In Transit", "Delivered"].includes(invoice.orderStatus)
@@ -464,9 +464,9 @@ export default function DistributionViewInvoicePage({
                       : undefined
                   }
                 >
-                  <Printer className="w-4 h-4 md:mr-2 text-muted-foreground" />
-                  <span className="hidden md:inline">Print</span>
-                  <ChevronDown className="w-3 h-3 ml-1 text-muted-foreground" />
+                  <Printer className="w-4 h-4 sm:mr-2 text-muted-foreground" />
+                  <span className="truncate max-w-full">Print</span>
+                  <ChevronDown className="hidden sm:block w-3 h-3 ml-1 text-muted-foreground" />
                 </Button>
               </DropdownMenuTrigger>
               <DropdownMenuContent align="end">
@@ -483,16 +483,16 @@ export default function DistributionViewInvoicePage({
             <Button
               variant="outline"
               size="sm"
-              className="bg-green-50 border-green-200 text-green-700 hover:bg-green-100 hover:text-green-800 cursor-pointer"
+              className="h-auto min-h-9 flex-col gap-1 px-1 py-2 text-[11px] leading-none sm:flex-row sm:gap-0 sm:px-3 sm:text-sm bg-green-50 border-green-200 text-green-700 hover:bg-green-100 hover:text-green-800 cursor-pointer"
               onClick={handleSharePdf}
               disabled={sharing}
             >
               {sharing ? (
-                <Loader2 className="w-4 h-4 md:mr-2 animate-spin" />
+                <Loader2 className="w-4 h-4 sm:mr-2 animate-spin" />
               ) : (
-                <Share2 className="w-4 h-4 md:mr-2" />
+                <Share2 className="w-4 h-4 sm:mr-2" />
               )}
-              <span className="hidden md:inline">{sharing ? "Sharing…" : "Share"}</span>
+              <span className="truncate max-w-full">{sharing ? "Sharing…" : "Share"}</span>
             </Button>
 
             <CancelInvoiceButton
@@ -500,18 +500,22 @@ export default function DistributionViewInvoicePage({
               invoiceNo={invoice?.invoiceNo || ""}
               orderStatus={invoice?.orderStatus || ""}
               onSuccess={() => { fetchInvoice(true); fetchReturns(); }}
+              className="w-full xl:w-auto h-auto min-h-9 flex-col gap-1 px-1 py-2 text-[11px] leading-none sm:flex-row sm:gap-0 sm:px-3 sm:text-sm"
+              labelClassName="truncate max-w-full"
+              label="Cancel"
             />
 
             <Button
               size="sm"
+              className="h-auto min-h-9 flex-col gap-1 px-1 py-2 text-[11px] leading-none sm:flex-row sm:gap-0 sm:px-3 sm:text-sm"
               onClick={() =>
                 router.push(
                   `/dashboard/office/distribution/invoices/${id}/edit`
                 )
               }
             >
-              <Edit className="w-4 h-4 md:mr-2" />
-              <span className="hidden md:inline">Edit Invoice</span>
+              <Edit className="w-4 h-4 sm:mr-2" />
+              <span className="truncate max-w-full"><span className="sm:hidden">Edit</span><span className="hidden sm:inline">Edit Invoice</span></span>
             </Button>
           </div>
         </div>
