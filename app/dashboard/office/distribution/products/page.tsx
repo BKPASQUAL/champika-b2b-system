@@ -67,7 +67,7 @@ export default function ProductsPage() {
   const [sortField, setSortField] = useState<SortField>("name");
   const [sortOrder, setSortOrder] = useState<SortOrder>("asc");
   const [currentPage, setCurrentPage] = useState(1);
-  const itemsPerPage = 7;
+  const itemsPerPage = 10;
 
   // Remember search / filters / sort / page for this tab, so opening a product and
   // pressing Back returns to the same results.
@@ -365,7 +365,7 @@ export default function ProductsPage() {
   };
 
   return (
-    <div ref={pageRootRef} className="space-y-6">
+    <div ref={pageRootRef} className="space-y-4">
       <ProductHeader
         onAddClick={() => {
           resetForm();
@@ -455,8 +455,8 @@ export default function ProductsPage() {
         </div>
       )}
 
-      <Card className="min-w-0 overflow-hidden">
-        <CardHeader className="p-3 sm:p-6">
+      <Card className="min-w-0 overflow-hidden gap-0 py-0">
+        <CardHeader className="p-3 sm:px-4 sm:py-3 border-b [.border-b]:pb-3">
           <ProductFilters
             searchQuery={searchQuery}
             setSearchQuery={setSearchQuery}

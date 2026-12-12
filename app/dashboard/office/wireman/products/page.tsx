@@ -85,7 +85,7 @@ export default function WiremanProductsPage() {
     }
     setListRestored(true);
   }, []);
-  const itemsPerPage = 7;
+  const itemsPerPage = 10;
 
   // Dialogs
   const [isAddDialogOpen, setIsAddDialogOpen] = useState(false);
@@ -350,7 +350,7 @@ export default function WiremanProductsPage() {
   };
 
   return (
-    <div ref={pageRootRef} className="space-y-6">
+    <div ref={pageRootRef} className="space-y-4">
       <ProductHeader
         onAddClick={() => {
           resetForm();
@@ -397,8 +397,8 @@ export default function WiremanProductsPage() {
         </div>
       )}
 
-      <Card className="min-w-0 overflow-hidden border-red-100">
-        <CardHeader className="p-3 sm:p-6">
+      <Card className="min-w-0 overflow-hidden gap-0 py-0 border-red-100">
+        <CardHeader className="p-3 sm:px-4 sm:py-3 border-b [.border-b]:pb-3">
           <ProductFilters
             searchQuery={searchQuery}
             setSearchQuery={setSearchQuery}

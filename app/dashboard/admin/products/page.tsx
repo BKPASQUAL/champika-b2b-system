@@ -116,7 +116,7 @@ export default function ProductsPage() {
     }
     setListRestored(true);
   }, []);
-  const itemsPerPage = 7;
+  const itemsPerPage = 10;
 
   // Dialogs
   const [isAddDialogOpen, setIsAddDialogOpen] = useState(false);
@@ -357,7 +357,7 @@ export default function ProductsPage() {
   };
 
   return (
-    <div ref={pageRootRef} className="space-y-6">
+    <div ref={pageRootRef} className="space-y-4">
       <ProductHeader
         onAddClick={() => {
           resetForm();
@@ -399,8 +399,8 @@ export default function ProductsPage() {
       />
       <ProductStats products={products} />
 
-      <Card className="min-w-0 overflow-hidden">
-        <CardHeader className="p-3 sm:p-6">
+      <Card className="min-w-0 overflow-hidden gap-0 py-0">
+        <CardHeader className="p-3 sm:px-4 sm:py-3 border-b [.border-b]:pb-3">
           <ProductFilters
             searchQuery={searchQuery}
             setSearchQuery={setSearchQuery}
