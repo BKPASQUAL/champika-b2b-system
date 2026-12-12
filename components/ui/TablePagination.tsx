@@ -1,4 +1,7 @@
 // components/ui/TablePagination.tsx
+"use client";
+
+import { useRef } from "react";
 import { ChevronLeft, ChevronRight } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import {
@@ -27,6 +30,27 @@ export function TablePagination({
   itemsPerPage,
   onItemsPerPageChange,
 }: TablePaginationProps) {
+  const rootRef = useRef<HTMLDivElement>(null);
+
+  // Change page, then bring the top of the list back into view. On phones the
+  // buttons sit at the very bottom, so without this the new page started with
+  // the user still looking at the pagination bar.
+  const goTo = (page: number) => {
+    onPageChange(page);
+    const el = rootRef.current;
+    if (!el) return;
+    const listTop =
+      (el.closest("[data-slot='card']") as HTMLElement | null) ?? el.parentElement;
+    if (!listTop) return;
+    requestAnimationFrame(() => {
+      // Only scroll when the list top is out of view (above the sticky top bar)
+      if (listTop.getBoundingClientRect().top < 72) {
+        listTop.style.scrollMarginTop = "72px";
+        listTop.scrollIntoView({ behavior: "smooth", block: "start" });
+      }
+    });
+  };
+
   if (totalPages <= 1 && !onItemsPerPageChange) return null;
 
   const pages: (number | "ellipsis")[] = [];
@@ -51,7 +75,7 @@ export function TablePagination({
       : `Page ${currentPage} of ${totalPages}`;
 
   return (
-    <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between px-4 py-3 border-t">
+    <div ref={rootRef} className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between px-4 py-3 border-t">
       <div className="flex flex-wrap items-center gap-3 text-xs text-muted-foreground text-center sm:text-left justify-center sm:justify-start">
         <span>{showingText}</span>
         {onItemsPerPageChange && itemsPerPage !== undefined && (
@@ -83,9 +107,9 @@ export function TablePagination({
           <Button
             variant="outline"
             size="sm"
-            onClick={() => onPageChange(currentPage - 1)}
+            onClick={() => goTo(currentPage - 1)}
             disabled={currentPage === 1}
-            className="h-8 px-2"
+            className="h-9 px-3 sm:h-8 sm:px-2"
           >
             <ChevronLeft className="h-4 w-4" />
             <span className="hidden sm:inline ml-1">Previous</span>
@@ -104,8 +128,8 @@ export function TablePagination({
                 key={page}
                 variant={currentPage === page ? "default" : "outline"}
                 size="sm"
-                className="h-8 w-8 p-0 text-xs"
-                onClick={() => onPageChange(page)}
+                className="h-9 w-9 sm:h-8 sm:w-8 p-0 text-xs"
+                onClick={() => goTo(page)}
               >
                 {page}
               </Button>
@@ -115,9 +139,9 @@ export function TablePagination({
           <Button
             variant="outline"
             size="sm"
-            onClick={() => onPageChange(currentPage + 1)}
+            onClick={() => goTo(currentPage + 1)}
             disabled={currentPage === totalPages}
-            className="h-8 px-2"
+            className="h-9 px-3 sm:h-8 sm:px-2"
           >
             <span className="hidden sm:inline mr-1">Next</span>
             <ChevronRight className="h-4 w-4" />
