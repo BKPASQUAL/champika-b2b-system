@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import React, { useState, useEffect, use } from "react";
 import { useRouter } from "next/navigation";
 import {
@@ -297,7 +298,7 @@ export default function RepInvoiceDetailPage({
                     <AvatarFallback>{getInitials(invoice.customer?.name || invoice.customer?.shop)}</AvatarFallback>
                   </Avatar>
                   <div className="space-y-1 min-w-0">
-                    <h3 className="font-semibold text-base leading-none">{invoice.customer?.shop}</h3>
+                    <h3 className="font-semibold text-base leading-none">{invoice.customer?.id ? (<Link href={`/dashboard/rep/customers/${invoice.customer.id}`} title="Open customer profile" className="hover:text-blue-600 hover:underline underline-offset-2">{invoice.customer?.shop || invoice.customer?.name}</Link>) : invoice.customer?.shop}</h3>
                     {invoice.customer?.name && invoice.customer.name !== invoice.customer.shop && (
                       <p className="text-sm text-muted-foreground">{invoice.customer.name}</p>
                     )}

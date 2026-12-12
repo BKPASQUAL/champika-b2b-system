@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import React, { useState, useEffect, useRef, use } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import {
@@ -458,7 +459,7 @@ export default function RetailViewInvoicePage({
                   </Avatar>
                   <div className="space-y-0.5 min-w-0">
                     <h3 className="font-semibold text-sm leading-snug truncate">
-                      {invoice.customer?.shop}
+                      {invoice.customer?.id ? (<Link href={`/dashboard/office/retail/customers/${invoice.customer.id}`} title="Open customer profile" className="hover:text-blue-600 hover:underline underline-offset-2">{invoice.customer?.shop || invoice.customer?.name}</Link>) : invoice.customer?.shop}
                     </h3>
                     <p className="text-xs text-muted-foreground truncate">
                       {invoice.customer?.name}

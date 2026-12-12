@@ -308,6 +308,7 @@ export async function GET(
 
       // Customer Info
       customer: {
+        id: invoice.customer_id || null,
         shop: invoice.customers?.shop_name || "",
         name: invoice.customers?.owner_name || "",
         phone: invoice.customers?.phone || "",
