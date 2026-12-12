@@ -77,6 +77,10 @@ import {
   AddItemDialog,
   type NewOrderItem,
 } from "@/app/dashboard/office/distribution/orders/_components/AddItemDialog";
+import {
+  EditItemDialog,
+  type EditedItemValues,
+} from "@/app/dashboard/office/distribution/orders/_components/EditItemDialog";
 
 interface OrderItem {
   id: string;
@@ -86,6 +90,7 @@ interface OrderItem {
   unit: string;
   image: string | null;
   price: number;
+  mrp?: number;
   qty: number;
   free: number;
   discountPercent?: number;
@@ -134,6 +139,7 @@ export default function ProcessOrderPage({
     { kind: "item" | "return"; id: string; name: string } | null
   >(null);
   const [showAddItem, setShowAddItem] = useState(false);
+  const [editItem, setEditItem] = useState<OrderItem | null>(null);
 
   // State to track checked items for packing
   const [checkedItems, setCheckedItems] = useState<Record<string, boolean>>({});
@@ -364,6 +370,19 @@ export default function ProcessOrderPage({
   };
 
   // New product from the Add Item popup: saved straight away
+  // Pen icon: edit one item (qty / free / unit price / discount) in a popup, saved straight away
+  const handleEditItemSave = (itemId: string, v: EditedItemValues) => {
+    const target = items.find((i) => i.id === itemId);
+    setEditItem(null);
+    saveOrderChanges({
+      items: items.map((i) => (i.id === itemId ? { ...i, ...v } : i)),
+      deletedItemIds,
+      returnsList,
+      deletedReturnIds,
+      successMessage: `${target?.name || "Item"} updated`,
+    });
+  };
+
   const handleAddItem = (ni: NewOrderItem) => {
     setShowAddItem(false);
     saveOrderChanges({
@@ -920,7 +939,7 @@ export default function ProcessOrderPage({
                               disabled={processing}
                               onClick={(e) => {
                                 e.stopPropagation();
-                                startEditing(item.id);
+                                setEditItem(item);
                               }}
                             >
                               <Edit className="h-4 w-4" />
@@ -1162,7 +1181,7 @@ export default function ProcessOrderPage({
                                   disabled={processing}
                                   onClick={(e) => {
                                     e.stopPropagation();
-                                    startEditing(item.id);
+                                    setEditItem(item);
                                   }}
                                 >
                                   <Edit className="w-4 h-4" />
@@ -1525,6 +1544,13 @@ export default function ProcessOrderPage({
       />
 
       {/* --- Add New Item --- */}
+      <EditItemDialog
+        item={editItem}
+        onOpenChange={(o) => !o && setEditItem(null)}
+        processing={processing}
+        onSave={handleEditItemSave}
+      />
+
       <AddItemDialog
         open={showAddItem}
         onOpenChange={setShowAddItem}

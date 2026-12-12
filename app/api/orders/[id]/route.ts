@@ -769,7 +769,8 @@ export async function PATCH(
           if (
             Number(oldItem.quantity) !== Number(updItem.qty) ||
             Number(oldItem.free_quantity || 0) !== Number(updItem.free || 0) ||
-            Math.abs(oldDiscount - newDiscount) > 0.01
+            Math.abs(oldDiscount - newDiscount) > 0.01 ||
+            !near(oldItem.unit_price, updItem.price)
           ) {
             itemChanges.push({
               type: "changed",
@@ -782,6 +783,7 @@ export async function PATCH(
               sku: updItem.sku || "",
               unit: updItem.unit || "",
               price: Number(updItem.price) || 0,
+              oldPrice: Number(oldItem.unit_price) || 0,
               oldQty: Number(oldItem.quantity) || 0,
               newQty: Number(updItem.qty) || 0,
               oldFree: Number(oldItem.free_quantity) || 0,
