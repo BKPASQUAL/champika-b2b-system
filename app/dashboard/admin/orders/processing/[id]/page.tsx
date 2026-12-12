@@ -745,13 +745,6 @@ export default function ProcessOrderPage({
                         <PackagePlus className="w-4 h-4 sm:mr-2" />
                         <span className="hidden sm:inline">Add Item</span>
                       </Button>
-                      <Button
-                        variant="outline"
-                        size="sm"
-                        onClick={() => startEditing()}
-                      >
-                        <Edit className="w-4 h-4 mr-2" /> Edit Order
-                      </Button>
                       {/* --- PROGRESS BAR (Visible on Mobile & Desktop) --- */}
                       <div className="flex min-w-[96px] flex-1 flex-col gap-1 sm:ml-4 sm:w-[120px] sm:flex-none">
                         <div className="h-2 w-full bg-slate-100 rounded-full overflow-hidden border border-slate-200">
