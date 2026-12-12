@@ -1,5 +1,6 @@
 "use client";
 
+import { useScrollListOnPageChange } from "@/hooks/useScrollListOnPageChange";
 import { PriceHistoryMobileList } from "@/components/products/PriceHistoryMobileList";
 import { ProductAnalyticsCharts } from "@/components/products/ProductAnalyticsCharts";
 import { useState, useEffect, use } from "react";
@@ -88,6 +89,7 @@ export default function OrangeProductDetailsPage({
   const [analytics, setAnalytics] = useState<any>(null);
   const [loading, setLoading] = useState(true);
   const [transactionPage, setTransactionPage] = useState(1);
+  useScrollListOnPageChange(transactionPage);
   const [reloadKey, setReloadKey] = useState(0);
 
   // Edit Product dialog (same dialog as the products list)

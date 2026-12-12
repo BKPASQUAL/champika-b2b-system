@@ -1,5 +1,6 @@
 "use client";
 
+import { useScrollListOnPageChange } from "@/hooks/useScrollListOnPageChange";
 import { useState, useEffect, useMemo } from "react";
 import { useRouter } from "next/navigation";
 import {
@@ -191,6 +192,7 @@ export default function SierraProfitPage() {
   const [invSortField, setInvSortField] = useState<"date" | "invoiceNo" | "customer" | "amount" | "dueAmount">("date");
   const [invSortDir, setInvSortDir] = useState<"asc" | "desc">("desc");
   const [invPage, setInvPage] = useState(1);
+  useScrollListOnPageChange(invPage);
 
   const handleInvSort = (field: typeof invSortField) => {
     if (invSortField === field) {

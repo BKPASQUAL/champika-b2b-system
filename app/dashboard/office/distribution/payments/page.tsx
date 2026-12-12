@@ -1,5 +1,6 @@
 "use client";
 
+import { useScrollListOnPageChange } from "@/hooks/useScrollListOnPageChange";
 import React, { useState, useEffect, useMemo } from "react";
 import { useCachedFetch } from "@/hooks/useCachedFetch";
 import {
@@ -288,6 +289,7 @@ export default function DistributionPaymentsPage() {
 
   // Pagination state
   const [currentPage, setCurrentPage] = useState(1);
+  useScrollListOnPageChange(currentPage);
   const itemsPerPage = 10;
 
   const [formData, setFormData] = useState({

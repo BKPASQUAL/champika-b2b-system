@@ -1,6 +1,7 @@
 // app/dashboard/admin/finance/transactions/page.tsx
 "use client";
 
+import { useScrollListOnPageChange } from "@/hooks/useScrollListOnPageChange";
 import React, { useState, useEffect, useCallback } from "react";
 import {
   Search,
@@ -103,6 +104,7 @@ export default function TransactionsPage() {
   const [typeFilter, setTypeFilter] = useState("all");
   const [accountFilter, setAccountFilter] = useState("all");
   const [currentPage, setCurrentPage] = useState(1);
+  useScrollListOnPageChange(currentPage);
   const itemsPerPage = 15;
 
   const fetchData = useCallback(async () => {

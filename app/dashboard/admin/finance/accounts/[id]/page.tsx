@@ -1,6 +1,7 @@
 // app/dashboard/admin/finance/accounts/[id]/page.tsx
 "use client";
 
+import { useScrollListOnPageChange } from "@/hooks/useScrollListOnPageChange";
 import React, { useState, useEffect, useCallback, useMemo } from "react";
 import { useParams, useRouter } from "next/navigation";
 import {
@@ -115,6 +116,7 @@ export default function AccountHistoryPage() {
   const [loading,      setLoading]      = useState(true);
   const [search,       setSearch]       = useState("");
   const [page,         setPage]         = useState(1);
+  useScrollListOnPageChange(page);
 
   const fetchData = useCallback(async () => {
     try {

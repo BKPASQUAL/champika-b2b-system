@@ -1,5 +1,6 @@
 "use client";
 
+import { useScrollListOnPageChange } from "@/hooks/useScrollListOnPageChange";
 import React, { useState, useEffect, useCallback, useMemo } from "react";
 import { useCachedFetch } from "@/hooks/useCachedFetch";
 import {
@@ -99,6 +100,7 @@ export default function CheckRegistryPage() {
 
   // Pagination State
   const [currentPage, setCurrentPage] = useState(1);
+  useScrollListOnPageChange(currentPage);
   const itemsPerPage = 10;
 
   // Dialog States

@@ -1,6 +1,7 @@
 // app/dashboard/office/retail/products/page.tsx
 "use client";
 
+import { useScrollListOnPageChange } from "@/hooks/useScrollListOnPageChange";
 import { ProductMobileCard, ProductCardGrid, fmtQty } from "@/components/products/ProductMobileCard";
 import { smartScore } from "@/lib/smart-search";
 import React, { useState, useMemo, useEffect, useCallback } from "react";
@@ -135,6 +136,7 @@ export default function RetailProductCatalogPage() {
   const [sortField, setSortField] = useState<SortField>("name");
   const [sortOrder, setSortOrder] = useState<SortOrder>("asc");
   const [currentPage, setCurrentPage] = useState(1);
+  useScrollListOnPageChange(currentPage);
 
   // ── Add / Edit dialog ────────────────────────────────────────────────────
   const [isAddDialogOpen, setIsAddDialogOpen] = useState(false);

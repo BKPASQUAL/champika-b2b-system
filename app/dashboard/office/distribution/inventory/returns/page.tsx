@@ -1,5 +1,6 @@
 "use client";
 
+import { useScrollListOnPageChange } from "@/hooks/useScrollListOnPageChange";
 import React, { useState, useEffect, useCallback } from "react";
 import { useRouter } from "next/navigation";
 import {
@@ -86,6 +87,7 @@ export default function ReturnsPage() {
   // Search & Pagination State for History
   const [searchQuery, setSearchQuery] = useState("");
   const [page, setPage] = useState(1);
+  useScrollListOnPageChange(page);
   const [totalPages, setTotalPages] = useState(1);
   const [totalRecords, setTotalRecords] = useState(0);
   const pageSize = 15;

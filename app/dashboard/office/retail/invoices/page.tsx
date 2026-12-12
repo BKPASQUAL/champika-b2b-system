@@ -1,5 +1,6 @@
 "use client";
 
+import { useScrollListOnPageChange } from "@/hooks/useScrollListOnPageChange";
 import React, { useState, useEffect, useCallback, useMemo, useRef } from "react";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
@@ -90,6 +91,7 @@ export default function RetailInvoicesPage() {
   const [statusFilter, setStatusFilter] = useState<string>(() => getStoredValue(STORAGE_KEYS.status, "all"));
 
   const [currentPage, setCurrentPage] = useState(() => {
+  useScrollListOnPageChange(currentPage);
     const val = getStoredValue(STORAGE_KEYS.page, "1");
     return parseInt(val, 10) || 1;
   });

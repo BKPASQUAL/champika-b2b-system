@@ -2,6 +2,7 @@
 "use client";
 
 import { useRef } from "react";
+import { scrollListIntoView } from "@/hooks/useScrollListOnPageChange";
 import { ChevronLeft, ChevronRight } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import {
@@ -32,23 +33,10 @@ export function TablePagination({
 }: TablePaginationProps) {
   const rootRef = useRef<HTMLDivElement>(null);
 
-  // Change page, then bring the top of the list back into view. On phones the
-  // buttons sit at the very bottom, so without this the new page started with
-  // the user still looking at the pagination bar.
+  // Change page, then bring the top of the list back into view (phones).
   const goTo = (page: number) => {
     onPageChange(page);
-    const el = rootRef.current;
-    if (!el) return;
-    const listTop =
-      (el.closest("[data-slot='card']") as HTMLElement | null) ?? el.parentElement;
-    if (!listTop) return;
-    requestAnimationFrame(() => {
-      // Only scroll when the list top is out of view (above the sticky top bar)
-      if (listTop.getBoundingClientRect().top < 72) {
-        listTop.style.scrollMarginTop = "72px";
-        listTop.scrollIntoView({ behavior: "smooth", block: "start" });
-      }
-    });
+    scrollListIntoView(rootRef.current);
   };
 
   if (totalPages <= 1 && !onItemsPerPageChange) return null;

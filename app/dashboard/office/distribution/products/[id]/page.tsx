@@ -1,5 +1,6 @@
 "use client";
 
+import { useScrollListOnPageChange } from "@/hooks/useScrollListOnPageChange";
 import { ProductAnalyticsCharts } from "@/components/products/ProductAnalyticsCharts";
 import { useState, useEffect, useMemo, use } from "react";
 import Link from "next/link";
@@ -103,6 +104,7 @@ export default function ProductDetailsPage({
   const [packSizes, setPackSizes] = useState<{ id: string; name: string; description?: string }[]>([]);
   const [loading, setLoading] = useState(true);
   const [transactionPage, setTransactionPage] = useState(1);
+  useScrollListOnPageChange(transactionPage);
   const [reloadKey, setReloadKey] = useState(0);
 
   // Edit Product dialog (same dialog as the products list)

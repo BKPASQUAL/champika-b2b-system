@@ -1,6 +1,7 @@
 // app/dashboard/office/distribution/orders/loading/history/page.tsx
 "use client";
 
+import { useScrollListOnPageChange } from "@/hooks/useScrollListOnPageChange";
 import React, { useState, useEffect, useCallback } from "react";
 import { useRouter } from "next/navigation";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -90,6 +91,7 @@ export default function DistributionDeliveryHistoryPage() {
   const [downloadingId, setDownloadingId] = useState<string | null>(null);
   const [expandedIds, setExpandedIds] = useState<Set<string>>(new Set());
   const [currentPage, setCurrentPage] = useState(1);
+  useScrollListOnPageChange(currentPage);
   const PAGE_SIZE = 10;
 
   const fetchHistory = useCallback(async () => {

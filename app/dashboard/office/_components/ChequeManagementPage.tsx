@@ -1,5 +1,6 @@
 "use client";
 
+import { useScrollListOnPageChange } from "@/hooks/useScrollListOnPageChange";
 import React, { useState, useMemo, useEffect } from "react";
 import Link from "next/link";
 import { useCachedFetch, invalidatePaymentCaches, invalidateFinanceCaches } from "@/hooks/useCachedFetch";
@@ -492,6 +493,7 @@ export function ChequeManagementPage({
 
   const [historySearch, setHistorySearch] = useState("");
   const [historyPage, setHistoryPage] = useState(1);
+  useScrollListOnPageChange(historyPage);
   const HISTORY_PAGE_SIZE = 10;
 
   const [actionDialog, setActionDialog] = useState<ActionDialog | null>(null);
