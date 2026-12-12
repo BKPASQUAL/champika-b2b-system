@@ -1,6 +1,7 @@
 "use client";
 
-import { useState, useEffect, use } from "react";
+import { useState, useEffect, useMemo, use } from "react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
   Card,
@@ -40,6 +41,7 @@ import {
   Eye,
   FileText,
   ShoppingCart,
+  Pencil,
 } from "lucide-react";
 import {
   BarChart,
@@ -56,7 +58,9 @@ import {
   Cell,
   Line,
 } from "recharts";
-import { Product } from "../types";
+import { Product, ProductFormData } from "../types";
+import { ProductDialogs } from "../_components/ProductDialogs";
+import { useCachedFetch } from "@/hooks/useCachedFetch";
 import { toast } from "sonner";
 import { format } from "date-fns";
 
@@ -93,6 +97,7 @@ interface Transaction {
   notes?: string;
   quantity: number;
   customer?: string;
+  customerId?: string | null;
   repName?: string;
   businessName?: string;
   location: string;
@@ -112,6 +117,104 @@ export default function ProductDetailsPage({
   const [packSizes, setPackSizes] = useState<{ id: string; name: string; description?: string }[]>([]);
   const [loading, setLoading] = useState(true);
   const [transactionPage, setTransactionPage] = useState(1);
+  const [reloadKey, setReloadKey] = useState(0);
+
+  // Edit Product dialog (same dialog as the products list)
+  const [isEditOpen, setIsEditOpen] = useState(false);
+  const [formData, setFormData] = useState<ProductFormData>({
+    sku: "",
+    companyCode: "",
+    name: "",
+    category: "",
+    subCategory: "",
+    brand: "",
+    subBrand: "",
+    modelType: "",
+    subModel: "",
+    sizeSpec: "",
+    supplier: "",
+    stock: "",
+    minStock: "",
+    mrp: "",
+    sellingPrice: "",
+    retailPrice: "",
+    costPrice: "",
+    images: [],
+    unitOfMeasure: "Pcs",
+    isActive: true,
+  });
+  const { data: categories = [] } = useCachedFetch<{ id: string; name: string; parent_id?: string }[]>(
+    "/api/settings/categories?type=category", []
+  );
+  const { data: rawSuppliers = [] } = useCachedFetch<any[]>("/api/suppliers", []);
+  const { data: settingSuppliers = [] } = useCachedFetch<any[]>("/api/settings/categories?type=supplier", []);
+  const editSuppliers = useMemo(
+    () =>
+      [{ id: "orange-orel", name: "Orange (Orel Corporation)" }, ...rawSuppliers, ...settingSuppliers].filter(
+        (v, i, a) => a.findIndex((t) => t.name === v.name) === i
+      ),
+    [rawSuppliers, settingSuppliers]
+  );
+
+  const openEdit = () => {
+    if (!product) return;
+    const p = product;
+    setFormData({
+      sku: p.sku,
+      companyCode: p.companyCode || "",
+      name: p.name,
+      category: p.category,
+      subCategory: p.subCategory || "",
+      brand: p.brand || "",
+      subBrand: p.subBrand || "",
+      modelType: p.modelType || "",
+      subModel: p.subModel || "",
+      productFamily: p.productFamily || "",
+      sizeSpec: p.sizeSpec || "",
+      supplier: p.supplier,
+      stock: p.stock,
+      minStock: p.minStock,
+      mrp: p.mrp,
+      sellingPrice: p.sellingPrice,
+      retailPrice: p.retailPrice ?? "",
+      costPrice: p.costPrice,
+      images: p.images || [],
+      unitOfMeasure: p.unitOfMeasure || "Pcs",
+      isActive: p.isActive ?? true,
+    } as ProductFormData);
+    setIsEditOpen(true);
+  };
+
+  const handleSaveEdit = async () => {
+    if (!product) return;
+    if (!formData.name || !formData.category || !formData.supplier) {
+      toast.error("Please fill required fields (Name, Category, Supplier)");
+      return;
+    }
+    const payload = {
+      ...formData,
+      stock: Number(formData.stock) || 0,
+      minStock: Number(formData.minStock) || 0,
+      mrp: Number(formData.mrp) || 0,
+      sellingPrice: Number(formData.sellingPrice) || 0,
+      retailPrice: formData.retailPrice !== "" && formData.retailPrice !== undefined ? Number(formData.retailPrice) : null,
+      costPrice: Number(formData.costPrice) || 0,
+    };
+    try {
+      const res = await fetch(`/api/products/${product.id}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(payload),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(data.error || "Update failed");
+      toast.success("Product updated successfully");
+      setIsEditOpen(false);
+      setReloadKey((k) => k + 1);
+    } catch (error: any) {
+      toast.error(error.message);
+    }
+  };
 
   // Secondary Suppliers state
   const [secondarySuppliers, setSecondarySuppliers] = useState<any[]>([]);
@@ -229,7 +332,7 @@ export default function ProductDetailsPage({
     };
 
     fetchData();
-  }, [id]);
+  }, [id, reloadKey]);
 
 
   if (loading) {
@@ -342,7 +445,21 @@ export default function ProductDetailsPage({
             <span className="text-sm">{product.supplier}</span>
           </div>
         </div>
+        <Button className="ml-auto" onClick={openEdit}>
+          <Pencil className="h-4 w-4 mr-2" /> Edit Product
+        </Button>
       </div>
+
+      <ProductDialogs
+        isAddDialogOpen={isEditOpen}
+        setIsAddDialogOpen={setIsEditOpen}
+        formData={formData}
+        setFormData={setFormData}
+        onSave={handleSaveEdit}
+        selectedProduct={product}
+        categories={categories}
+        suppliers={editSuppliers}
+      />
 
       <div className="grid gap-3 grid-cols-2 md:grid-cols-4">
         <Card>
@@ -499,7 +616,7 @@ export default function ProductDetailsPage({
                           </div>
                           {transaction.customer && transaction.customer !== "-" && (
                             <div className="flex items-center gap-1 text-xs text-muted-foreground truncate">
-                              <User className="h-3 w-3 shrink-0" />{transaction.customer}
+                              <User className="h-3 w-3 shrink-0" />{transaction.customerId ? (<Link href={`/dashboard/office/distribution/customers/${transaction.customerId}`} className="truncate hover:text-blue-600 hover:underline">{transaction.customer}</Link>) : transaction.customer}
                             </div>
                           )}
                           {transaction.businessName && (
@@ -648,12 +765,22 @@ export default function ProductDetailsPage({
                             <TableCell className="pl-4">
                               <div className="flex items-center gap-2">
                                 <User className="h-3 w-3 text-muted-foreground shrink-0" />
-                                <span
-                                  className="truncate max-w-[130px]"
-                                  title={transaction.customer}
-                                >
-                                  {transaction.customer || "-"}
-                                </span>
+                                {transaction.customerId ? (
+                                  <Link
+                                    href={`/dashboard/office/distribution/customers/${transaction.customerId}`}
+                                    className="truncate max-w-[130px] hover:text-blue-600 hover:underline underline-offset-2"
+                                    title={`Open customer profile: ${transaction.customer}`}
+                                  >
+                                    {transaction.customer}
+                                  </Link>
+                                ) : (
+                                  <span
+                                    className="truncate max-w-[130px]"
+                                    title={transaction.customer}
+                                  >
+                                    {transaction.customer || "-"}
+                                  </span>
+                                )}
                               </div>
                             </TableCell>
                             <TableCell>

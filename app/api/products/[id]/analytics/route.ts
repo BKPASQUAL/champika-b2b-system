@@ -34,7 +34,7 @@ export async function GET(
         id, quantity, free_quantity, unit_price, total_price, created_at, commission_earned, actual_unit_cost,
         order:orders!inner (
           id, order_id, status, created_at, business_id,
-          customer:customers (shop_name),
+          customer:customers (id, shop_name),
           rep:profiles!orders_sales_rep_id_fkey (full_name),
           load:loading_sheets (lorry_number),
           invoices (
@@ -73,7 +73,7 @@ export async function GET(
       .select(
         `
         id, quantity, return_type, reason, created_at, return_date, business_id,
-        customer:customers (shop_name),
+        customer:customers (id, shop_name),
         location:locations (name)
       `,
       )
@@ -125,6 +125,7 @@ export async function GET(
         freeQuantity: freeQty,
         realChange: realChange,
         customer: item.order.customer?.shop_name || "Unknown",
+        customerId: item.order.customer?.id || null,
         repName: item.order.rep?.full_name || "-",
         reference: displayRef,
         invoiceId: invoiceId,
@@ -218,6 +219,7 @@ export async function GET(
         quantity: isDamage ? -qty : qty,
         freeQuantity: 0,
         realChange: realChange,
+        customerId: item.customer?.id || null,
         customer: item.customer?.shop_name || (isGoodsSettlement ? "Goods Settlement Return" : "N/A"),
         repName: "-",
         reference: displayRef,
