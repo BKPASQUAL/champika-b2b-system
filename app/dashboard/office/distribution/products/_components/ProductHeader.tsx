@@ -52,17 +52,25 @@ export function ProductHeader({
           Manage products and inventory for Champika B2B
         </p>
       </div>
-      <div className="flex items-center gap-2">
-        <Link href="/dashboard/office/distribution/products/matrix">
-          <Button variant="outline" className="shadow-sm border-blue-200 text-blue-700 hover:bg-blue-50">
-            <Boxes className="w-4 h-4 mr-2 text-blue-600" /> Matrix Generator
+      <div className="grid grid-cols-2 gap-2 w-full sm:flex sm:w-auto sm:items-center">
+        <Link href="/dashboard/office/distribution/products/matrix" className="min-w-0">
+          <Button variant="outline" className="w-full shadow-sm border-blue-200 text-blue-700 hover:bg-blue-50 px-3 sm:px-4">
+            <Boxes className="w-4 h-4 mr-1.5 sm:mr-2 shrink-0 text-blue-600" />
+            <span className="truncate">
+              <span className="sm:hidden">Matrix</span>
+              <span className="hidden sm:inline">Matrix Generator</span>
+            </span>
           </Button>
         </Link>
 
         <DropdownMenu>
           <DropdownMenuTrigger asChild>
-            <Button variant="outline" className="shadow-sm">
-              <Download className="w-4 h-4 mr-2 text-blue-600" /> Generate Report
+            <Button variant="outline" className="w-full min-w-0 shadow-sm px-3 sm:w-auto sm:px-4">
+              <Download className="w-4 h-4 mr-1.5 sm:mr-2 shrink-0 text-blue-600" />
+              <span className="truncate">
+                <span className="sm:hidden">Report</span>
+                <span className="hidden sm:inline">Generate Report</span>
+              </span>
             </Button>
           </DropdownMenuTrigger>
           <DropdownMenuContent align="end" className="w-64">
@@ -102,7 +110,7 @@ export function ProductHeader({
           </DropdownMenuContent>
         </DropdownMenu>
 
-        <Button onClick={onAddClick}>
+        <Button onClick={onAddClick} className="col-span-2 w-full sm:w-auto">
           <Plus className="w-4 h-4 mr-2" /> Add New Product
         </Button>
       </div>
