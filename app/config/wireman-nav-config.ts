@@ -20,12 +20,14 @@ import {
   BookOpen,
   Calculator,
 } from "lucide-react";
+import { buildOrderWorkflowNav } from "@/app/config/order-workflow-nav";
 
 interface WiremanNavItem {
   name: string;
   href: string;
   icon: LucideIcon;
   description?: string;
+  adminOnly?: boolean;
 }
 
 interface WiremanNavSection {
@@ -44,6 +46,7 @@ export const wiremanOfficeNavItems: WiremanNavSection[] = [
       },
     ],
   },
+  buildOrderWorkflowNav("/dashboard/office/wireman"),
   {
     title: "Customer Finance",
     items: [

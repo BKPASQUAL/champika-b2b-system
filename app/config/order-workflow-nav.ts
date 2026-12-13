@@ -1,5 +1,5 @@
 // app/config/order-workflow-nav.ts
-// "Order Workflow" sidebar section for agency office portals (Orange, Sierra).
+// "Order Workflow" sidebar section for agency office portals (Orange, Sierra, Wireman).
 // Same steps as Distribution; the pages filter to the portal's own orders.
 import {
   ShoppingCart,

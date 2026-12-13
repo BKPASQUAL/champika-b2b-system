@@ -123,12 +123,13 @@ export const WEB_SITE_PORTAL: Record<WebSite, string> = {
 };
 
 /**
- * Agency reps (Orange / Sierra) only see their own agency's products.
+ * Agency reps (Orange / Sierra / Wireman) only see their own agency's products.
  * Returns the supplier-name keyword for the agency, or null for everyone else.
  */
 export function getAgencySupplierKeyword(businessId?: string | null): string | null {
   if (businessId === BUSINESS_IDS.ORANGE_AGENCY) return "orange";
   if (businessId === BUSINESS_IDS.SIERRA_AGENCY) return "sierra";
+  if (businessId === BUSINESS_IDS.WIREMAN_AGENCY) return "wireman";
   return null;
 }
 

@@ -1077,6 +1077,45 @@ export interface PayToLorryPromiseResult {
   unpaidBills: Array<{ id: string; invoiceNo: string; dueAmount: number }>;
 }
 
+export type PayToLorryMark = "collected" | "not_collected";
+
+/** The reconcile-page mark for a promise: did the lorry bring the promised money back? */
+export function getPayToLorryMark(record: { overdue_details?: Record<string, unknown> | null }): PayToLorryMark | null {
+  const m = (record.overdue_details as any)?.lorry_collection;
+  return m === "collected" || m === "not_collected" ? m : null;
+}
+
+/**
+ * Save (or clear, with null) the reconcile-page mark on a promise. Refused once the
+ * promise has been judged (load closed). Returns false when the record was not found.
+ */
+export async function setPayToLorryMark(
+  unlockId: string,
+  mark: PayToLorryMark | null,
+  byName: string | null
+): Promise<{ ok: boolean; alreadyJudged?: boolean }> {
+  let alreadyJudged = false;
+  const ok = await updateUnlockRecordSafely(unlockId, (rec) => {
+    const details = (rec.overdue_details as Record<string, unknown>) || {};
+    if (details.promise_status) {
+      alreadyJudged = true;
+      return null;
+    }
+    const next: Record<string, unknown> = { ...details };
+    if (mark) {
+      next.lorry_collection = mark;
+      next.lorry_collection_by = byName;
+      next.lorry_collection_at = new Date().toISOString();
+    } else {
+      delete next.lorry_collection;
+      delete next.lorry_collection_by;
+      delete next.lorry_collection_at;
+    }
+    return { overdue_details: next };
+  });
+  return { ok: ok && !alreadyJudged, alreadyJudged };
+}
+
 /**
  * Load closed: judge every "pay to lorry" promise whose new invoice was DELIVERED on this load.
  * All promised bills paid → "kept". Any still unpaid → "broken": the unlock ends at once (status
@@ -1133,7 +1172,11 @@ export async function evaluatePayToLorryPromisesForLoad(params: {
         return { id: p.id, invoiceNo: b.invoiceNo || p.invoiceNo, dueAmount: b.due };
       })
       .filter((x): x is { id: string; invoiceNo: string; dueAmount: number } => Boolean(x));
-    const outcome: PayToLorryPromiseStatus = unpaidBills.length > 0 ? "broken" : "kept";
+    // The office marks each promise on the reconcile page ("collected" / "not collected");
+    // the money itself is entered in Payment Entry afterwards, as before. Marked collected
+    // → kept. Otherwise kept only if the promised bills are already paid (e.g. paid at the office).
+    const mark = getPayToLorryMark(u);
+    const outcome: PayToLorryPromiseStatus = mark === "collected" || unpaidBills.length === 0 ? "kept" : "broken";
 
     const ok = await updateUnlockRecordSafely(u.id, (rec) => {
       const details = (rec.overdue_details as Record<string, unknown>) || {};

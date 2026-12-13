@@ -2,7 +2,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { supabaseAdmin } from "@/lib/supabase-admin";
 import { z } from "zod";
-import { getPromisedInvoices, getUsedInvoiceIds, PromisedLorryInvoice } from "@/lib/customer-overdue";
+import { getPayToLorryMark, getPromisedInvoices, getUsedInvoiceIds, PromisedLorryInvoice } from "@/lib/customer-overdue";
 
 const updateLoadingSheetSchema = z.object({
   lorryNumber: z.string().min(1, "Lorry number is required").optional(),
@@ -114,10 +114,16 @@ export async function GET(
         invoices.forEach((inv: any) => {
           let originalAmount = inv.total_amount;
 
-          // If there's history, the *first* recorded 'previous_data.total_amount'
-          // is likely what it was before reconciliation edits.
+          // Base = the amount when this loading sheet was created: the first amount edit
+          // made after that holds it. Edits from before loading don't count as a difference.
           if (history) {
-            const invHistory = history.find((h) => h.invoice_id === inv.id);
+            const loadedAt = new Date(loadingSheet.created_at).getTime();
+            const invHistory = history.find(
+              (h) =>
+                h.invoice_id === inv.id &&
+                h.previous_data?.total_amount != null &&
+                new Date(h.changed_at).getTime() >= loadedAt
+            );
             if (invHistory && invHistory.previous_data?.total_amount) {
               originalAmount = invHistory.previous_data.total_amount;
             }
@@ -254,6 +260,9 @@ export async function GET(
       collectedTotal: number;
       /** Set once the load was closed: kept / broken */
       promiseStatus: "kept" | "broken" | null;
+      /** Office mark on the reconcile page: did the lorry collect the promised money? */
+      lorryMark: "collected" | "not_collected" | null;
+      lorryMarkBy: string | null;
     }> = [];
     const promisedBillIds = new Set<string>();
     const loadInvoiceIds = new Set(Object.values(invoicesMap).map((i) => i.id));
@@ -321,6 +330,8 @@ export async function GET(
           promisedTotal: Math.round(withState.reduce((s, p) => s + p.dueAmount, 0) * 100) / 100,
           collectedTotal: Math.round(withState.reduce((s, p) => s + p.collected, 0) * 100) / 100,
           promiseStatus: status === "kept" || status === "broken" ? status : null,
+          lorryMark: getPayToLorryMark(u),
+          lorryMarkBy: (u.overdue_details as any)?.lorry_collection_by || null,
         });
       });
     }

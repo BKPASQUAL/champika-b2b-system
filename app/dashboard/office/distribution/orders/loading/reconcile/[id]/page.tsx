@@ -208,11 +208,8 @@ export default function OfficeReconcileLoadPage({
   const [loading, setLoading] = useState(true);
   const [submitting, setSubmitting] = useState(false);
   const [loadDetails, setLoadDetails] = useState<any>(null);
-  const [refreshingPromises, setRefreshingPromises] = useState(false);
-
-  // "Pay to lorry": reload promised vs collected after payments are entered
+  // "Pay to lorry": reload the promises after a collected / not collected mark
   const refreshPromises = async () => {
-    setRefreshingPromises(true);
     try {
       const r = await fetch(`/api/orders/loading/history/${id}`, { cache: "no-store" });
       if (r.ok) {
@@ -221,8 +218,6 @@ export default function OfficeReconcileLoadPage({
       }
     } catch {
       toast.error("Could not refresh pay to lorry collections");
-    } finally {
-      setRefreshingPromises(false);
     }
   };
   const [orders, setOrders] = useState<OrderItem[]>([]);
@@ -320,7 +315,12 @@ export default function OfficeReconcileLoadPage({
                 // last edit holds the amount the invoice was created with.
                 const edits = (history || []).filter((h: any) => h.isAmountEdit);
                 editCount = edits.length;
-                if (edits.length > 0) originalAmount = Number(edits[edits.length - 1].previousTotal) || 0;
+                // Diff counts only changes made AFTER this loading sheet was created: the
+                // base is the amount the bill had when it was loaded. Edits made earlier
+                // (pending / checking) are not a reconcile difference.
+                const loadedAt = new Date(data.createdAt).getTime();
+                const afterLoad = edits.filter((h: any) => new Date(h.changedAt).getTime() >= loadedAt);
+                if (afterLoad.length > 0) originalAmount = Number(afterLoad[afterLoad.length - 1].previousTotal) || 0;
               }
             } catch {}
           }
@@ -962,8 +962,9 @@ export default function OfficeReconcileLoadPage({
         <div className="grid gap-4 sm:gap-5 lg:grid-cols-3">
 
           {/* Left: Expenses & Returns Summary */}
-          <div className="lg:col-span-1 space-y-4 sm:space-y-5 min-w-0">
-            <Card className="lg:sticky lg:top-4">
+          {/* The whole column stays in view as one block (cards never slide under each other) */}
+          <div className="lg:col-span-1 space-y-4 sm:space-y-5 min-w-0 lg:sticky lg:top-4 lg:self-start lg:max-h-[calc(100vh-2rem)] lg:overflow-y-auto lg:pr-1">
+            <Card>
               <CardHeader className="flex flex-row items-center justify-between pb-3">
                 <div>
                   <CardTitle className="text-base">Load Expenses</CardTitle>
@@ -1041,7 +1042,7 @@ export default function OfficeReconcileLoadPage({
 
             {/* Lorry Returns Summary Card */}
             {allReturns.length > 0 && (
-              <Card className="lg:sticky lg:top-[380px]">
+              <Card>
                 <CardHeader className="pb-3">
                   <CardTitle className="text-base flex items-center justify-between text-orange-950 font-bold">
                     <span className="flex items-center gap-1.5">
@@ -1144,16 +1145,17 @@ export default function OfficeReconcileLoadPage({
                 </CardContent>
               </Card>
             )}
+            {/* Pay to lorry: just mark collected / not collected (payment entered later) */}
+            <PayToLorryReconcilePanel
+              loadId={id}
+              promises={loadDetails?.payToLorryPromises || []}
+              isCompleted={isCompleted}
+              onChanged={refreshPromises}
+            />
           </div>
 
           {/* Right: Order Table */}
           <div className="lg:col-span-2 min-w-0 space-y-4 sm:space-y-5">
-            <PayToLorryReconcilePanel
-              promises={loadDetails?.payToLorryPromises || []}
-              isCompleted={isCompleted}
-              onRefresh={refreshPromises}
-              refreshing={refreshingPromises}
-            />
             <Card>
               <CardHeader className="pb-3">
                 <div className="flex flex-col sm:flex-row sm:items-start sm:justify-between gap-2">
