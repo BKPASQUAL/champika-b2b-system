@@ -901,7 +901,7 @@ const generateCollectionSlipsPDF = async (loadId: string) => {
     doc.line(margin, sigY, margin + 55, sigY);
     doc.text("Customer signature & stamp", margin, sigY + 4);
     doc.line(pageWidth - margin - 55, sigY, pageWidth - margin, sigY);
-    doc.text(`Driver (${data.driverName || ""})`, pageWidth - margin - 55, sigY + 4);
+    doc.text("Responsible person (name & signature)", pageWidth - margin - 55, sigY + 4);
 
     // Guard: if tables ran past the write-in area, note it (rare: rows are capped)
     if (sy > by - 3) {
