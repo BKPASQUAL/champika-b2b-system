@@ -91,10 +91,10 @@ export default function RetailInvoicesPage() {
   const [statusFilter, setStatusFilter] = useState<string>(() => getStoredValue(STORAGE_KEYS.status, "all"));
 
   const [currentPage, setCurrentPage] = useState(() => {
-  useScrollListOnPageChange(currentPage);
     const val = getStoredValue(STORAGE_KEYS.page, "1");
     return parseInt(val, 10) || 1;
   });
+  useScrollListOnPageChange(currentPage);
   const itemsPerPage = 10;
 
   const [businessName, setBusinessName] = useState("");
