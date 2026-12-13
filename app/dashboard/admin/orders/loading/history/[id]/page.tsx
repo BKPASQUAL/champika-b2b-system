@@ -73,7 +73,15 @@ import {
 import { printBulkInvoices, generateReturnsSummaryHTML, generateCollectionSummaryHTML } from "@/app/dashboard/office/distribution/invoices/print-utils";
 import { buildReturnNotesHtml } from "@/app/lib/return-note-print";
 import { getUserBusinessContext } from "@/app/middleware/businessAuth";
+import { OrderAnalyticsDialog } from "@/app/dashboard/office/distribution/orders/_components/OrderAnalyticsDialog";
 import { cn } from "@/lib/utils";
+import { BarChart3 } from "lucide-react";
+import {
+  LoadingSheetAnalytics,
+  LoadingSheetOverview,
+  OrderFilterBar,
+  filterLoadingOrders,
+} from "@/app/dashboard/admin/orders/loading/history/_components/LoadingSheetAnalytics";
 import { Undo2 } from "lucide-react";
 
 
@@ -153,6 +161,14 @@ export default function LoadingSheetDetailPage({
   const [changeLorryBusy, setChangeLorryBusy] = useState(false);
 
   const [stageMoveBusy, setStageMoveBusy] = useState(false);
+  const [orderStatusFilter, setOrderStatusFilter] = useState("all");
+  const [orderSearch, setOrderSearch] = useState("");
+  // Admin only: sales, cost and profit of every bill on this sheet (the server also refuses non-admins)
+  const [showProfitAnalytics, setShowProfitAnalytics] = useState(false);
+  const [isAdmin, setIsAdmin] = useState(false);
+  useEffect(() => {
+    setIsAdmin(getUserBusinessContext()?.role === "admin");
+  }, []);
 
   const [printingInvoices, setPrintingInvoices] = useState(false);
   const [printInvoicesOpen, setPrintInvoicesOpen] = useState(false);
@@ -382,30 +398,40 @@ export default function LoadingSheetDetailPage({
 
   if (!loadingSheet) return <div>Not found</div>;
 
-  const totalSentValue = loadingSheet.orders.reduce((sum, o) => sum + (o.originalAmount || o.totalAmount || 0), 0);
-  const totalFinalValue = loadingSheet.orders.reduce((sum, o) => sum + (o.totalAmount || 0), 0);
-  const totalDiff = totalFinalValue - totalSentValue;
+  const isCompleted = loadingSheet.status === "Completed";
+  const visibleOrders = filterLoadingOrders(loadingSheet.orders, orderStatusFilter, orderSearch);
 
   return (
     <div className="space-y-6 pb-10">
       {/* Header */}
-      <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
-        <div className="flex items-center gap-4">
-          <Button variant="ghost" size="icon" onClick={() => router.back()}>
+      <div className="space-y-4">
+        <div className="flex items-start gap-3">
+          <Button variant="ghost" size="icon" onClick={() => router.back()} className="mt-0.5 shrink-0">
             <ArrowLeft className="w-5 h-5" />
           </Button>
-          <div>
-            <h1 className="text-3xl font-bold tracking-tight flex items-center gap-3">
+          <div className="min-w-0">
+            <h1 className="flex flex-wrap items-center gap-x-3 gap-y-1.5 text-2xl font-bold tracking-tight sm:text-3xl">
               Loading Sheet
-              <Badge className="text-base font-mono px-3">{loadingSheet.loadId}</Badge>
+              <Badge className="font-mono text-sm px-2.5 sm:text-base">{loadingSheet.loadId}</Badge>
+              <Badge
+                variant="outline"
+                className={cn(
+                  "gap-1 text-xs font-semibold",
+                  isCompleted ? "border-green-200 bg-green-50 text-green-700" : "border-blue-200 bg-blue-50 text-blue-700"
+                )}
+              >
+                {isCompleted ? <CheckCircle2 className="h-3.5 w-3.5" /> : <Send className="h-3.5 w-3.5" />}
+                {loadingSheet.status}
+              </Badge>
             </h1>
-            <p className="text-muted-foreground mt-1">
+            <p className="text-muted-foreground mt-1 text-sm">
               Created on {new Date(loadingSheet.createdAt).toLocaleDateString("en-US", { year: "numeric", month: "long", day: "numeric" })}
+              {" · "}{loadingSheet.orders.length} bills · {loadingSheet.lorryNumber}
             </p>
           </div>
         </div>
 
-        <div className="flex gap-2 flex-wrap">
+        <div className="flex flex-wrap items-center gap-2 rounded-xl border bg-white p-2 shadow-sm">
           {loadingSheet.status === "In Transit" && (
             <Button
               onClick={() => handleMoveStage("Completed")}
@@ -433,6 +459,16 @@ export default function LoadingSheetDetailPage({
           <Button variant="outline" onClick={handleEditClick}>
             <Edit className="w-4 h-4 mr-2" /> Edit
           </Button>
+          {isAdmin && loadingSheet.orders.length > 0 && (
+            <Button
+              variant="outline"
+              onClick={() => setShowProfitAnalytics(true)}
+              className="bg-sky-50 border-sky-200 text-sky-800 hover:bg-sky-100"
+            >
+              <BarChart3 className="w-4 h-4 mr-2" />
+              Profit Analytics
+            </Button>
+          )}
           <Button
             variant="secondary"
             onClick={() => {
@@ -449,14 +485,34 @@ export default function LoadingSheetDetailPage({
             <FileText className="w-4 h-4 mr-2" />
             Print Invoices
           </Button>
-          <Button variant="outline" onClick={() => printReturnsSummarySheet(loadingSheet.id)} className="border-orange-200 bg-orange-50 text-orange-700 hover:bg-orange-100 hover:text-orange-800">
-            <Printer className="w-4 h-4 mr-2 text-orange-600" />
-            Print Returns Summary
-          </Button>
-          <Button variant="outline" onClick={() => downloadReturnsSummarySheet(loadingSheet.id)} className="border-orange-200 bg-orange-50 text-orange-700 hover:bg-orange-100 hover:text-orange-800">
-            <Undo2 className="w-4 h-4 mr-2 text-orange-600" />
-            Download Returns Summary
-          </Button>
+          <DropdownMenu>
+            <DropdownMenuTrigger asChild>
+              <Button
+                variant="outline"
+                className="border-orange-200 bg-orange-50 text-orange-700 hover:bg-orange-100 hover:text-orange-800 gap-1.5"
+              >
+                <Undo2 className="w-4 h-4 text-orange-600" />
+                <span>Returns Summary</span>
+                <ChevronDown className="w-3.5 h-3.5 text-orange-600 ml-0.5" />
+              </Button>
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align="end" className="w-56">
+              <DropdownMenuItem
+                onClick={() => printReturnsSummarySheet(loadingSheet.id)}
+                className="cursor-pointer gap-2 text-orange-700 focus:text-orange-800 focus:bg-orange-50"
+              >
+                <Printer className="w-4 h-4 text-orange-600" />
+                <span>Print Returns Summary</span>
+              </DropdownMenuItem>
+              <DropdownMenuItem
+                onClick={() => downloadReturnsSummarySheet(loadingSheet.id)}
+                className="cursor-pointer gap-2 text-orange-700 focus:text-orange-800 focus:bg-orange-50"
+              >
+                <Download className="w-4 h-4 text-orange-600" />
+                <span>Download Returns Summary</span>
+              </DropdownMenuItem>
+            </DropdownMenuContent>
+          </DropdownMenu>
           <DropdownMenu>
             <DropdownMenuTrigger asChild>
               <Button
@@ -531,117 +587,27 @@ export default function LoadingSheetDetailPage({
         </div>
       </div>
 
-      {/* Stats Cards */}
-      <div className="grid gap-4 md:grid-cols-4">
-        <Card>
-          <CardHeader className="pb-2">
-            <CardTitle className="text-sm font-medium text-muted-foreground">Sent Value (Original)</CardTitle>
-          </CardHeader>
-          <CardContent>
-            <div className="text-2xl font-bold">Rs. {totalSentValue.toLocaleString()}</div>
-          </CardContent>
-        </Card>
-        <Card>
-          <CardHeader className="pb-2">
-            <CardTitle className="text-sm font-medium text-blue-600">Final Value (Reconciled)</CardTitle>
-          </CardHeader>
-          <CardContent>
-            <div className="text-2xl font-bold text-blue-700">Rs. {totalFinalValue.toLocaleString()}</div>
-          </CardContent>
-        </Card>
-        <Card className={totalDiff !== 0 ? totalDiff > 0 ? "bg-green-50 border-green-200" : "bg-red-50 border-red-200" : ""}>
-          <CardHeader className="pb-2">
-            <CardTitle className="text-sm font-medium text-muted-foreground">Difference</CardTitle>
-          </CardHeader>
-          <CardContent>
-            <div className={`text-2xl font-bold ${totalDiff > 0 ? "text-green-700" : totalDiff < 0 ? "text-red-700" : ""}`}>
-              {totalDiff > 0 ? "+" : ""}{totalDiff !== 0 ? "Rs. " + totalDiff.toLocaleString() : "-"}
-            </div>
-          </CardContent>
-        </Card>
-        <Card className="bg-red-50/50 border-red-200">
-          <CardHeader className="pb-2 flex flex-row items-center justify-between space-y-0">
-            <CardTitle className="text-sm font-medium text-red-700">Customer Outstanding</CardTitle>
-            <AlertCircle className="w-4 h-4 text-red-600" />
-          </CardHeader>
-          <CardContent>
-            <div className="text-2xl font-bold text-red-700">
-              Rs. {
-                // Calculate unique customer total delivered outstanding
-                Object.values(
-                  loadingSheet.orders.reduce((acc: Record<string, number>, o: any) => {
-                    const cId = o.customer?.id || o.customer?.shopName;
-                    if (cId && o.customer?.calculatedOutstanding) {
-                      acc[cId] = o.customer.calculatedOutstanding;
-                    }
-                    return acc;
-                  }, {})
-                ).reduce((sum, val) => sum + val, 0).toLocaleString("en-LK", { minimumFractionDigits: 2 })
-              }
-            </div>
-            <p className="text-xs text-red-600 mt-1">
-              {
-                Object.values(
-                  loadingSheet.orders.reduce((acc: Record<string, number>, o: any) => {
-                    const cId = o.customer?.id || o.customer?.shopName;
-                    if (cId && (o.customer?.calculatedOutstanding || 0) > 0) {
-                      acc[cId] = 1;
-                    }
-                    return acc;
-                  }, {})
-                ).length
-              } customer(s) with delivered unpaid invoices
-            </p>
-          </CardContent>
-        </Card>
-      </div>
-
-      {/* Info Grids */}
-      <div className="grid gap-4 md:grid-cols-2">
-        <Card>
-          <CardHeader>
-            <CardTitle>Vehicle & Personnel</CardTitle>
-          </CardHeader>
-          <CardContent className="space-y-4">
-            <div className="flex justify-between border-b pb-2">
-              <span className="text-muted-foreground">Vehicle</span>
-              <span className="font-medium">{loadingSheet.lorryNumber}</span>
-            </div>
-            <div className="flex justify-between border-b pb-2">
-              <span className="text-muted-foreground">Driver</span>
-              <span className="font-medium">{loadingSheet.driverName}</span>
-            </div>
-            <div className="flex justify-between">
-              <span className="text-muted-foreground">Helper</span>
-              <span className="font-medium">{loadingSheet.helperName || "-"}</span>
-            </div>
-          </CardContent>
-        </Card>
-
-        <Card>
-          <CardHeader>
-            <CardTitle>Status</CardTitle>
-          </CardHeader>
-          <CardContent>
-            <div className="flex flex-col gap-2 items-center justify-center h-full py-2">
-              <Badge className={`text-lg px-4 py-1 ${loadingSheet.status === "Completed" ? "bg-green-600" : "bg-blue-600"}`}>
-                {loadingSheet.status}
-              </Badge>
-              <p className="text-sm text-muted-foreground">
-                {loadingSheet.status === "Completed" ? "All items reconciled and closed." : "Currently in transit."}
-              </p>
-            </div>
-          </CardContent>
-        </Card>
-      </div>
+      {/* Summary: vehicle & people, money tiles, then load analytics */}
+      <LoadingSheetOverview sheet={loadingSheet} />
+      {/* Admin only, like Profit Analytics */}
+      {isAdmin && <LoadingSheetAnalytics sheet={loadingSheet} />}
 
       {/* Orders List Table */}
       <Card>
-        <CardHeader className="flex flex-row items-center justify-between">
-          <CardTitle>Order Details ({loadingSheet.orders.length})</CardTitle>
-          <Button size="sm" variant="outline" onClick={openAddDialog} className="gap-1.5">
-            <Plus className="h-4 w-4" /> Add Orders
-          </Button>
+        <CardHeader className="space-y-3">
+          <div className="flex flex-row items-center justify-between gap-3">
+            <CardTitle>Order Details ({loadingSheet.orders.length})</CardTitle>
+            <Button size="sm" variant="outline" onClick={openAddDialog} className="gap-1.5">
+              <Plus className="h-4 w-4" /> Add Orders
+            </Button>
+          </div>
+          <OrderFilterBar
+            orders={loadingSheet.orders}
+            status={orderStatusFilter}
+            onStatus={setOrderStatusFilter}
+            search={orderSearch}
+            onSearch={setOrderSearch}
+          />
         </CardHeader>
         <CardContent>
           <div className="overflow-x-auto">
@@ -658,7 +624,14 @@ export default function LoadingSheetDetailPage({
                 </TableRow>
               </TableHeader>
               <TableBody>
-                {loadingSheet.orders.map((order) => {
+                {visibleOrders.length === 0 && (
+                  <TableRow>
+                    <TableCell colSpan={7} className="py-10 text-center text-sm text-muted-foreground">
+                      No bills match this filter.
+                    </TableCell>
+                  </TableRow>
+                )}
+                {visibleOrders.map((order) => {
                   const original = order.originalAmount ?? order.totalAmount ?? 0;
                   const final = order.totalAmount ?? 0;
                   const diff = final - original;
@@ -833,6 +806,15 @@ export default function LoadingSheetDetailPage({
           </Card>
         );
       })()}
+
+      {isAdmin && (
+        <OrderAnalyticsDialog
+          open={showProfitAnalytics}
+          onOpenChange={setShowProfitAnalytics}
+          orderIds={loadingSheet.orders.map((o) => o.id)}
+          title={`Loading Sheet ${loadingSheet.loadId} — Analytics`}
+        />
+      )}
 
       {/* Remove Order — Stage Picker Dialog */}
       <Dialog open={!!removeTarget} onOpenChange={(open) => { if (!open) setRemoveTarget(null); }}>

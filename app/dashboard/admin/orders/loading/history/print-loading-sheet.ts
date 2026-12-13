@@ -722,9 +722,9 @@ export const shareLoadingOutstandingReport = async (loadId: string) => {
 
 
 // ─────────────────────────────────────────────────────────────────────────────
-// Collection Slips: one half-letter slip per customer with old bills (2 per Letter page):
-// the old bills to collect ("pay to lorry" promises highlighted) and
-// blank lines for the driver to fill in.
+// Collection Slips: one half-letter slip (2 per Letter page) ONLY for customers who
+// promised to pay to the lorry, listing ONLY the promised bills to collect, with
+// blank lines for the driver to fill in. Other outstanding bills are not printed.
 // ─────────────────────────────────────────────────────────────────────────────
 
 const money = (n: number) =>
@@ -780,10 +780,15 @@ const generateCollectionSlipsPDF = async (loadId: string) => {
   if (!res.ok) throw new Error("Failed to load loading sheet details");
   const data = await res.json();
 
-  // Only customers with old unpaid bills need a collection slip
-  const customers = groupLoadByCustomer(data).filter((c) => c.oldBills.length > 0);
+  // Only customers who promised to pay to the lorry, and only their promised bills
+  const customers = groupLoadByCustomer(data)
+    .map((c) => {
+      const promised = c.oldBills.filter((i: any) => i.promisedToLorry);
+      return { ...c, oldBills: promised, oldTotal: c.promisedTotal };
+    })
+    .filter((c) => c.oldBills.length > 0);
   if (customers.length === 0) {
-    toast.info("No customers on this loading sheet have old bills to collect.");
+    toast.info("No customers on this loading sheet promised to pay to the lorry.");
     return null;
   }
 
@@ -793,7 +798,6 @@ const generateCollectionSlipsPDF = async (loadId: string) => {
   const pageHeight = doc.internal.pageSize.height; // 279.4
   const margin = 10;
   const loadDate = new Date(data.loadingDate || data.createdAt).toLocaleDateString("en-GB");
-  const AMBER: [number, number, number] = [254, 243, 199];
   const AMBER_TEXT: [number, number, number] = [146, 64, 14];
 
   // ── HALF-LETTER SLIPS (one per customer, 2 per Letter page) ──────────────
@@ -841,11 +845,11 @@ const generateCollectionSlipsPDF = async (loadId: string) => {
       sy += 1;
     }
 
-    // Old bills to collect (pay-to-lorry promised bills first, highlighted)
+    // Promised (pay to lorry) bills to collect
     if (c.oldBills.length > 0) {
       const shown = c.oldBills.slice(0, MAX_OLD_ROWS);
       const oldRows = shown.map((inv: any) => [
-        inv.invoiceNo + (inv.promisedToLorry ? "  (PROMISED)" : ""),
+        inv.invoiceNo,
         inv.createdAt ? new Date(inv.createdAt).toLocaleDateString("en-GB") : "-",
         `${daysSince(inv.createdAt)} days`,
         money(inv.dueAmount || 0),
@@ -857,24 +861,16 @@ const generateCollectionSlipsPDF = async (loadId: string) => {
       autoTable(doc, {
         startY: sy + 3,
         margin: { left: margin, right: margin },
-        head: [["Old bills to collect", "Date", "Age", "Due (LKR)"]],
+        head: [["Pay to lorry bills to collect", "Date", "Age", "Due (LKR)"]],
         body: oldRows,
-        foot: [[anyPromise ? `PAY TO LORRY: ${money(c.promisedTotal)}` : "", "", "Total old bills", money(c.oldTotal)]],
+        foot: [["", "", "Total to collect", money(c.oldTotal)]],
         theme: "grid",
         styles: { fontSize: 8, cellPadding: 1.3, textColor: 0, lineColor: [180, 180, 180], lineWidth: 0.1 },
         headStyles: { fillColor: [235, 235, 235], textColor: 0, fontStyle: "bold" },
         footStyles: { fillColor: [245, 245, 245], textColor: 0, fontStyle: "bold" },
         columnStyles: { 0: { cellWidth: 62, fontStyle: "bold" }, 1: { cellWidth: 35 }, 2: { cellWidth: 40 }, 3: { halign: "right" } },
         didParseCell(cell) {
-          if (cell.section === "body" && shown[cell.row.index]?.promisedToLorry) {
-            cell.cell.styles.fillColor = AMBER;
-            cell.cell.styles.textColor = AMBER_TEXT;
-            cell.cell.styles.fontStyle = "bold";
-          }
-          if (cell.section === "foot") {
-            if (cell.column.index === 3) cell.cell.styles.halign = "right";
-            if (cell.column.index === 0 && anyPromise) cell.cell.styles.textColor = AMBER_TEXT;
-          }
+          if (cell.section === "foot" && cell.column.index === 3) cell.cell.styles.halign = "right";
         },
       });
       sy = (doc as any).lastAutoTable.finalY;
@@ -882,7 +878,7 @@ const generateCollectionSlipsPDF = async (loadId: string) => {
       sy += 4;
       doc.setFontSize(8);
       doc.setFont("helvetica", "italic");
-      doc.text("No old unpaid bills.", margin, sy);
+      doc.text("No promised bills.", margin, sy);
       doc.setFont("helvetica", "normal");
     }
 
