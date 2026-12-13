@@ -34,6 +34,9 @@ interface PurchaseItem {
   quantity: number; freeQuantity: number; unit: string;
   mrp: number; sellingPrice: number; unitPrice: number;
   discountPercent: number; discountAmount: number; finalPrice: number; total: number;
+  // Own extra discount % (bills where items had different Cash / Additional %).
+  // undefined = use the bill's Extra Discount %.
+  extraPct?: number;
 }
 
 const parseNumber = (val: string | number) => {
@@ -122,6 +125,17 @@ export default function EditOrangePurchasePage({ params }: { params: Promise<{ i
         const pct = gross > 0 ? (purchase.extraDiscount / gross) * 100 : 0;
         setExtraDiscountPercent(pct > 0 ? parseFloat(pct.toFixed(4)) : "");
 
+        // Each line's extra discount % from its saved actual cost
+        const linePct = (item: any): number | null => {
+          const total = Number(item.totalCost) || 0;
+          const units = (item.quantity || 0) + (item.freeQuantity || 0);
+          if (total <= 0 || item.actualUnitCost == null) return null;
+          return Math.max(0, (1 - (Number(item.actualUnitCost) * units) / total) * 100);
+        };
+        const pcts = purchase.items.map(linePct).filter((p: number | null): p is number => p !== null);
+        // Lines differ → keep each line's own % so saving does not even them out
+        const mixed = pcts.length > 1 && Math.max(...pcts) - Math.min(...pcts) > 0.05;
+
         setItems(purchase.items.map((item: any) => {
           const qty = item.quantity;
           const unitPrice = item.unitCost;
@@ -135,6 +149,7 @@ export default function EditOrangePurchasePage({ params }: { params: Promise<{ i
             mrp: item.mrp || 0, sellingPrice: item.sellingPrice || 0,
             unitPrice, discountPercent: discPct, discountAmount: discAmt,
             finalPrice, total: item.totalCost,
+            extraPct: mixed ? (() => { const p = linePct(item); return p === null ? undefined : parseFloat(p.toFixed(4)); })() : undefined,
           };
         }));
       } else {
@@ -216,7 +231,7 @@ export default function EditOrangePurchasePage({ params }: { params: Promise<{ i
     };
 
     if (editingItemId) {
-      setItems(items.map((i) => i.id === editingItemId ? { ...newItem, id: editingItemId } : i));
+      setItems(items.map((i) => i.id === editingItemId ? { ...newItem, id: editingItemId, extraPct: i.extraPct } : i));
       setEditingItemId(null);
     } else {
       setItems([...items, newItem]);
@@ -252,7 +267,9 @@ export default function EditOrangePurchasePage({ params }: { params: Promise<{ i
   const totalGross = items.reduce((s, i) => s + i.unitPrice * i.quantity, 0);
   const totalLineDiscount = items.reduce((s, i) => s + i.discountAmount, 0);
   const subtotal = totalGross - totalLineDiscount;
-  const extraDiscountAmount = (subtotal * parseNumber(extraDiscountPercent)) / 100;
+  const lineExtraPct = (i: PurchaseItem) => i.extraPct ?? parseNumber(extraDiscountPercent);
+  const extraDiscountAmount = items.reduce((s, i) => s + (i.total * lineExtraPct(i)) / 100, 0);
+  const hasLinePct = items.some((i) => i.extraPct !== undefined);
   const finalTotal = subtotal - extraDiscountAmount;
 
   const currentLineDiscountAmount = ((parseNumber(currentItem.unitPrice) * parseNumber(currentItem.discountPercent)) / 100) * parseNumber(currentItem.quantity);
@@ -269,7 +286,12 @@ export default function EditOrangePurchasePage({ params }: { params: Promise<{ i
           supplier_id: supplierId, purchase_date: purchaseDate,
           arrival_date: arrivalDate || "", invoice_number: invoiceNumber || "",
           total_amount: finalTotal, extra_discount: extraDiscountAmount,
-          extra_discount_percent: parseNumber(extraDiscountPercent), items,
+          extra_discount_percent: parseNumber(extraDiscountPercent),
+          items: items.map((i) => {
+            if (i.extraPct === undefined) return i;
+            const units = i.quantity + (i.freeQuantity || 0);
+            return { ...i, actualUnitCost: units > 0 ? (i.total * (1 - i.extraPct / 100)) / units : i.finalPrice };
+          }),
         }),
       });
       const data = await res.json();
@@ -476,12 +498,17 @@ export default function EditOrangePurchasePage({ params }: { params: Promise<{ i
                     <TableHead className="text-right">Free</TableHead>
                     <TableHead className="text-right">Disc</TableHead>
                     <TableHead className="text-right">Total</TableHead>
+                    {hasLinePct && (
+                      <TableHead className="text-right text-amber-700" title="This item's own Cash + Additional discount %">
+                        Extra %
+                      </TableHead>
+                    )}
                     <TableHead className="w-[60px]"></TableHead>
                   </TableRow>
                 </TableHeader>
                 <TableBody>
                   {items.length === 0 ? (
-                    <TableRow><TableCell colSpan={7} className="text-center py-8 text-muted-foreground">No items added</TableCell></TableRow>
+                    <TableRow><TableCell colSpan={hasLinePct ? 8 : 7} className="text-center py-8 text-muted-foreground">No items added</TableCell></TableRow>
                   ) : (
                     items.map((item) => (
                       <TableRow key={item.id} className={editingItemId === item.id ? "bg-amber-50 border-l-2 border-l-amber-400" : ""}>
@@ -491,6 +518,19 @@ export default function EditOrangePurchasePage({ params }: { params: Promise<{ i
                         <TableCell className="text-right text-green-600">{item.freeQuantity || "-"}</TableCell>
                         <TableCell className="text-right text-red-500">{item.discountAmount > 0 ? item.discountAmount.toFixed(2) : "-"}</TableCell>
                         <TableCell className="text-right font-bold">{item.total.toLocaleString()}</TableCell>
+                        {hasLinePct && (
+                          <TableCell className="text-right">
+                            <Input type="number" min="0" max="100" step="0.01"
+                              value={item.extraPct ?? ""}
+                              placeholder={String(parseNumber(extraDiscountPercent))}
+                              title="Empty = bill Extra Discount %"
+                              onChange={(e) => {
+                                const v = e.target.value === "" ? undefined : parseFloat(e.target.value);
+                                setItems((prev) => prev.map((x) => x.id === item.id ? { ...x, extraPct: v } : x));
+                              }}
+                              className="h-7 w-20 ml-auto text-right text-xs" />
+                          </TableCell>
+                        )}
                         <TableCell>
                           <div className="flex items-center justify-end gap-1">
                             <Button variant="ghost" size="icon-sm" onClick={() => handleEditItem(item)} className="hover:bg-amber-100 hover:text-amber-700"><Pencil className="w-3.5 h-3.5" /></Button>
@@ -524,7 +564,7 @@ export default function EditOrangePurchasePage({ params }: { params: Promise<{ i
                 </div>
                 <div className="space-y-2 bg-orange-50 p-3 rounded-md border border-orange-100">
                   <div className="flex items-center justify-between">
-                    <Label className="text-xs text-orange-800">Extra Discount (%)</Label>
+                    <Label className="text-xs text-orange-800">{hasLinePct ? "Extra Discount % (new items)" : "Extra Discount (%)"}</Label>
                     <Input type="number" min="0" max="100" value={extraDiscountPercent}
                       onChange={(e) => setExtraDiscountPercent(e.target.value === "" ? "" : parseFloat(e.target.value))}
                       placeholder="0%" className="h-7 w-20 text-right text-xs bg-white" />

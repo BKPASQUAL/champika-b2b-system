@@ -3,6 +3,7 @@ import { supabaseAdmin } from "@/lib/supabase-admin";
 import { z } from "zod";
 import { BUSINESS_PO_PREFIXES } from "@/app/config/business-constants";
 import { rebuildFifoCostsSafe, isLatestBillForProduct } from "@/lib/fifo-rebuild";
+import { actualUnitCosts } from "@/lib/purchase-extra-discount";
 
 // --- Validation Schemas ---
 
@@ -17,6 +18,9 @@ const itemSchema = z.object({
   discountAmount: z.number(),
   finalPrice: z.number(),
   total: z.number(), // Line Total
+  // Optional: this line's own cost after the bill's extra discount. Sent when lines on
+  // one bill get different Cash / Additional %, so the discount is not spread evenly.
+  actualUnitCost: z.number().min(0).optional(),
 });
 
 const purchaseSchema = z.object({
@@ -159,22 +163,12 @@ export async function POST(request: NextRequest) {
     if (purchaseError) throw purchaseError;
 
     // --- Calculate Distribution of Extra Discount ---
-    const subtotal = val.items.reduce((sum, item) => sum + item.total, 0);
-    const extraDiscount = val.extra_discount || 0;
+    const actualCosts = actualUnitCosts(val.items, val.extra_discount || 0);
 
     // 4. Prepare Items Data
-    const itemsData = val.items.map((item) => {
-      const totalQty = item.quantity + item.freeQuantity;
-
-      // Calculate discount share for this item
-      const discountShare =
-        subtotal > 0 ? (item.total / subtotal) * extraDiscount : 0;
-
-      // Calculate Net Total for this item (Line Total - Share)
-      const netItemTotal = item.total - discountShare;
-
-      // Calculate Actual Unit Cost
-      const actualCost = netItemTotal / totalQty;
+    const itemsData = val.items.map((item, i) => {
+      // Actual Unit Cost: bill price less this line's share of the extra discount
+      const actualCost = actualCosts[i];
 
       return {
         purchase_id: purchase.id,

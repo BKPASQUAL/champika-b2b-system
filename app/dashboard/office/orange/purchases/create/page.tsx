@@ -81,6 +81,10 @@ interface BillLine {
   unit: string;
   listPrice: number;
   discountPercent: number;
+  // Only when this item's Cash / Additional % differs from the invoice footer
+  // (undefined = use the invoice %)
+  cashPct?: number;
+  addPct?: number;
 }
 
 const round2 = (n: number) => Math.round(n * 100) / 100;
@@ -284,6 +288,12 @@ export default function CreateOrangePurchasePage() {
 
   // Items State
   const [items, setItems] = useState<BillLine[]>([]);
+  // Show the per-item Cash % / Additional % columns (rare invoices)
+  const [perItemDisc, setPerItemDisc] = useState(false);
+  const setLinePct = (id: string, field: "cashPct" | "addPct", raw: string) =>
+    setItems((prev) =>
+      prev.map((l) => (l.id === id ? { ...l, [field]: raw === "" ? undefined : parseFloat(raw) } : l)),
+    );
 
   // Invoice scan state
   const scanInputRef = useRef<HTMLInputElement>(null);
@@ -319,6 +329,8 @@ export default function CreateOrangePurchasePage() {
     unitPrice: number | string; // invoice Unit Price (= MRP)
     discountPercent: number | string;
     unit: string;
+    cashPct: number | string; // empty = invoice Cash %
+    addPct: number | string; // empty = invoice Additional %
   }>({
     productId: "",
     sku: "",
@@ -327,6 +339,8 @@ export default function CreateOrangePurchasePage() {
     unitPrice: "",
     discountPercent: "",
     unit: "",
+    cashPct: "",
+    addPct: "",
   });
 
   // --- 1. Get User Context ---
@@ -427,6 +441,8 @@ export default function CreateOrangePurchasePage() {
       freeQuantity: "",
       quantity: "",
       unit: product.unitOfMeasure || "Pcs",
+      cashPct: "",
+      addPct: "",
     });
     setSearchTerm(product.name);
     setIsDropdownOpen(false);
@@ -501,6 +517,8 @@ export default function CreateOrangePurchasePage() {
       unit: currentItem.unit,
       listPrice: unitPrice,
       discountPercent: parseNumber(currentItem.discountPercent),
+      cashPct: currentItem.cashPct === "" ? undefined : parseNumber(currentItem.cashPct),
+      addPct: currentItem.addPct === "" ? undefined : parseNumber(currentItem.addPct),
     };
 
     setItems([...items, newItem]);
@@ -514,6 +532,8 @@ export default function CreateOrangePurchasePage() {
       unitPrice: "",
       discountPercent: "",
       unit: "",
+      cashPct: "",
+      addPct: "",
     });
     setSearchTerm("");
   };
@@ -560,6 +580,60 @@ export default function CreateOrangePurchasePage() {
       ),
     );
     setEditingId(null);
+  };
+
+  // Per-line view: live draft values while editing, plus the inline edit input
+  const lineCtx = (saved: BillLine) => {
+    const isEditing = editingId === saved.id;
+    // While editing, all calculated columns follow the draft live
+    const item: BillLine = isEditing
+      ? {
+          ...saved,
+          listPrice: parseNumber(editDraft.listPrice),
+          discountPercent: parseNumber(editDraft.discountPercent),
+          quantity: parseNumber(editDraft.quantity),
+          freeQuantity: parseNumber(editDraft.freeQuantity),
+        }
+      : saved;
+    const editInput = (field: keyof typeof editDraft, width: string, autoFocus = false) => (
+      <Input
+        type="number"
+        min="0"
+        step="0.01"
+        autoFocus={autoFocus}
+        value={editDraft[field]}
+        onChange={(e) =>
+          setEditDraft((d) => ({
+            ...d,
+            [field]: e.target.value === "" ? "" : parseFloat(e.target.value),
+          }))
+        }
+        onKeyDown={editKeyDown}
+        className={`h-8 ${width} ml-auto text-right text-xs`}
+      />
+    );
+    return { item, isEditing, editInput };
+  };
+
+  // A line's own Cash / Additional % box (empty = invoice %)
+  const linePctInput = (saved: BillLine, field: "cashPct" | "addPct", width = "w-16") => {
+    const own = saved[field];
+    const invoicePct = field === "cashPct" ? cashPct : addPct;
+    return (
+      <Input
+        type="number"
+        min="0"
+        max="100"
+        step="0.01"
+        value={own ?? ""}
+        placeholder={String(invoicePct === "" ? 0 : invoicePct)}
+        onChange={(e) => setLinePct(saved.id, field, e.target.value)}
+        title="Leave empty to use the invoice %"
+        className={`h-8 ${width} ml-auto text-right text-xs ${
+          own !== undefined ? "border-amber-400 bg-amber-50 font-semibold" : ""
+        }`}
+      />
+    );
   };
 
   const editKeyDown = (e: React.KeyboardEvent<HTMLInputElement>) => {
@@ -762,15 +836,30 @@ export default function CreateOrangePurchasePage() {
   // Cash + Additional are the bill's extra discount → they lower the Actual Cost.
   const costFactor = (1 - dm) * (1 - rd);
   const costOf = (l: BillLine) => round2(sellingOf(l) * costFactor);
-  const actualCostOf = (l: BillLine) => sellingOf(l) * costFactor * (1 - cash) * (1 - addl);
+  // A line's own Cash / Additional % when set, otherwise the invoice footer %
+  const cashOf = (l: BillLine) => (l.cashPct !== undefined ? l.cashPct / 100 : cash);
+  const addOf = (l: BillLine) => (l.addPct !== undefined ? l.addPct / 100 : addl);
+  const actualCostOf = (l: BillLine) => sellingOf(l) * costFactor * (1 - cashOf(l)) * (1 - addOf(l));
+  const overrideCount = items.filter((l) => l.cashPct !== undefined || l.addPct !== undefined).length;
+  const showPerItem = perItemDisc || overrideCount > 0;
 
   const totalGross = items.reduce((sum, l) => sum + l.listPrice * l.quantity, 0);
   const subtotal = items.reduce((sum, l) => sum + sellingOf(l) * l.quantity, 0);
   const totalLineDiscount = totalGross - subtotal;
+  // Same chain as the invoice footer, worked out per line so items can have their own %:
+  // line → −DM → −Cash → −RD → −Additional
   const dmAmount = subtotal * dm;
-  const cashAmount = (subtotal - dmAmount) * cash;
-  const rdAmount = (subtotal - dmAmount - cashAmount) * rd;
-  const addAmount = (subtotal - dmAmount - cashAmount - rdAmount) * addl;
+  let cashAmount = 0;
+  let rdAmount = 0;
+  let addAmount = 0;
+  for (const l of items) {
+    const afterDm = sellingOf(l) * l.quantity * (1 - dm);
+    const c = afterDm * cashOf(l);
+    const r = (afterDm - c) * rd;
+    cashAmount += c;
+    rdAmount += r;
+    addAmount += (afterDm - c - r) * addOf(l);
+  }
   const finalTotal = subtotal - dmAmount - cashAmount - rdAmount - addAmount;
 
   // What gets saved: each line at Cost Price, the rest (Cash + Additional) as extra discount.
@@ -845,6 +934,7 @@ export default function CreateOrangePurchasePage() {
       extra_discount_percent: extraDiscountPercent,
       items: items.map((l) => {
         const cost = costOf(l);
+        const totalQty = l.quantity + (l.freeQuantity || 0);
         return {
           productId: l.productId,
           quantity: l.quantity,
@@ -856,6 +946,8 @@ export default function CreateOrangePurchasePage() {
           discountAmount: 0,
           finalPrice: cost,
           total: cost * l.quantity,
+          // This line's own cost after Cash + Additional (free qty shares it)
+          actualUnitCost: totalQty > 0 ? (cost * l.quantity * (1 - cashOf(l)) * (1 - addOf(l))) / totalQty : cost,
         };
       }),
     };
@@ -1011,8 +1103,8 @@ export default function CreateOrangePurchasePage() {
   }
 
   return (
-    <div className="space-y-4 mx-auto pb-10">
-      <div className="flex items-center gap-2">
+    <div className="space-y-4 mx-auto pb-10 min-w-0">
+      <div className="flex flex-wrap items-center gap-2">
         <Button
           variant="ghost"
           size="icon"
@@ -1020,11 +1112,12 @@ export default function CreateOrangePurchasePage() {
         >
           <ArrowLeft className="w-4 h-4" />
         </Button>
-        <div className="flex-1">
-          <h1 className="text-3xl font-bold tracking-tight text-orange-900">
+        {/* Phones: title takes the whole row so the buttons drop below it */}
+        <div className="min-w-0 flex-1 basis-[calc(100%-3rem)] sm:basis-0">
+          <h1 className="text-2xl sm:text-3xl font-bold tracking-tight text-orange-900">
             New Bill
           </h1>
-          <p className="text-muted-foreground mt-1">
+          <p className="text-sm sm:text-base text-muted-foreground mt-1">
             Create a new bill for {currentBusinessName}
           </p>
         </div>
@@ -1040,7 +1133,7 @@ export default function CreateOrangePurchasePage() {
           variant="outline"
           onClick={() => scanInputRef.current?.click()}
           disabled={scanning}
-          className="border-orange-300 text-orange-700 hover:bg-orange-50"
+          className="flex-1 sm:flex-none border-orange-300 text-orange-700 hover:bg-orange-50"
         >
           {scanning ? (
             <Loader2 className="w-4 h-4 mr-2 animate-spin" />
@@ -1052,7 +1145,7 @@ export default function CreateOrangePurchasePage() {
         <Button
           onClick={handleSavePurchase}
           disabled={items.length === 0 || submitting}
-          className="bg-orange-600 hover:bg-orange-700"
+          className="flex-1 sm:flex-none bg-orange-600 hover:bg-orange-700"
         >
           {submitting ? (
             <Loader2 className="w-4 h-4 mr-2 animate-spin" />
@@ -1065,7 +1158,7 @@ export default function CreateOrangePurchasePage() {
 
       <div className="grid gap-4 lg:grid-cols-3">
         {/* LEFT COLUMN */}
-        <div className="lg:col-span-2 space-y-3">
+        <div className="lg:col-span-2 space-y-3 min-w-0">
           {/* Bill Details */}
           <Card className="border-orange-200">
             <CardHeader>
@@ -1074,8 +1167,8 @@ export default function CreateOrangePurchasePage() {
               </CardTitle>
             </CardHeader>
             <CardContent className="space-y-4">
-              <div className="grid grid-cols-2 gap-4">
-                <div className="space-y-2">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                <div className="space-y-2 min-w-0">
                   <div className="flex items-center justify-between">
                     <Label>Supplier</Label>
                     <Button
@@ -1361,7 +1454,7 @@ export default function CreateOrangePurchasePage() {
 
           {/* Add Items */}
           <Card>
-            <CardHeader className="flex flex-row items-center justify-between">
+            <CardHeader className="flex flex-row flex-wrap items-center justify-between gap-2">
               <CardTitle>Add Items</CardTitle>
               <div className="flex items-center gap-2">
                 <Button
@@ -1466,7 +1559,12 @@ export default function CreateOrangePurchasePage() {
                 </div>
 
                 {/* Item Detail Fields */}
-                <div className="grid grid-cols-2 md:grid-cols-4 lg:grid-cols-5 gap-3 items-end">
+                {/* With the per-item % boxes: 6 columns so Add stays on the same line, at the right */}
+                <div
+                  className={`grid grid-cols-2 md:grid-cols-4 gap-3 items-end ${
+                    showPerItem ? "lg:grid-cols-6" : "lg:grid-cols-5"
+                  }`}
+                >
                   <div className="col-span-1">
                     <Label className="mb-2 block text-xs">Item Code</Label>
                     <Input
@@ -1571,7 +1669,35 @@ export default function CreateOrangePurchasePage() {
                       placeholder="Selling − DM − RD"
                     />
                   </div>
-                  <div className="col-span-1">
+                  {showPerItem &&
+                    (["cashPct", "addPct"] as const).map((field) => {
+                      const invoicePct = field === "cashPct" ? cashPct : addPct;
+                      return (
+                        <div key={field} className="col-span-1">
+                          <Label className="mb-2 block text-xs text-amber-700">
+                            {field === "cashPct" ? "Cash % (this item)" : "Additional % (this item)"}
+                          </Label>
+                          <Input
+                            type="number"
+                            min="0"
+                            max="100"
+                            step="0.01"
+                            value={currentItem[field]}
+                            placeholder={`Invoice ${invoicePct === "" ? 0 : invoicePct}%`}
+                            title="Leave empty to use the invoice %"
+                            onChange={(e) =>
+                              setCurrentItem({
+                                ...currentItem,
+                                [field]: e.target.value === "" ? "" : parseFloat(e.target.value),
+                              })
+                            }
+                            onKeyDown={handleKeyDown}
+                            className={`h-9 text-xs ${currentItem[field] !== "" ? "border-amber-400 bg-amber-50" : ""}`}
+                          />
+                        </div>
+                      );
+                    })}
+                  <div className={showPerItem ? "col-span-2" : "col-span-1"}>
                     <Button
                       onClick={handleAddItem}
                       className="w-full h-9 bg-orange-600 hover:bg-orange-700"
@@ -1585,9 +1711,10 @@ export default function CreateOrangePurchasePage() {
             </CardContent>
           </Card>
 
-          {/* Items Table */}
+          {/* Items Table (cards on phones) */}
           <Card>
             <CardContent className="p-0">
+              <div className="hidden md:block">
               <Table>
                 <TableHeader className="bg-orange-50/50">
                   <TableRow>
@@ -1596,6 +1723,16 @@ export default function CreateOrangePurchasePage() {
                     <TableHead className="text-right">Disc %</TableHead>
                     <TableHead className="text-right text-green-700">Selling</TableHead>
                     <TableHead className="text-right text-blue-700">Cost</TableHead>
+                    {showPerItem && (
+                      <>
+                        <TableHead className="text-right text-amber-700" title="Empty = invoice Cash %">
+                          Cash %
+                        </TableHead>
+                        <TableHead className="text-right text-amber-700" title="Empty = invoice Additional %">
+                          Add. %
+                        </TableHead>
+                      </>
+                    )}
                     <TableHead className="text-right">Actual Cost</TableHead>
                     <TableHead className="text-right">Qty</TableHead>
                     <TableHead className="text-right">Free</TableHead>
@@ -1608,44 +1745,13 @@ export default function CreateOrangePurchasePage() {
                 <TableBody>
                   {items.length === 0 ? (
                     <TableRow>
-                      <TableCell colSpan={10} className="text-center py-8 text-muted-foreground">
+                      <TableCell colSpan={showPerItem ? 12 : 10} className="text-center py-8 text-muted-foreground">
                         No items added
                       </TableCell>
                     </TableRow>
                   ) : (
                     items.map((saved) => {
-                      const isEditing = editingId === saved.id;
-                      // While editing, all calculated columns follow the draft live
-                      const item: BillLine = isEditing
-                        ? {
-                            ...saved,
-                            listPrice: parseNumber(editDraft.listPrice),
-                            discountPercent: parseNumber(editDraft.discountPercent),
-                            quantity: parseNumber(editDraft.quantity),
-                            freeQuantity: parseNumber(editDraft.freeQuantity),
-                          }
-                        : saved;
-                      const editInput = (
-                        field: keyof typeof editDraft,
-                        width: string,
-                        autoFocus = false,
-                      ) => (
-                        <Input
-                          type="number"
-                          min="0"
-                          step="0.01"
-                          autoFocus={autoFocus}
-                          value={editDraft[field]}
-                          onChange={(e) =>
-                            setEditDraft((d) => ({
-                              ...d,
-                              [field]: e.target.value === "" ? "" : parseFloat(e.target.value),
-                            }))
-                          }
-                          onKeyDown={editKeyDown}
-                          className={`h-8 ${width} ml-auto text-right text-xs`}
-                        />
-                      );
+                      const { item, isEditing, editInput } = lineCtx(saved);
                       return (
                       <TableRow key={saved.id} className={isEditing ? "bg-orange-50/60" : ""}>
                         <TableCell>
@@ -1671,6 +1777,14 @@ export default function CreateOrangePurchasePage() {
                           {fmt(costOf(item))}
                           {wasBadge(productOf(item)?.costPrice, costOf(item))}
                         </TableCell>
+                        {showPerItem &&
+                          (["cashPct", "addPct"] as const).map((field) => {
+                            return (
+                              <TableCell key={field} className="text-right">
+                                {linePctInput(saved, field)}
+                              </TableCell>
+                            );
+                          })}
                         <TableCell
                           className="text-right text-muted-foreground"
                           title="After Cash + Additional discount (used for profit / FIFO)"
@@ -1733,6 +1847,70 @@ export default function CreateOrangePurchasePage() {
                   )}
                 </TableBody>
               </Table>
+              </div>
+
+              {/* Phone view: one card per line */}
+              <div className="md:hidden divide-y">
+                {items.length === 0 ? (
+                  <div className="text-center py-8 text-sm text-muted-foreground">No items added</div>
+                ) : (
+                  items.map((saved) => {
+                    const { item, isEditing, editInput } = lineCtx(saved);
+                    const field = (label: string, value: React.ReactNode, cls = "") => (
+                      <div className="min-w-0">
+                        <div className="text-[10px] uppercase tracking-wide text-muted-foreground">{label}</div>
+                        <div className={`text-sm ${cls}`}>{value}</div>
+                      </div>
+                    );
+                    return (
+                      <div key={saved.id} className={`p-3 space-y-2 ${isEditing ? "bg-orange-50/60" : ""}`}>
+                        <div className="flex items-start justify-between gap-2">
+                          <div className="min-w-0">
+                            <div className="font-medium text-sm break-words">{item.productName}</div>
+                            <div className="text-xs text-muted-foreground">{item.sku}</div>
+                          </div>
+                          <div className="flex shrink-0 items-center gap-1">
+                            {isEditing ? (
+                              <>
+                                <Button variant="ghost" size="icon-sm" onClick={saveEdit} title="Save">
+                                  <Check className="w-4 h-4 text-green-600" />
+                                </Button>
+                                <Button variant="ghost" size="icon-sm" onClick={() => setEditingId(null)} title="Cancel">
+                                  <X className="w-4 h-4 text-muted-foreground" />
+                                </Button>
+                              </>
+                            ) : (
+                              <>
+                                <Button variant="ghost" size="icon-sm" onClick={() => startEdit(saved)} title="Edit line">
+                                  <Pencil className="w-4 h-4 text-blue-600" />
+                                </Button>
+                                <Button variant="ghost" size="icon-sm" onClick={() => handleRemoveItem(saved.id)} title="Remove line">
+                                  <Trash2 className="w-4 h-4 text-orange-500" />
+                                </Button>
+                              </>
+                            )}
+                          </div>
+                        </div>
+                        <div className="grid grid-cols-3 gap-x-3 gap-y-2 text-right">
+                          {field("Unit Price", isEditing ? editInput("listPrice", "w-full") : fmt(item.listPrice))}
+                          {field("Disc %", isEditing ? editInput("discountPercent", "w-full") : item.discountPercent ? `${item.discountPercent}%` : "-", "text-red-500")}
+                          {field("Selling", fmt(sellingOf(item)), "text-green-700")}
+                          {field("Qty", isEditing ? editInput("quantity", "w-full", true) : item.quantity)}
+                          {field("Free", isEditing ? editInput("freeQuantity", "w-full") : item.freeQuantity || "-", "text-green-600")}
+                          {field("Cost", fmt(costOf(item)), "text-blue-700")}
+                          {showPerItem && field("Cash %", linePctInput(saved, "cashPct", "w-full"))}
+                          {showPerItem && field("Add. %", linePctInput(saved, "addPct", "w-full"))}
+                          {field("Actual Cost", fmt(actualCostOf(item)), "text-muted-foreground")}
+                        </div>
+                        <div className="flex items-center justify-between border-t border-dashed pt-2 text-sm">
+                          <span className="text-muted-foreground text-xs">Net Amount</span>
+                          <span className="font-bold">{fmt(actualCostOf(item) * item.quantity)}</span>
+                        </div>
+                      </div>
+                    );
+                  })
+                )}
+              </div>
             </CardContent>
           </Card>
 
@@ -1794,7 +1972,7 @@ export default function CreateOrangePurchasePage() {
         </div>
 
         {/* RIGHT COLUMN - Summary */}
-        <div className="lg:col-span-1">
+        <div className="lg:col-span-1 min-w-0">
           <Card className="sticky top-6 border-orange-200 shadow-md">
             <CardHeader className="bg-orange-50/30 pb-4">
               <CardTitle className="text-lg">Bill Summary</CardTitle>
@@ -1870,6 +2048,36 @@ export default function CreateOrangePurchasePage() {
                       </div>
                     </div>
                   ))}
+                  <div className="border-t border-orange-200 pt-2 text-[11px]">
+                    {overrideCount > 0 ? (
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="text-amber-700 font-medium">
+                          {overrideCount} item(s) use their own Cash / Additional %
+                        </span>
+                        <button
+                          type="button"
+                          className="text-orange-700 underline"
+                          onClick={() => {
+                            if (!window.confirm("Clear all per-item Cash / Additional % and use the invoice % for every item?")) return;
+                            setItems((prev) => prev.map((l) => ({ ...l, cashPct: undefined, addPct: undefined })));
+                            setPerItemDisc(false);
+                          }}
+                        >
+                          Reset all
+                        </button>
+                      </div>
+                    ) : (
+                      <button
+                        type="button"
+                        className="text-orange-700 underline"
+                        onClick={() => setPerItemDisc((v) => !v)}
+                      >
+                        {perItemDisc
+                          ? "Hide per-item Cash / Additional %"
+                          : "Some items have a different Cash / Additional %?"}
+                      </button>
+                    )}
+                  </div>
                   {subtotal - finalTotal > 0 && (
                     <div className="flex justify-between text-xs text-red-600 font-medium border-t border-orange-200 pt-2">
                       <span>Total discounts:</span>

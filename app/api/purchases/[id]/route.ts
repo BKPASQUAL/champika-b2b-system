@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { supabaseAdmin } from "@/lib/supabase-admin";
 import { z } from "zod";
 import { rebuildFifoCostsSafe, isLatestBillForProduct } from "@/lib/fifo-rebuild";
+import { actualUnitCosts } from "@/lib/purchase-extra-discount";
 
 const itemSchema = z.object({
   productId: z.string(),
@@ -14,6 +15,8 @@ const itemSchema = z.object({
   discountAmount: z.number(),
   finalPrice: z.number(),
   total: z.number(),
+  // Optional per-line cost after the extra discount (see /api/purchases POST)
+  actualUnitCost: z.number().min(0).optional(),
 });
 
 const updatePurchaseSchema = z.object({
@@ -51,6 +54,7 @@ export async function GET(
           discount_percent,
           discount_amount,
           total_cost,
+          actual_unit_cost,
           product:products ( name, sku, unit_of_measure )
         ),
         payments:supplier_payments (
@@ -73,6 +77,21 @@ export async function GET(
 
     if (error) {
       return NextResponse.json({ error: "Purchase not found" }, { status: 404 });
+    }
+
+    // Monthly claim discounts lower actual_unit_cost after the bill was saved. Add them back
+    // so the edit page sees each line's own extra-discount cost (bills with per-item Cash %).
+    const itemIds = (purchase.items || []).map((i: any) => i.id);
+    const claimCut: Record<string, number> = {};
+    if (itemIds.length) {
+      const { data: claims } = await supabaseAdmin
+        .from("supplier_claim_cost_adjustments")
+        .select("target_id, reduction_per_unit")
+        .eq("target_type", "purchase_item")
+        .in("target_id", itemIds);
+      for (const c of claims || []) {
+        claimCut[c.target_id] = (claimCut[c.target_id] || 0) + (Number(c.reduction_per_unit) || 0);
+      }
     }
 
     const formattedData = {
@@ -114,6 +133,9 @@ export async function GET(
         discountPercent: item.discount_percent || 0,
         discount: item.discount_amount,
         totalCost: item.total_cost,
+        // Actual unit cost before monthly claim discounts
+        actualUnitCost:
+          item.actual_unit_cost == null ? null : Number(item.actual_unit_cost) + (claimCut[item.id] || 0),
       })),
 
       payments: (purchase.payments || []).map((p: any) => ({
@@ -252,14 +274,10 @@ export async function PUT(
     await supabaseAdmin.from("purchase_items").delete().eq("purchase_id", id);
 
     // 6. Build new items data with extra discount distribution
-    const subtotal = val.items.reduce((sum, item) => sum + item.total, 0);
-    const extraDiscount = val.extra_discount || 0;
+    const actualCosts = actualUnitCosts(val.items, val.extra_discount || 0);
 
-    const itemsData = val.items.map((item) => {
-      const totalQty = item.quantity + item.freeQuantity;
-      const discountShare = subtotal > 0 ? (item.total / subtotal) * extraDiscount : 0;
-      const netItemTotal = item.total - discountShare;
-      const actualCost = totalQty > 0 ? netItemTotal / totalQty : item.unitPrice;
+    const itemsData = val.items.map((item, i) => {
+      const actualCost = actualCosts[i];
 
       return {
         purchase_id: id,

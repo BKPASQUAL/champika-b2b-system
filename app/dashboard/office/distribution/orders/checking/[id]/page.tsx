@@ -825,7 +825,9 @@ export default function CheckOrderPage({
                       )}
                     />
                     {areAllItemsChecked ? "All items verified" : "Select all items"}
-                    <span className="ml-auto font-mono">{checkedCount}/{totalItems}</span>
+                    <span className="font-mono text-slate-400">{checkedCount}/{totalItems}</span>
+                    <span className="ml-auto w-16 text-center font-semibold text-slate-700">Qty</span>
+                    <span className="w-10 text-center font-semibold text-slate-700">Free</span>
                   </div>
                 )}
                 {items.map((item) => {
@@ -834,7 +836,7 @@ export default function CheckOrderPage({
                     <div
                       key={item.id}
                       className={cn(
-                        "px-3 py-3 transition-colors",
+                        "px-3 py-2.5 transition-colors",
                         !isEditing && "cursor-pointer active:bg-slate-100",
                         isChecked && !isEditing && "bg-slate-50"
                       )}
@@ -847,14 +849,14 @@ export default function CheckOrderPage({
                             onCheckedChange={() => toggleItemCheck(item.id)}
                             onClick={(e) => e.stopPropagation()}
                             className={cn(
-                              "mt-3 h-6 w-6 shrink-0 border-2",
+                              "mt-2.5 h-6 w-6 shrink-0 border-2",
                               isChecked
                                 ? "border-purple-600 data-[state=checked]:bg-purple-600"
                                 : "border-slate-300"
                             )}
                           />
                         )}
-                        <div className="flex h-12 w-12 shrink-0 items-center justify-center overflow-hidden rounded-md border bg-white shadow-sm">
+                        <div className="flex h-11 w-11 shrink-0 items-center justify-center overflow-hidden rounded-md border bg-white shadow-sm">
                           {item.image ? (
                             // eslint-disable-next-line @next/next/no-img-element
                             <img
@@ -870,45 +872,78 @@ export default function CheckOrderPage({
                           )}
                         </div>
                         <div className="min-w-0 flex-1">
-                          <div
-                            className={cn(
-                              "break-words text-sm font-semibold leading-snug",
-                              isChecked && !isEditing
-                                ? "text-slate-500 line-through decoration-slate-400"
-                                : "text-slate-900"
+                          <div className="flex items-start gap-3">
+                            <div
+                              className={cn(
+                                "min-w-0 flex-1 break-words text-sm font-semibold leading-snug",
+                                isChecked && !isEditing
+                                  ? "text-slate-500 line-through decoration-slate-400"
+                                  : "text-slate-900"
+                              )}
+                            >
+                              {item.name}
+                            </div>
+                            {!isEditing && (
+                              <>
+                                <div className="w-16 shrink-0 pt-0.5 text-center leading-none">
+                                  <span className={cn("text-lg font-bold tabular-nums", isChecked ? "text-slate-400" : "text-slate-900")}>
+                                    {item.qty}
+                                  </span>
+                                  <span className="ml-0.5 text-[11px] text-muted-foreground">({item.unit})</span>
+                                </div>
+                                <div
+                                  className={cn(
+                                    "w-10 shrink-0 pt-1 text-center text-sm tabular-nums",
+                                    item.free > 0
+                                      ? isChecked ? "font-bold text-slate-400" : "font-bold text-green-700"
+                                      : "text-slate-300"
+                                  )}
+                                >
+                                  {item.free > 0 ? item.free : "-"}
+                                </div>
+                              </>
                             )}
-                          >
-                            {item.name}
                           </div>
-                          <div className="mt-1 flex flex-wrap items-center gap-1 text-[11px]">
-                            <span className="rounded bg-slate-100 px-1.5 py-0.5 font-mono text-muted-foreground">{item.sku}</span>
-                            <span className="rounded bg-emerald-50 px-1.5 py-0.5 text-emerald-700">Rs. {item.price.toFixed(2)}</span>
-                            {(item.discountPercent || 0) > 0 && (
-                              <span className="rounded bg-orange-50 px-1.5 py-0.5 text-orange-700">Disc {item.discountPercent}%</span>
+                          <div className="mt-1.5 flex items-center gap-2">
+                            <div className="flex min-w-0 flex-1 flex-wrap items-center gap-1 whitespace-nowrap text-[11px]">
+                              <span className="rounded bg-slate-100 px-1.5 py-0.5 font-mono text-muted-foreground">{item.sku}</span>
+                              <span className="rounded bg-emerald-50 px-1.5 py-0.5 text-emerald-700">Rs. {item.price.toFixed(2)}</span>
+                              {(item.discountPercent || 0) > 0 && (
+                                <span className="rounded bg-orange-50 px-1.5 py-0.5 text-orange-700">Disc {item.discountPercent}%</span>
+                              )}
+                            </div>
+                            {!isEditing && (
+                              <div className="-my-1 -mr-1.5 flex shrink-0 items-center">
+                                <Button
+                                  variant="ghost"
+                                  size="icon"
+                                  className="h-8 w-8 text-slate-500 hover:bg-purple-50 hover:text-purple-700"
+                                  title="Edit item"
+                                  disabled={processing}
+                                  onClick={(e) => {
+                                    e.stopPropagation();
+                                    setEditItem(item);
+                                  }}
+                                >
+                                  <Edit className="h-4 w-4" />
+                                </Button>
+                                <Button
+                                  variant="ghost"
+                                  size="icon"
+                                  className="h-8 w-8 text-red-500 hover:bg-red-50 hover:text-red-700"
+                                  title="Remove item"
+                                  disabled={processing}
+                                  onClick={(e) => {
+                                    e.stopPropagation();
+                                    requestRemoveItem(item);
+                                  }}
+                                >
+                                  <Trash2 className="h-4 w-4" />
+                                </Button>
+                              </div>
                             )}
                           </div>
                         </div>
-                        {!isEditing && (
-                          <div className="flex shrink-0 flex-col items-end gap-1 pt-0.5">
-                            <div className="flex items-baseline gap-1">
-                              <span className={cn("text-xl font-bold leading-none", isChecked ? "text-slate-400" : "text-slate-900")}>
-                                {item.qty}
-                              </span>
-                              <span className="text-xs text-muted-foreground">{item.unit}</span>
-                            </div>
-                            {item.free > 0 && (
-                              <Badge
-                                variant="secondary"
-                                className={cn(
-                                  "font-bold",
-                                  isChecked ? "bg-slate-200 text-slate-500" : "bg-green-100 text-green-700 border-green-200"
-                                )}
-                              >
-                                +{item.free} free
-                              </Badge>
-                            )}
-                          </div>
-                        )}
                       </div>
 
                       {isEditing ? (
@@ -963,38 +998,7 @@ export default function CheckOrderPage({
                             <Trash2 className="h-4 w-4" />
                           </Button>
                         </div>
-                      ) : (
-                        <div className="mt-1 flex items-center justify-end gap-2">
-                          <div className="flex items-center gap-1">
-                            <Button
-                              variant="ghost"
-                              size="icon"
-                              className="h-9 w-9 text-slate-500 hover:bg-purple-50 hover:text-purple-700"
-                              title="Edit item"
-                              disabled={processing}
-                              onClick={(e) => {
-                                e.stopPropagation();
-                                setEditItem(item);
-                              }}
-                            >
-                              <Edit className="h-4 w-4" />
-                            </Button>
-                            <Button
-                              variant="ghost"
-                              size="icon"
-                              className="h-9 w-9 text-red-500 hover:bg-red-50 hover:text-red-700"
-                              title="Remove item"
-                              disabled={processing}
-                              onClick={(e) => {
-                                e.stopPropagation();
-                                requestRemoveItem(item);
-                              }}
-                            >
-                              <Trash2 className="h-4 w-4" />
-                            </Button>
-                          </div>
-                        </div>
-                      )}
+                      ) : null}
 
                       {item.trackSerial && !isEditing && (
                         <div className="mt-3" onClick={(e) => e.stopPropagation()}>
