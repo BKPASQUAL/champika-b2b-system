@@ -857,6 +857,27 @@ export default function ProcessOrderPage({
                             )}
                           </div>
                         </div>
+                        {!isEditing && (
+                          <div className="flex shrink-0 flex-col items-end gap-1 pt-0.5">
+                            <div className="flex items-baseline gap-1">
+                              <span className={cn("text-xl font-bold leading-none", isChecked ? "text-slate-400" : "text-slate-900")}>
+                                {item.qty}
+                              </span>
+                              <span className="text-xs text-muted-foreground">{item.unit}</span>
+                            </div>
+                            {item.free > 0 && (
+                              <Badge
+                                variant="secondary"
+                                className={cn(
+                                  "font-bold",
+                                  isChecked ? "bg-slate-200 text-slate-500" : "bg-green-100 text-green-700"
+                                )}
+                              >
+                                +{item.free} free
+                              </Badge>
+                            )}
+                          </div>
+                        )}
                       </div>
 
                       {isEditing ? (
@@ -912,24 +933,7 @@ export default function ProcessOrderPage({
                           </Button>
                         </div>
                       ) : (
-                        <div className="mt-2 flex items-center justify-between gap-2 pl-9">
-                          <div className="flex items-baseline gap-1.5">
-                            <span className={cn("text-xl font-bold leading-none", isChecked ? "text-slate-400" : "text-slate-900")}>
-                              {item.qty}
-                            </span>
-                            <span className="text-xs text-muted-foreground">{item.unit}</span>
-                            {item.free > 0 && (
-                              <Badge
-                                variant="secondary"
-                                className={cn(
-                                  "ml-1 font-bold",
-                                  isChecked ? "bg-slate-200 text-slate-500" : "bg-green-100 text-green-700"
-                                )}
-                              >
-                                +{item.free} free
-                              </Badge>
-                            )}
-                          </div>
+                        <div className="mt-1 flex items-center justify-end gap-2">
                           <div className="flex items-center gap-1">
                             <Button
                               variant="ghost"
