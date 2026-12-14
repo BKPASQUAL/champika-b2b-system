@@ -431,7 +431,7 @@ export default function LoadingSheetDetailPage({
           </div>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2 rounded-xl border bg-white p-2 shadow-sm">
+        <div className="flex flex-wrap items-center gap-2 rounded-xl border bg-white p-2 shadow-none [&_button]:shadow-none">
           {loadingSheet.status === "In Transit" && (
             <Button
               onClick={() => handleMoveStage("Completed")}
@@ -593,7 +593,7 @@ export default function LoadingSheetDetailPage({
       {isAdmin && <LoadingSheetAnalytics sheet={loadingSheet} />}
 
       {/* Orders List Table */}
-      <Card>
+      <Card className="shadow-none">
         <CardHeader className="space-y-3">
           <div className="flex flex-row items-center justify-between gap-3">
             <CardTitle>Order Details ({loadingSheet.orders.length})</CardTitle>
@@ -711,7 +711,7 @@ export default function LoadingSheetDetailPage({
         if (shopNames.length === 0) return null;
 
         return (
-          <Card className="border-l-4 border-l-orange-500 shadow-sm overflow-hidden mt-6">
+          <Card className="border-l-4 border-l-orange-500 shadow-none overflow-hidden mt-6">
             <CardHeader className="bg-orange-50/50 pb-3 border-b flex flex-col sm:flex-row sm:items-center justify-between gap-3">
               <div>
                 <CardTitle className="text-lg font-bold text-orange-900 flex items-center gap-2">
@@ -747,7 +747,7 @@ export default function LoadingSheetDetailPage({
               {shopNames.map((shopName, sIdx) => {
                 const items = shopReturnsMap[shopName];
                 return (
-                  <div key={shopName} className="border rounded-lg overflow-hidden bg-white shadow-2xs">
+                  <div key={shopName} className="border rounded-lg overflow-hidden bg-white shadow-none">
                     {/* Shop Name Header Topic */}
                     <div className="bg-orange-100/70 border-b px-4 py-2 flex items-center justify-between">
                       <h4 className="font-bold text-orange-900 text-sm flex items-center gap-2">

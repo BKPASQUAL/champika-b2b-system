@@ -195,6 +195,10 @@ export default function CreateRetailInvoicePage() {
   // Popover States
   const [customerOpen, setCustomerOpen] = useState(false);
   const [productOpen, setProductOpen] = useState(false);
+  // Product picker search: we filter ourselves and only draw the first matches,
+  // so the list opens instantly even with thousands of products
+  const [productSearch, setProductSearch] = useState("");
+  const deferredProductSearch = React.useDeferredValue(productSearch);
 
   // Supplier filter state
   const [supplierFilter, setSupplierFilter] = useState<string>("all");
@@ -1000,6 +1004,16 @@ export default function CreateRetailInvoicePage() {
     return !!product.supplier && getSupplierCleanName(product.supplier) === supplierFilter;
   });
 
+  const PRODUCT_PICKER_LIMIT = 50;
+  const productSearchWords = deferredProductSearch.trim().toLowerCase().split(/\s+/).filter(Boolean);
+  const matchingProducts = productSearchWords.length
+    ? filteredAvailableProducts.filter((product) => {
+        const hay = `${product.name} ${product.sku} ${product.supplier || ""}`.toLowerCase();
+        return productSearchWords.every((w) => hay.includes(w));
+      })
+    : filteredAvailableProducts;
+  const shownProducts = matchingProducts.slice(0, PRODUCT_PICKER_LIMIT);
+
   // --- Filtering Logic for New Product Dialog ---
   const mainCategories = categories.filter((c) => !c.parent_id);
   const selectedCatObj = mainCategories.find(
@@ -1113,7 +1127,7 @@ export default function CreateRetailInvoicePage() {
   }
 
   return (
-    <div className={cn("mx-auto", isLandscape ? "space-y-3 pb-4" : "space-y-4 pb-28 xl:pb-6")}>
+    <div className={cn("mx-auto", isLandscape ? "space-y-3 pb-4" : "space-y-3 sm:space-y-4 pb-40 xl:pb-6")}>
 
       {/* Quotation Pre-fill Banner */}
       {fromQuotation && (
@@ -1128,14 +1142,12 @@ export default function CreateRetailInvoicePage() {
 
       {/* Out of Stock Override Banner */}
       {retailOutOfStockOverride && (
-        <div className="bg-amber-50 border border-amber-200 rounded-xl p-4 text-amber-800 text-xs sm:text-sm flex items-start gap-3 shadow-sm">
-          <AlertTriangle className="h-5 w-5 shrink-0 text-amber-600 mt-0.5" />
-          <div className="space-y-1">
-            <span className="font-bold block text-sm">Retail Out-of-Stock Invoicing Override is Active</span>
-            <span className="text-muted-foreground block text-xs">
-              You can search, select, and invoice any product regardless of current stock levels. Items with insufficient stock will be clamp-deducted to 0 on saving.
-            </span>
-          </div>
+        <div className="flex items-start gap-2.5 rounded-xl border border-amber-200 bg-amber-50 px-3 py-2.5 text-amber-900">
+          <AlertTriangle className="h-4 w-4 shrink-0 text-amber-600 mt-0.5" />
+          <p className="text-xs leading-snug">
+            <span className="font-semibold">Out-of-stock override is on.</span>{" "}
+            <span className="text-amber-800/80">Any product can be billed; low stock goes to 0 when saved.</span>
+          </p>
         </div>
       )}
 
@@ -1205,54 +1217,58 @@ export default function CreateRetailInvoicePage() {
         isLandscape ? "gap-3 grid-cols-[1fr_22rem]" : "gap-4 sm:gap-6 xl:grid-cols-3"
       )}>
         {/* LEFT COLUMN */}
-        <div className={cn("min-w-0", isLandscape ? "space-y-3" : "xl:col-span-2 space-y-4 sm:space-y-6")}>
+        <div className={cn("min-w-0", isLandscape ? "space-y-3" : "xl:col-span-2 space-y-3 sm:space-y-4")}>
           {/* 1. Invoice Details */}
-          <Card className="gap-0.5 xl:gap-4">
-            <CardHeader className="pb-0 xl:pb-2 flex flex-row items-center gap-3">
+          <Card className="gap-3 py-4 shadow-none border-slate-200">
+            <CardHeader className="px-4 sm:px-6 flex flex-row items-center gap-2.5">
               <Button
-                variant="ghost"
+                variant="outline"
                 size="icon"
-                className="h-8 w-8 shrink-0 xl:hidden"
+                className="h-9 w-9 shrink-0 rounded-xl xl:hidden"
                 onClick={() => router.push("/dashboard/office/retail/invoices")}
               >
-                <ArrowLeft className="w-4 h-4 text-slate-500" />
+                <ArrowLeft className="w-4 h-4 text-slate-600" />
               </Button>
-              <CardTitle className="text-base sm:text-lg">Invoice Details</CardTitle>
+              <div className="min-w-0 flex-1">
+                <CardTitle className="text-base sm:text-lg">
+                  <span className="xl:hidden">Walk-in Sale</span>
+                  <span className="hidden xl:inline">Invoice Details</span>
+                </CardTitle>
+                <p className="text-xs text-muted-foreground truncate xl:hidden">{businessName}</p>
+              </div>
+              <span className="shrink-0 rounded-md border border-slate-200 bg-slate-50 px-2 py-1 font-mono text-[11px] font-semibold text-slate-600">
+                {invoiceNumber || "INV-NEW"}
+              </span>
             </CardHeader>
-            <CardContent className="space-y-3 pt-2">
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                {/* Customer Selection with Walk-in Button */}
-                <div className="space-y-2">
-                  <div className="flex justify-between items-center">
-                    <Label>
+            <CardContent className="px-4 sm:px-6">
+              <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
+                {/* Customer */}
+                <div className="col-span-2 space-y-1.5">
+                  <div className="flex justify-between items-center gap-2">
+                    <Label className="text-xs font-semibold text-muted-foreground uppercase tracking-wide">
                       Customer <span className="text-red-500">*</span>
                     </Label>
-
-                    {/* --- NEW: Quick Select Button for Walk-in Customer --- */}
                     {guestCustomerId && customerId !== guestCustomerId && (
-                      <Button
-                        variant="secondary"
-                        size="sm"
-                        className="h-6 text-xs bg-blue-100 text-blue-700 hover:bg-blue-200"
+                      <button
+                        type="button"
+                        className="rounded-full bg-blue-50 px-2.5 py-0.5 text-[11px] font-semibold text-blue-700 hover:bg-blue-100"
                         onClick={() => {
                           setCustomerId(guestCustomerId);
                           setCustomerOpen(false);
                           toast.success("Selected Walk-in Customer");
                         }}
                       >
-                        Select Walk-in / Guest
-                      </Button>
+                        Use Walk-in / Guest
+                      </button>
                     )}
-                    {/* --------------------------------------------------- */}
                   </div>
-
                   <Popover open={customerOpen} onOpenChange={setCustomerOpen}>
                     <PopoverTrigger asChild>
                       <Button
                         variant="outline"
                         role="combobox"
                         aria-expanded={customerOpen}
-                        className="w-full justify-between"
+                        className="w-full h-11 justify-between font-medium"
                       >
                         {customerId
                           ? customers.find((c) => c.id === customerId)?.name
@@ -1309,57 +1325,43 @@ export default function CreateRetailInvoicePage() {
                       </Command>
                     </PopoverContent>
                   </Popover>
-                  {/* <p className="text-xs text-muted-foreground">
-                    Showing {customers.length} retail customers only
-                  </p> */}
                 </div>
 
                 {/* Invoice Date */}
-                <div className="space-y-2">
-                  <Label>Invoice Date</Label>
+                <div className="space-y-1.5 min-w-0">
+                  <Label className="text-xs font-semibold text-muted-foreground uppercase tracking-wide">Date</Label>
                   <Input
                     type="date"
                     value={invoiceDate}
                     onChange={(e) => setInvoiceDate(e.target.value)}
-                    className="h-11"
+                    className="h-11 px-2 sm:px-3"
                   />
                 </div>
-              </div>
 
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                {/* Invoice Number */}
-                <div className="space-y-2">
-                  <Label>Invoice No (Auto)</Label>
-                  <Input value={invoiceNumber} disabled className="bg-muted h-11" />
-                </div>
-
-                {/* Payment Type */}
-                <div className="space-y-2">
-                  <Label>
-                    Payment Type <span className="text-red-500">*</span>
+                {/* Payment Type — two big tap buttons */}
+                <div className="space-y-1.5 min-w-0">
+                  <Label className="text-xs font-semibold text-muted-foreground uppercase tracking-wide">
+                    Payment <span className="text-red-500">*</span>
                   </Label>
-                  <Select value={paymentType} onValueChange={setPaymentType}>
-                    <SelectTrigger className="w-full h-11">
-                      <SelectValue placeholder="Select Payment Type" />
-                    </SelectTrigger>
-                    <SelectContent>
-                      <SelectItem value="Cash">
-                        <div className="flex items-center gap-2">
-                          <span>💵 Cash</span>
-                        </div>
-                      </SelectItem>
-                      <SelectItem value="Credit">
-                        <div className="flex items-center gap-2">
-                          <span>📋 Credit</span>
-                        </div>
-                      </SelectItem>
-                    </SelectContent>
-                  </Select>
-                  {/* <p className="text-xs text-muted-foreground">
-                    {paymentType === "Cash"
-                      ? "✓ Invoice will be marked as Paid"
-                      : "⏳ Customer can pay later"}
-                  </p> */}
+                  <div className="grid h-11 grid-cols-2 gap-1 rounded-lg border border-slate-200 bg-slate-50 p-1">
+                    {(["Cash", "Credit"] as const).map((t) => (
+                      <button
+                        key={t}
+                        type="button"
+                        onClick={() => setPaymentType(t)}
+                        className={cn(
+                          "rounded-md text-sm font-semibold transition-colors",
+                          paymentType === t
+                            ? t === "Cash"
+                              ? "bg-green-600 text-white"
+                              : "bg-orange-500 text-white"
+                            : "text-slate-600 hover:bg-white"
+                        )}
+                      >
+                        {t}
+                      </button>
+                    ))}
+                  </div>
                 </div>
               </div>
             </CardContent>
@@ -1367,11 +1369,11 @@ export default function CreateRetailInvoicePage() {
 
           {/* 2. Add Items */}
           <div ref={addProductCardRef} className="scroll-mt-4">
-            <Card className="gap-0.5 xl:gap-4">
-              <CardHeader className="pb-0 xl:pb-2">
+            <Card className="gap-3 py-4 shadow-none border-slate-200">
+              <CardHeader className="px-4 sm:px-6">
                 <CardTitle className="text-base sm:text-lg">Add Products</CardTitle>
               </CardHeader>
-              <CardContent className="space-y-3 sm:space-y-4">
+              <CardContent className="px-4 sm:px-6 space-y-3 sm:space-y-4">
                 {/* Product Selection */}
                 <div className="grid grid-cols-4 gap-4">
                   <div className="col-span-4 space-y-2">
@@ -1450,22 +1452,35 @@ export default function CreateRetailInvoicePage() {
                         })}
                     </div>
 
-                    <Popover open={productOpen} onOpenChange={setProductOpen}>
+                    <Popover
+                      open={productOpen}
+                      onOpenChange={(o) => {
+                        setProductOpen(o);
+                        if (!o) setProductSearch("");
+                      }}
+                    >
                       <PopoverTrigger asChild>
                         <Button
                           variant="outline"
                           role="combobox"
                           aria-expanded={productOpen}
-                          className="w-full justify-between"
+                          className={cn(
+                            "w-full h-12 justify-between gap-2 border-slate-300 text-left",
+                            !currentItem.productId && "text-muted-foreground font-normal"
+                          )}
                           disabled={stockLoading}
                         >
-                          {currentItem.productId
-                            ? products.find((p) => p.id === currentItem.productId)
-                              ?.name
-                            : stockLoading
-                              ? "Loading products..."
-                              : "Select Product"}
-                          <ChevronsUpDown className="ml-2 h-4 w-4 shrink-0 opacity-50" />
+                          <span className="flex min-w-0 items-center gap-2">
+                            <Search className="h-4 w-4 shrink-0 text-slate-400" />
+                            <span className={cn("truncate", currentItem.productId && "font-semibold text-slate-900")}>
+                              {currentItem.productId
+                                ? products.find((p) => p.id === currentItem.productId)?.name
+                                : stockLoading
+                                  ? "Loading products..."
+                                  : "Search & select product"}
+                            </span>
+                          </span>
+                          <ChevronsUpDown className="h-4 w-4 shrink-0 opacity-50" />
                         </Button>
                       </PopoverTrigger>
                       <PopoverContent
@@ -1474,16 +1489,20 @@ export default function CreateRetailInvoicePage() {
                         side="bottom"
                         avoidCollisions={false}
                       >
-                        <Command>
-                          <CommandInput placeholder="Search product..." />
-                          <CommandList className="max-h-[400px]">
+                        <Command shouldFilter={false}>
+                          <CommandInput
+                            placeholder="Type name or code..."
+                            value={productSearch}
+                            onValueChange={setProductSearch}
+                          />
+                          <CommandList className="max-h-[min(400px,50vh)] overscroll-contain">
                             <CommandEmpty>
                               {filteredAvailableProducts.length === 0
                                 ? "No products found in this category"
                                 : "No products found."}
                             </CommandEmpty>
                             <CommandGroup>
-                              {filteredAvailableProducts.map((product) => {
+                              {shownProducts.map((product) => {
                                 const cleanSupplier = getSupplierCleanName(product.supplier);
                                 const styles = getSupplierColorStyles(product.supplier);
                                 const isRetailOnly = product.retailOnly;
@@ -1503,7 +1522,7 @@ export default function CreateRetailInvoicePage() {
                                 return (
                                   <CommandItem
                                     key={product.id}
-                                    value={`${product.name} ${product.sku} ${product.supplier || ""}`}
+                                    value={`${product.id} ${product.name} ${product.sku}`}
                                     onSelect={() => {
                                       handleProductSelect(product.id);
                                       setProductOpen(false);
@@ -1546,6 +1565,11 @@ export default function CreateRetailInvoicePage() {
                                 );
                               })}
                             </CommandGroup>
+                            {matchingProducts.length > shownProducts.length && (
+                              <p className="px-3 py-2.5 text-center text-xs text-muted-foreground border-t">
+                                Showing {shownProducts.length} of {matchingProducts.length}. Type more to find others.
+                              </p>
+                            )}
                           </CommandList>
                         </Command>
                       </PopoverContent>
@@ -1556,10 +1580,31 @@ export default function CreateRetailInvoicePage() {
                   </div>
                 </div>
 
-                {/* Quantity and Free Quantity Row */}
-                <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
+                {/* Selected product: unit + stock */}
+                {currentItem.productId && (
+                  <div className="flex flex-wrap items-center gap-1.5 text-xs">
+                    <span className="rounded-full border border-slate-200 bg-slate-50 px-2.5 py-0.5 text-slate-600">
+                      Unit <strong className="text-slate-900">{currentItem.unit || "—"}</strong>
+                    </span>
+                    <span
+                      className={cn(
+                        "rounded-full border px-2.5 py-0.5",
+                        currentItem.stockAvailable > 0 && currentItem.stockAvailable < 10
+                          ? "border-red-200 bg-red-50 text-red-700"
+                          : currentItem.stockAvailable > 0
+                            ? "border-green-200 bg-green-50 text-green-700"
+                            : "border-amber-200 bg-amber-50 text-amber-700"
+                      )}
+                    >
+                      In stock <strong>{currentItem.stockAvailable || 0}</strong>
+                    </span>
+                  </div>
+                )}
+
+                {/* Qty + prices: 2 per row on phones, 3 on tablets, one row on desktop */}
+                <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3">
                   <div className="space-y-1.5">
-                    <Label className="text-xs font-semibold text-muted-foreground uppercase tracking-wide">Quantity</Label>
+                    <Label className="text-[11px] font-semibold text-muted-foreground uppercase tracking-wide">Quantity</Label>
                     <Input
                       ref={quantityInputRef}
                       type="number"
@@ -1582,7 +1627,7 @@ export default function CreateRetailInvoicePage() {
                     />
                   </div>
                   <div className="space-y-1.5">
-                    <Label className="text-xs font-semibold text-muted-foreground uppercase tracking-wide">Free Qty</Label>
+                    <Label className="text-[11px] font-semibold text-muted-foreground uppercase tracking-wide">Free Qty</Label>
                     <Input
                       type="number"
                       min="0"
@@ -1604,32 +1649,7 @@ export default function CreateRetailInvoicePage() {
                     />
                   </div>
                   <div className="space-y-1.5">
-                    <Label className="text-xs font-semibold text-muted-foreground uppercase tracking-wide">Unit</Label>
-                    <Input
-                      value={currentItem.unit || "—"}
-                      disabled
-                      className="bg-muted h-11 text-center font-medium"
-                    />
-                  </div>
-                  <div className="space-y-1.5">
-                    <Label className="text-xs font-semibold text-muted-foreground uppercase tracking-wide">In Stock</Label>
-                    <Input
-                      value={currentItem.stockAvailable || "—"}
-                      disabled
-                      className={cn(
-                        "h-11 text-center font-bold bg-muted",
-                        currentItem.stockAvailable > 0 && currentItem.stockAvailable < 10
-                          ? "text-destructive"
-                          : "text-slate-700"
-                      )}
-                    />
-                  </div>
-                </div>
-
-                {/* Price Row */}
-                <div className="grid grid-cols-2 lg:grid-cols-5 gap-3">
-                  <div className="space-y-1.5">
-                    <Label className="text-xs font-semibold text-muted-foreground uppercase tracking-wide">MRP</Label>
+                    <Label className="text-[11px] font-semibold text-muted-foreground uppercase tracking-wide">MRP</Label>
                     <Input
                       type="number"
                       value={currentItem.mrp}
@@ -1651,7 +1671,7 @@ export default function CreateRetailInvoicePage() {
                     />
                   </div>
                   <div className="space-y-1.5">
-                    <Label className="text-xs font-semibold text-muted-foreground uppercase tracking-wide">MRP Disc %</Label>
+                    <Label className="text-[11px] font-semibold text-muted-foreground uppercase tracking-wide">MRP Disc %</Label>
                     <MrpDiscountInput
                       mrp={currentItem.mrp}
                       unitPrice={currentItem.unitPrice}
@@ -1666,7 +1686,7 @@ export default function CreateRetailInvoicePage() {
                     />
                   </div>
                   <div className="space-y-1.5">
-                    <Label className="text-xs font-semibold text-muted-foreground uppercase tracking-wide">Unit Price</Label>
+                    <Label className="text-[11px] font-semibold text-muted-foreground uppercase tracking-wide">Unit Price</Label>
                     <Input
                       type="number"
                       value={currentItem.unitPrice}
@@ -1688,7 +1708,7 @@ export default function CreateRetailInvoicePage() {
                     />
                   </div>
                   <div className="space-y-1.5">
-                    <Label className="text-xs font-semibold text-muted-foreground uppercase tracking-wide">Discount %</Label>
+                    <Label className="text-[11px] font-semibold text-muted-foreground uppercase tracking-wide">Discount %</Label>
                     <Input
                       type="number"
                       min="0"
@@ -1711,14 +1731,13 @@ export default function CreateRetailInvoicePage() {
                       placeholder="0"
                     />
                   </div>
-                  <div className="space-y-1.5">
-                    <Label className="text-xs font-semibold text-muted-foreground uppercase tracking-wide">Line Total</Label>
-                    <Input
-                      value={(safeUnitPrice * safeQuantity - currentDiscountAmt).toFixed(2)}
-                      disabled
-                      className="h-11 font-bold bg-green-50 text-green-700 border-green-100 text-right"
-                    />
-                  </div>
+                </div>
+
+                <div className="flex items-center justify-between rounded-lg border border-green-100 bg-green-50 px-3 py-2.5">
+                  <span className="text-xs font-semibold uppercase tracking-wide text-green-700">Line Total</span>
+                  <span className="font-mono text-lg font-bold text-green-700 tabular-nums">
+                    LKR {(safeUnitPrice * safeQuantity - currentDiscountAmt).toLocaleString("en-LK", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                  </span>
                 </div>
 
                 {/* Add / Update Button */}
@@ -1732,7 +1751,7 @@ export default function CreateRetailInvoicePage() {
                   <Button
                     onClick={handleAddItem}
                     className={cn(
-                      "h-12 text-base font-bold shadow-sm",
+                      "h-12 text-base font-bold shadow-none",
                       editingItemId
                         ? "bg-blue-600 hover:bg-blue-700"
                         : "bg-green-600 hover:bg-green-700"
@@ -1751,7 +1770,7 @@ export default function CreateRetailInvoicePage() {
           </div>
 
           {/* 3. Items Table */}
-          <Card className={cn(isLandscape ? "hidden" : "")}>
+          <Card className={cn("shadow-none border-slate-200", isLandscape ? "hidden" : "")}>
             <CardHeader className="pb-3 sm:pb-6">
               <CardTitle className="text-base sm:text-lg">Invoice Items</CardTitle>
               <CardDescription className="text-xs sm:text-sm">{items.length} item(s) added</CardDescription>
@@ -1846,7 +1865,7 @@ export default function CreateRetailInvoicePage() {
           </Card>
 
           {/* 4. Good Returns — customer brings items back, value comes off this bill */}
-          <Card className="border-orange-200">
+          <Card className="border-orange-200 shadow-none">
             <CardHeader className="pb-3 sm:pb-4">
               <CardTitle className="text-base sm:text-lg flex items-center gap-2">
                 <Undo2 className="w-4 h-4 text-orange-600" /> Good Returns
@@ -2129,7 +2148,7 @@ export default function CreateRetailInvoicePage() {
 
         {/* RIGHT COLUMN — desktop sidebar + landscape POS */}
         <div className={cn(isLandscape ? "block" : "xl:col-span-1 hidden xl:block")}>
-          <Card className="sticky top-6 border shadow-sm">
+          <Card className="sticky top-6 border border-slate-200 shadow-none">
             <CardHeader className="pb-2 border-b">
               <CardTitle className="text-base font-semibold text-slate-700">Invoice Summary</CardTitle>
             </CardHeader>
@@ -2405,72 +2424,61 @@ export default function CreateRetailInvoicePage() {
       </div>
 
       {/* ── Mobile / Tablet sticky bottom bar — hidden in landscape (summary panel takes over) ── */}
-      {!isLandscape && <div className="xl:hidden fixed bottom-0 left-0 right-0 z-40 bg-white border-t shadow-lg px-4 py-3">
-        <div className="flex items-center gap-3 max-w-2xl mx-auto">
-          {/* Mini totals */}
-          <div className="flex-1 min-w-0">
-            <div className="flex items-baseline gap-1.5">
-              <span className="text-xs text-muted-foreground">Total</span>
-              <span className="font-bold text-base text-green-600 truncate">
-                LKR {grandTotal.toLocaleString()}
-              </span>
+      {!isLandscape && <div className="xl:hidden fixed bottom-0 left-0 right-0 z-40 bg-white border-t border-slate-200 px-3 sm:px-4 pt-2.5 pb-[max(0.75rem,env(safe-area-inset-bottom))]">
+        <div className="max-w-3xl mx-auto space-y-2.5">
+          {/* Row 1: total + extra discount */}
+          <div className="flex items-center gap-3">
+            <div className="min-w-0 flex-1">
+              <p className="text-[11px] text-muted-foreground">
+                {items.length} item{items.length !== 1 ? "s" : ""} · {paymentType}
+                {extraDiscountAmount > 0 && <> · Disc LKR {extraDiscountAmount.toLocaleString()}</>}
+                {goodReturnsTotal > 0 && <> · Returns −{goodReturnsTotal.toLocaleString()}</>}
+              </p>
+              <p className="font-mono text-lg sm:text-xl font-bold text-green-700 leading-tight truncate tabular-nums">
+                LKR {grandTotal.toLocaleString("en-LK", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+              </p>
             </div>
-            <div className="flex gap-2 text-xs text-muted-foreground">
-              <span>{items.length} item{items.length !== 1 ? "s" : ""}</span>
-              {extraDiscountAmount > 0 && (
-                <span>· Disc: LKR {extraDiscountAmount.toLocaleString()}</span>
-              )}
-            </div>
+            <label className="flex shrink-0 items-center gap-1.5 rounded-lg border border-slate-200 bg-slate-50 pl-2.5 pr-1 py-1">
+              <span className="text-[11px] font-semibold text-muted-foreground whitespace-nowrap">Extra %</span>
+              <Input
+                type="number"
+                min="0"
+                max="100"
+                placeholder="0"
+                value={extraDiscount}
+                onChange={(e) => setExtraDiscount(Number(e.target.value))}
+                className="w-14 h-8 text-sm text-center bg-white"
+              />
+            </label>
           </div>
 
-          {/* Extra discount quick input */}
-          <div className="flex items-center gap-1.5 shrink-0">
-            <Label className="text-xs text-muted-foreground whitespace-nowrap">Extra %</Label>
-            <Input
-              type="number"
-              min="0"
-              max="100"
-              placeholder="0"
-              value={extraDiscount}
-              onChange={(e) => setExtraDiscount(Number(e.target.value))}
-              className="w-16 h-9 text-sm text-center"
-            />
+          {/* Row 2: actions */}
+          <div className="grid grid-cols-[auto_auto_1fr] gap-2">
+            <Button
+              variant="outline"
+              onClick={() => handleSaveAction("print")}
+              disabled={items.length === 0 || loading}
+              className="h-11 px-3 shadow-none"
+            >
+              <Printer className="w-4 h-4 mr-1.5" /> A4
+            </Button>
+            <Button
+              variant="outline"
+              onClick={() => handleSaveAction("printHalf")}
+              disabled={items.length === 0 || loading}
+              className="h-11 px-3 shadow-none"
+            >
+              <Printer className="w-4 h-4 mr-1.5" /> A5
+            </Button>
+            <Button
+              onClick={() => handleSaveAction("save")}
+              disabled={items.length === 0 || loading}
+              className="h-11 bg-green-600 hover:bg-green-700 text-white font-bold shadow-none"
+            >
+              {loading ? <Loader2 className="w-4 h-4 mr-2 animate-spin" /> : <Save className="w-4 h-4 mr-2" />}
+              Save Invoice
+            </Button>
           </div>
-
-          {/* Print A4 */}
-          <Button
-            variant="outline"
-            size="sm"
-            onClick={() => handleSaveAction("print")}
-            disabled={items.length === 0 || loading}
-            className="h-10 shrink-0"
-          >
-            <Printer className="w-4 h-4" />
-            <span className="ml-1 text-xs">A4</span>
-          </Button>
-
-          {/* Print A5 */}
-          <Button
-            variant="outline"
-            size="sm"
-            onClick={() => handleSaveAction("printHalf")}
-            disabled={items.length === 0 || loading}
-            className="h-10 shrink-0"
-          >
-            <Printer className="w-4 h-4" />
-            <span className="ml-1 text-xs">A5</span>
-          </Button>
-
-          {/* Save */}
-          <Button
-            size="sm"
-            onClick={() => handleSaveAction("save")}
-            disabled={items.length === 0 || loading}
-            className="h-10 bg-green-600 hover:bg-green-700 font-bold shrink-0"
-          >
-            {loading ? <Loader2 className="w-4 h-4 sm:mr-1.5 animate-spin" /> : <Save className="w-4 h-4 sm:mr-1.5" />}
-            <span className="hidden sm:inline">Save Invoice</span>
-          </Button>
         </div>
       </div>}
       {/* ── New Product Retail Dialog ── */}

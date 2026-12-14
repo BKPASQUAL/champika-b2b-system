@@ -104,7 +104,7 @@ export function LoadingSheetOverview({ sheet }: { sheet: AnalyticsSheet }) {
   return (
     <div className="space-y-4">
       {/* Vehicle, people, date and sheet status in one strip */}
-      <div className="grid grid-cols-2 gap-px overflow-hidden rounded-xl border bg-slate-200 shadow-sm sm:grid-cols-3 lg:grid-cols-5">
+      <div className="grid grid-cols-2 gap-px overflow-hidden rounded-xl border bg-slate-200 shadow-none sm:grid-cols-3 lg:grid-cols-5">
         {info.map(({ icon: Icon, label, value }) => (
           <div key={label} className="flex items-center gap-3 bg-white px-4 py-3">
             <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-slate-100 text-slate-600">
@@ -195,7 +195,7 @@ function StatTile({
   return (
     <div
       className={cn(
-        "rounded-xl border bg-white p-4 shadow-sm",
+        "rounded-xl border bg-white p-4 shadow-none",
         highlight && "border-red-200 bg-linear-to-br from-red-50/80 to-white"
       )}
     >
@@ -318,7 +318,7 @@ export function LoadingSheetAnalytics({ sheet }: { sheet: AnalyticsSheet }) {
   const deliveredPct = a.total > 0 ? Math.round((a.delivered.value / a.total) * 100) : 0;
 
   return (
-    <div className="overflow-hidden rounded-xl border bg-white shadow-sm">
+    <div className="overflow-hidden rounded-xl border bg-white shadow-none">
       <button
         type="button"
         onClick={toggle}
