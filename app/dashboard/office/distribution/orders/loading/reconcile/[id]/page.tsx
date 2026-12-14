@@ -71,6 +71,9 @@ import {
   ClipboardList,
   Undo2,
   PackageOpen,
+  Search,
+  ChevronDown,
+  CalendarDays,
 } from "lucide-react";
 import { UnloadingReportDialog, type UnloadReturnInput } from "@/components/orders/UnloadingReportDialog";
 import { toast } from "sonner";
@@ -155,36 +158,57 @@ interface ReconcileState {
   };
 }
 
+// Amounts always with 2 decimals so the columns line up
+const money = (n: number) =>
+  (Number(n) || 0).toLocaleString("en-LK", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+
 function KpiCard({
   label,
   value,
   sub,
+  subTone,
   icon: Icon,
   highlight,
 }: {
   label: string;
   value: string;
   sub?: string;
+  subTone?: "up" | "down";
   icon: (props: { className?: string }) => React.ReactNode;
   highlight?: boolean;
 }) {
   return (
-    <Card className={cn("border", highlight && "border-black bg-black text-white")}>
-      <CardContent className="p-3 sm:p-4 flex items-center gap-2 sm:gap-3">
-        <div className={cn("hidden sm:block p-2 rounded-lg shrink-0", highlight ? "bg-white/10" : "bg-slate-100")}>
-          <Icon className={cn("w-5 h-5", highlight ? "text-white" : "text-slate-600")} />
-        </div>
-        <div className="min-w-0">
-          <p className={cn("text-xs font-medium truncate", highlight ? "text-white/70" : "text-muted-foreground")}>
-            {label}
-          </p>
-          <p className={cn("text-sm sm:text-base font-bold leading-tight break-words", highlight ? "text-white" : "")}>{value}</p>
-          {sub && (
-            <p className={cn("text-[11px] sm:text-xs sm:truncate", highlight ? "text-white/60" : "text-muted-foreground")}>{sub}</p>
+    <div
+      className={cn(
+        "rounded-xl border border-slate-200 bg-white p-3 sm:p-4 shadow-none min-w-0",
+        highlight && "border-slate-900 bg-slate-900 text-white"
+      )}
+    >
+      <div className="flex items-center justify-between gap-2">
+        <p
+          className={cn(
+            "text-[10px] sm:text-[11px] font-semibold uppercase tracking-wide truncate",
+            highlight ? "text-white/60" : "text-slate-500"
           )}
-        </div>
-      </CardContent>
-    </Card>
+        >
+          {label}
+        </p>
+        <Icon className={cn("w-4 h-4 shrink-0", highlight ? "text-white/60" : "text-slate-400")} />
+      </div>
+      <p className="mt-1.5 font-mono text-sm sm:text-lg font-bold tabular-nums leading-tight break-words">{value}</p>
+      {sub && (
+        <p
+          className={cn(
+            "mt-0.5 text-[11px] truncate",
+            subTone === "up" && "text-green-600 font-semibold",
+            subTone === "down" && "text-red-600 font-semibold",
+            !subTone && (highlight ? "text-white/60" : "text-slate-500")
+          )}
+        >
+          {sub}
+        </p>
+      )}
+    </div>
   );
 }
 
@@ -228,6 +252,10 @@ export default function OfficeReconcileLoadPage({
   const [reconcileData, setReconcileData] = useState<ReconcileState>({});
   const [unloadOpen, setUnloadOpen] = useState(false);
   const [cancelDialog, setCancelDialog] = useState<{ orderId: string; reason: string } | null>(null);
+  // Invoice table filter + search
+  const [rowFilter, setRowFilter] = useState<"all" | "unchecked" | "changed" | "returns" | "not_delivered">("all");
+  const [rowSearch, setRowSearch] = useState("");
+  const [returnsOpen, setReturnsOpen] = useState(true);
 
   // Inputs for the Unloading Report: statuses picked here + returns collected
   const unloadStatuses = useMemo(() => {
@@ -615,6 +643,46 @@ export default function OfficeReconcileLoadPage({
   };
   type RowInfo = ReturnType<typeof rowInfo>;
 
+  const infoById = new Map(orders.map((o) => [o.id, rowInfo(o)]));
+  const rowFilters: { key: typeof rowFilter; label: string; count: number; hide?: boolean }[] = [
+    { key: "all", label: "All", count: orders.length },
+    {
+      key: "unchecked",
+      label: "Not checked",
+      count: orders.filter((o) => { const r = infoById.get(o.id)!; return !r.ticked && !r.isCancelled; }).length,
+      hide: isCompleted,
+    },
+    { key: "changed", label: "Changed", count: orders.filter((o) => !!infoById.get(o.id)!.change).length, hide: isCompleted },
+    { key: "returns", label: "Returns", count: orders.filter((o) => (o.returns?.length || 0) > 0).length },
+    {
+      key: "not_delivered",
+      label: "Not delivered",
+      count: orders.filter((o) => infoById.get(o.id)!.currentStatus !== "Delivered").length,
+    },
+  ];
+  const searchText = rowSearch.trim().toLowerCase();
+  const visibleOrders = orders.filter((o) => {
+    const r = infoById.get(o.id)!;
+    if (rowFilter === "unchecked" && (r.ticked || r.isCancelled)) return false;
+    if (rowFilter === "changed" && !r.change) return false;
+    if (rowFilter === "returns" && !(o.returns?.length)) return false;
+    if (rowFilter === "not_delivered" && r.currentStatus === "Delivered") return false;
+    if (!searchText) return true;
+    return [o.invoiceNo, o.orderId, o.customer].some((t) => (t || "").toLowerCase().includes(searchText));
+  });
+
+  const checkPct = isCompleted ? 100 : tickable.length ? Math.round((tickedCount / tickable.length) * 100) : 100;
+  const totalReturnsValue = allReturns.reduce((sum, r) => sum + r.totalValue, 0);
+  const statusSegments = [
+    { label: "Delivered", count: deliveredCount, bar: "bg-green-500" },
+    { label: "Reschedule", count: loadingCount, bar: "bg-blue-500" },
+    { label: "Cancel Request", count: cancelRequestCount, bar: "bg-rose-500" },
+    { label: "Pending", count: pendingCount, bar: "bg-slate-400" },
+    { label: "Approved", count: approvedCount, bar: "bg-purple-500" },
+    { label: "Processing", count: processingCount, bar: "bg-indigo-500" },
+    { label: "Checking", count: checkingCount, bar: "bg-cyan-500" },
+  ].filter((x) => x.count > 0);
+
   const rowClass = (r: RowInfo, idx: number) =>
     r.isCancelled
       ? "bg-rose-50/40 opacity-70"
@@ -652,7 +720,7 @@ export default function OfficeReconcileLoadPage({
   const renderDiff = (diff: number) => (
     <span className={cn("text-xs font-mono font-bold", diff > 0 ? "text-green-600" : "text-red-600")}>
       {diff > 0 ? "+" : ""}
-      {diff.toLocaleString()}
+      {money(diff)}
     </span>
   );
 
@@ -788,94 +856,110 @@ export default function OfficeReconcileLoadPage({
       <div className="space-y-4 sm:space-y-5 pb-24 min-w-0">
 
         {/* ── Page Header ── */}
-        <div className="flex flex-col md:flex-row md:items-start justify-between gap-4">
-          <div className="flex items-start gap-2 sm:gap-3 min-w-0">
-            <Button
-              variant="ghost"
-              size="icon"
-              className="mt-0.5 shrink-0"
-              onClick={() => router.back()}
-            >
-              <ArrowLeft className="w-5 h-5" />
-            </Button>
-            <div className="min-w-0">
-              <div className="flex items-center gap-2 flex-wrap">
-                <h1 className="text-xl sm:text-2xl font-bold tracking-tight">Reconcile Delivery</h1>
-                <Badge variant="outline" className="text-xs font-normal text-muted-foreground">
-                  Office
-                </Badge>
-                {isCompleted && (
-                  <Badge className="bg-green-100 text-green-700 border-green-200 hover:bg-green-100">
-                    <CheckCircle2 className="w-3 h-3 mr-1" /> Completed
-                  </Badge>
-                )}
-              </div>
+        <div className="rounded-2xl border border-slate-200 bg-white p-3 sm:p-4 shadow-none">
+          <div className="flex flex-col md:flex-row md:items-center justify-between gap-3">
+            <div className="flex items-start gap-2.5 sm:gap-3 min-w-0">
+              <Button
+                variant="outline"
+                size="icon"
+                className="h-9 w-9 shrink-0 rounded-xl"
+                onClick={() => router.back()}
+                title="Back"
+              >
+                <ArrowLeft className="w-4 h-4" />
+              </Button>
+              <div className="min-w-0">
+                <div className="flex items-center gap-2 flex-wrap">
+                  <h1 className="text-lg sm:text-xl font-bold tracking-tight">Reconcile Delivery</h1>
+                  {loadDetails?.loadId && (
+                    <span className="rounded-md bg-slate-900 px-2 py-0.5 font-mono text-xs font-semibold text-white">
+                      {loadDetails.loadId}
+                    </span>
+                  )}
+                  {isCompleted ? (
+                    <Badge className="bg-green-100 text-green-700 border-green-200 hover:bg-green-100">
+                      <CheckCircle2 className="w-3 h-3 mr-1" /> Completed
+                    </Badge>
+                  ) : (
+                    <Badge className="bg-amber-50 text-amber-700 border-amber-200 hover:bg-amber-50">
+                      In progress
+                    </Badge>
+                  )}
+                </div>
 
-              <div className="flex flex-wrap items-center gap-x-4 gap-y-1.5 mt-2">
-                <span className="flex items-center gap-1.5 text-sm font-semibold text-slate-800">
-                  <ClipboardList className="w-3.5 h-3.5 text-muted-foreground" />
-                  {loadDetails?.loadId}
-                </span>
-                <span className="flex items-center gap-1.5 text-sm text-muted-foreground">
-                  <Truck className="w-3.5 h-3.5" />
-                  {loadDetails?.lorryNumber}
-                </span>
-                <span className="flex items-center gap-1.5 text-sm text-muted-foreground">
-                  <Package className="w-3.5 h-3.5" />
-                  {orders.length} orders
-                </span>
-                {currentUser ? (
-                  <span className="flex items-center gap-1.5 bg-blue-50 text-blue-700 px-2.5 py-1 rounded-full text-xs font-medium border border-blue-100">
-                    <User className="w-3 h-3" />
-                    Reconciling as <strong className="ml-0.5">{currentUser.name}</strong>
+                <div className="mt-2 flex flex-wrap items-center gap-1.5 text-xs">
+                  {loadDetails?.lorryNumber && (
+                    <span className="inline-flex items-center gap-1 rounded-full border bg-slate-50 px-2 py-0.5 text-slate-700 font-medium">
+                      <Truck className="w-3 h-3 text-slate-400" /> {loadDetails.lorryNumber}
+                    </span>
+                  )}
+                  {loadDetails?.driverName && (
+                    <span className="inline-flex items-center gap-1 rounded-full border bg-slate-50 px-2 py-0.5 text-slate-700">
+                      <User className="w-3 h-3 text-slate-400" /> {loadDetails.driverName}
+                      {loadDetails?.helperName ? <span className="text-slate-400">+ {loadDetails.helperName}</span> : null}
+                    </span>
+                  )}
+                  {loadDetails?.loadingDate && (
+                    <span className="inline-flex items-center gap-1 rounded-full border bg-slate-50 px-2 py-0.5 text-slate-700">
+                      <CalendarDays className="w-3 h-3 text-slate-400" />
+                      {new Date(loadDetails.loadingDate).toLocaleDateString("en-GB", {
+                        day: "2-digit",
+                        month: "short",
+                        year: "numeric",
+                      })}
+                    </span>
+                  )}
+                  <span className="inline-flex items-center gap-1 rounded-full border bg-slate-50 px-2 py-0.5 text-slate-700">
+                    <ClipboardList className="w-3 h-3 text-slate-400" /> {orders.length} invoices
                   </span>
-                ) : (
-                  <span className="flex items-center gap-1.5 bg-red-50 text-red-700 px-2.5 py-1 rounded-full text-xs font-medium border border-red-100">
-                    <AlertCircle className="w-3 h-3" /> Not Logged In
-                  </span>
-                )}
+                  {currentUser ? (
+                    <span className="inline-flex items-center gap-1 rounded-full border border-blue-100 bg-blue-50 px-2 py-0.5 text-blue-700">
+                      Reconciling as <strong>{currentUser.name}</strong>
+                    </span>
+                  ) : (
+                    <span className="inline-flex items-center gap-1 rounded-full border border-red-100 bg-red-50 px-2 py-0.5 text-red-700 font-medium">
+                      <AlertCircle className="w-3 h-3" /> Not Logged In
+                    </span>
+                  )}
+                </div>
               </div>
             </div>
-          </div>
 
-          {/* Desktop action button */}
-          <div className="flex flex-col sm:flex-row gap-2 shrink-0">
-            <Button
-              size="lg"
-              variant="outline"
-              className="border-orange-200 text-orange-700 hover:bg-orange-50 w-full sm:w-auto"
-              onClick={() => setUnloadOpen(true)}
-            >
-              <PackageOpen className="w-4 h-4 mr-2" /> Unloading Report
-            </Button>
-            <div className="hidden md:block">
-            {isCompleted ? (
+            <div className="flex flex-col sm:flex-row gap-2 shrink-0">
               <Button
-                size="lg"
                 variant="outline"
-                disabled
-                className="bg-green-50 text-green-700 border-green-200 opacity-100"
+                className="h-10 border-orange-200 text-orange-700 hover:bg-orange-50 w-full sm:w-auto"
+                onClick={() => setUnloadOpen(true)}
               >
-                <CheckCircle2 className="w-4 h-4 mr-2" /> Load Completed
+                <PackageOpen className="w-4 h-4 mr-2" /> Unloading Report
               </Button>
-            ) : (
-              <Button
-                size="lg"
-                className="bg-black hover:bg-gray-800 text-white shadow-md"
-                onClick={handleFinalize}
-                disabled={submitting || isUserMissing || !allTicked}
-                title={allTicked ? undefined : "Tick every invoice to enable"}
-              >
-                {submitting ? (
-                  <Loader2 className="w-4 h-4 mr-2 animate-spin" />
+              <div className="hidden md:block">
+                {isCompleted ? (
+                  <Button
+                    variant="outline"
+                    disabled
+                    className="h-10 bg-green-50 text-green-700 border-green-200 opacity-100"
+                  >
+                    <CheckCircle2 className="w-4 h-4 mr-2" /> Load Completed
+                  </Button>
                 ) : (
-                  <Lock className="w-4 h-4 mr-2" />
+                  <Button
+                    className="h-10 bg-black hover:bg-gray-800 text-white shadow-none"
+                    onClick={handleFinalize}
+                    disabled={submitting || isUserMissing || !allTicked}
+                    title={allTicked ? undefined : "Tick every invoice to enable"}
+                  >
+                    {submitting ? (
+                      <Loader2 className="w-4 h-4 mr-2 animate-spin" />
+                    ) : (
+                      <Lock className="w-4 h-4 mr-2" />
+                    )}
+                    {allTicked
+                      ? "Finalize & Close Load"
+                      : `Tick all invoices (${tickable.length - tickedCount} left)`}
+                  </Button>
                 )}
-                {allTicked
-                  ? "Finalize & Close Load"
-                  : `Tick all invoices (${tickable.length - tickedCount} left)`}
-              </Button>
-            )}
+              </div>
             </div>
           </div>
         </div>
@@ -891,80 +975,102 @@ export default function OfficeReconcileLoadPage({
           </Alert>
         )}
 
-        {/* ── KPI Cards ── */}
-        <div className="grid grid-cols-2 sm:grid-cols-3 gap-2 sm:gap-3 [&>*:last-child]:col-span-2 sm:[&>*:last-child]:col-span-1">
-          <KpiCard
-            label="Final Order Value"
-            value={`LKR ${totalFinalValue.toLocaleString()}`}
-            sub={
-              valueDiff !== 0
-                ? `${valueDiff > 0 ? "+" : ""}${valueDiff.toLocaleString()} vs dispatched`
-                : `Dispatched: ${totalDispatchedValue.toLocaleString()}`
-            }
-            icon={Package}
-          />
-          <KpiCard
-            label="Total Expenses"
-            value={`LKR ${totalExpenses.toLocaleString()}`}
-            sub="Fuel, meals & misc"
-            icon={TrendingDown}
-          />
-          <KpiCard
-            label="Delivered Value"
-            value={`LKR ${deliveredValue.toLocaleString()}`}
-            sub={`${deliveredCount} of ${orders.length} orders delivered`}
-            icon={CheckCircle2}
-            highlight
-          />
-        </div>
+        {/* ── Summary: values + progress ── */}
+        <div className="grid gap-3 lg:grid-cols-5">
+          <div className="grid grid-cols-2 gap-2 sm:gap-3 lg:col-span-3">
+            <KpiCard
+              label="Dispatched Value"
+              value={`LKR ${money(totalDispatchedValue)}`}
+              sub={`${orders.length} invoices loaded`}
+              icon={Truck}
+            />
+            <KpiCard
+              label="Final Order Value"
+              value={`LKR ${money(totalFinalValue)}`}
+              sub={
+                Math.abs(valueDiff) > 0.005
+                  ? `${valueDiff > 0 ? "+" : ""}${money(valueDiff)} since loading`
+                  : "No change since loading"
+              }
+              subTone={valueDiff > 0.005 ? "up" : valueDiff < -0.005 ? "down" : undefined}
+              icon={Package}
+            />
+            <KpiCard
+              label="Load Expenses"
+              value={`LKR ${money(totalExpenses)}`}
+              sub={loadExpenses.length ? `${loadExpenses.length} entr${loadExpenses.length === 1 ? "y" : "ies"}` : "None added"}
+              icon={TrendingDown}
+            />
+            <KpiCard
+              label="Delivered Value"
+              value={`LKR ${money(deliveredValue)}`}
+              sub={`${deliveredCount} of ${orders.length} delivered`}
+              icon={CheckCircle2}
+              highlight
+            />
+          </div>
 
-        {/* ── Order Status Strip ── */}
-        <div className="flex flex-wrap gap-2 items-center">
-          <span className="text-sm text-muted-foreground font-medium">Status:</span>
-          {pendingCount > 0 && (
-            <Badge className="bg-gray-100 text-gray-600 border-gray-200 hover:bg-gray-100">
-              {pendingCount} Pending
-            </Badge>
-          )}
-          {approvedCount > 0 && (
-            <Badge className="bg-purple-100 text-purple-700 border-purple-200 hover:bg-purple-100">
-              {approvedCount} Approved
-            </Badge>
-          )}
-          {processingCount > 0 && (
-            <Badge className="bg-indigo-100 text-indigo-700 border-indigo-200 hover:bg-indigo-100">
-              {processingCount} Processing
-            </Badge>
-          )}
-          {checkingCount > 0 && (
-            <Badge className="bg-cyan-100 text-cyan-700 border-cyan-200 hover:bg-cyan-100">
-              {checkingCount} Checking
-            </Badge>
-          )}
-          {loadingCount > 0 && (
-            <Badge className="bg-blue-100 text-blue-700 border-blue-200 hover:bg-blue-100">
-              {loadingCount} Reschedule
-            </Badge>
-          )}
-          {cancelRequestCount > 0 && (
-            <Badge className="bg-rose-100 text-rose-700 border-rose-200 hover:bg-rose-100">
-              {cancelRequestCount} Cancel Request
-            </Badge>
-          )}
-          {deliveredCount > 0 && (
-            <Badge className="bg-green-100 text-green-700 border-green-200 hover:bg-green-100">
-              {deliveredCount} Delivered
-            </Badge>
-          )}
+          <div className="lg:col-span-2 rounded-xl border border-slate-200 bg-white p-3 sm:p-4 shadow-none space-y-4">
+            {/* Check progress */}
+            <div>
+              <div className="flex items-center justify-between gap-2">
+                <p className="text-[11px] font-semibold uppercase tracking-wide text-slate-500">Invoices checked</p>
+                <p className="text-xs font-semibold text-slate-700 tabular-nums">
+                  {isCompleted ? "Closed" : `${tickedCount} / ${tickable.length}`}
+                  <span className="ml-1.5 text-slate-400">{checkPct}%</span>
+                </p>
+              </div>
+              <div className="mt-2 h-2 rounded-full bg-slate-100 overflow-hidden">
+                <div
+                  className={cn("h-full rounded-full transition-all", checkPct === 100 ? "bg-green-500" : "bg-amber-500")}
+                  style={{ width: `${checkPct}%` }}
+                />
+              </div>
+            </div>
+
+            {/* Delivery status */}
+            <div>
+              <p className="text-[11px] font-semibold uppercase tracking-wide text-slate-500">Delivery status</p>
+              <div className="mt-2 flex h-2 gap-0.5 overflow-hidden rounded-full bg-slate-100">
+                {statusSegments.map((seg) => (
+                  <div
+                    key={seg.label}
+                    className={cn("h-full first:rounded-l-full last:rounded-r-full", seg.bar)}
+                    style={{ width: `${(seg.count / Math.max(orders.length, 1)) * 100}%` }}
+                    title={`${seg.label}: ${seg.count}`}
+                  />
+                ))}
+              </div>
+              <div className="mt-2 flex flex-wrap gap-x-3 gap-y-1">
+                {statusSegments.map((seg) => (
+                  <span key={seg.label} className="inline-flex items-center gap-1.5 text-xs text-slate-600">
+                    <span className={cn("h-2 w-2 rounded-full", seg.bar)} />
+                    {seg.label} <strong className="text-slate-900 tabular-nums">{seg.count}</strong>
+                  </span>
+                ))}
+              </div>
+            </div>
+
+            <div className="grid grid-cols-2 gap-2 border-t pt-3 text-xs">
+              <div>
+                <p className="text-slate-500">Returns value</p>
+                <p className="font-mono font-bold text-orange-600 tabular-nums">LKR {money(totalReturnsValue)}</p>
+              </div>
+              <div className="text-right">
+                <p className="text-slate-500">Delivered less expenses</p>
+                <p className="font-mono font-bold text-slate-900 tabular-nums">LKR {money(deliveredValue - totalExpenses)}</p>
+              </div>
+            </div>
+          </div>
         </div>
 
         {/* ── Main Two-Column Layout ── */}
         <div className="grid gap-4 sm:gap-5 lg:grid-cols-3">
 
           {/* Left: Expenses & Returns Summary */}
-          {/* The whole column stays in view as one block (cards never slide under each other) */}
-          <div className="lg:col-span-1 space-y-4 sm:space-y-5 min-w-0 lg:sticky lg:top-4 lg:self-start lg:max-h-[calc(100vh-2rem)] lg:overflow-y-auto lg:pr-1">
-            <Card>
+          {/* Scrolls with the page: no inner scrollbar, cards never slide under each other */}
+          <div className="lg:col-span-1 space-y-4 min-w-0">
+            <Card className="border-slate-200 shadow-none">
               <CardHeader className="flex flex-row items-center justify-between pb-3">
                 <div>
                   <CardTitle className="text-base">Load Expenses</CardTitle>
@@ -984,12 +1090,12 @@ export default function OfficeReconcileLoadPage({
               </CardHeader>
               <CardContent>
                 {loadExpenses.length === 0 ? (
-                  <div className="flex flex-col items-center justify-center py-8 text-center border-2 border-dashed rounded-lg">
-                    <Receipt className="w-7 h-7 text-muted-foreground/40 mb-2" />
-                    <p className="text-sm font-medium text-muted-foreground">No expenses yet</p>
-                    <p className="text-xs text-muted-foreground/60 mt-0.5">
-                      Add fuel, tolls, meals, etc.
-                    </p>
+                  <div className="flex items-center gap-3 rounded-lg border border-dashed bg-slate-50/60 px-3 py-3">
+                    <Receipt className="w-5 h-5 text-muted-foreground/50 shrink-0" />
+                    <div>
+                      <p className="text-sm font-medium text-slate-600">No expenses yet</p>
+                      <p className="text-xs text-muted-foreground">Add fuel, tolls, meals, etc.</p>
+                    </div>
                   </div>
                 ) : (
                   <div className="space-y-2">
@@ -1012,7 +1118,7 @@ export default function OfficeReconcileLoadPage({
                         </div>
                         <div className="flex items-center gap-1.5 shrink-0">
                           <span className="font-mono text-sm font-bold">
-                            {exp.amount.toLocaleString()}
+                            {money(exp.amount)}
                           </span>
                           {!isCompleted && (
                             <Button
@@ -1032,7 +1138,7 @@ export default function OfficeReconcileLoadPage({
                     <div className="flex justify-between items-center px-1">
                       <span className="text-sm font-semibold">Total</span>
                       <span className="font-mono text-sm font-bold text-red-600">
-                        LKR {totalExpenses.toLocaleString()}
+                        LKR {money(totalExpenses)}
                       </span>
                     </div>
                   </div>
@@ -1040,111 +1146,126 @@ export default function OfficeReconcileLoadPage({
               </CardContent>
             </Card>
 
-            {/* Lorry Returns Summary Card */}
-            {allReturns.length > 0 && (
-              <Card>
-                <CardHeader className="pb-3">
-                  <CardTitle className="text-base flex items-center justify-between text-orange-950 font-bold">
-                    <span className="flex items-center gap-1.5">
-                      <Undo2 className="w-5 h-5 text-orange-600" />
-                      Lorry Returns Summary
-                    </span>
-                    <Badge variant="outline" className="text-xs bg-orange-50 text-orange-700 border-orange-200">
-                      Shop by Shop
-                    </Badge>
-                  </CardTitle>
-                  <CardDescription className="text-xs mt-0.5">
-                    Click Good / Damage buttons to set item condition before closing load
-                  </CardDescription>
-                </CardHeader>
-                <CardContent className="space-y-4">
-                  <div className="space-y-3 max-h-[350px] overflow-y-auto pr-1">
-                    {orders
-                      .filter((o) => o.returns && o.returns.length > 0)
-                      .map((o) => (
-                        <div key={o.id} className="p-3 rounded-xl border border-orange-100 bg-orange-50/20 space-y-2">
-                          <div className="flex justify-between items-center border-b border-orange-100 pb-1.5">
-                            <div>
-                              <span className="font-bold text-xs text-slate-900 block truncate max-w-[180px]">
+            {/* Lorry Returns: one block per shop, Good / Damage per item */}
+            {allReturns.length > 0 && (() => {
+              const returnOrders = orders.filter((o) => o.returns && o.returns.length > 0);
+              const conditionOf = (ret: ReconcileReturnItem) =>
+                ret.actualCondition || (ret.returnType === "Good" ? "Good" : "Damage");
+              const goodCount = allReturns.filter((r) => conditionOf(r) === "Good").length;
+              const damageCount = allReturns.length - goodCount;
+              return (
+                <Card className="overflow-hidden gap-0 py-0 border-slate-200 shadow-none">
+                  <button
+                    type="button"
+                    onClick={() => setReturnsOpen((v) => !v)}
+                    className="flex w-full items-center gap-3 px-4 py-3.5 text-left hover:bg-slate-50/70 transition-colors"
+                  >
+                    <div className="rounded-lg bg-orange-50 p-2 shrink-0">
+                      <Undo2 className="w-4 h-4 text-orange-600" />
+                    </div>
+                    <div className="min-w-0 flex-1">
+                      <p className="text-sm font-semibold text-slate-900">Lorry Returns</p>
+                      <p className="text-xs text-muted-foreground">
+                        {returnOrders.length} shop{returnOrders.length !== 1 ? "s" : ""} · {allReturns.length} item
+                        {allReturns.length !== 1 ? "s" : ""}
+                      </p>
+                    </div>
+                    <div className="text-right shrink-0">
+                      <p className="font-mono text-sm font-bold text-orange-600 tabular-nums">
+                        {money(totalReturnsValue)}
+                      </p>
+                      <p className="text-[10px] text-muted-foreground">
+                        <span className="text-green-700 font-semibold">{goodCount} good</span> ·{" "}
+                        <span className="text-red-600 font-semibold">{damageCount} damage</span>
+                      </p>
+                    </div>
+                    <ChevronDown
+                      className={cn("w-4 h-4 text-slate-400 shrink-0 transition-transform", returnsOpen && "rotate-180")}
+                    />
+                  </button>
+
+                  {returnsOpen && (
+                    <div className="border-t">
+                      {!isCompleted && (
+                        <p className="px-4 pt-2.5 text-[11px] text-muted-foreground">
+                          Set each item to Good or Damage before closing the load.
+                        </p>
+                      )}
+                      <div className="divide-y">
+                        {returnOrders.map((o) => (
+                          <div key={o.id} className="px-4 py-3">
+                            <div className="flex items-baseline justify-between gap-2">
+                              <p className="text-xs font-semibold text-slate-900 truncate" title={o.customer}>
                                 {o.customer}
-                              </span>
-                              <span className="text-[10px] text-orange-700 font-mono">
-                                Invoice: {o.invoiceNo}
+                              </p>
+                              <span className="font-mono text-xs font-bold text-slate-700 tabular-nums shrink-0">
+                                {money(o.returns!.reduce((sum, r) => sum + r.totalValue, 0))}
                               </span>
                             </div>
-                            <span className="text-xs font-bold font-mono text-orange-700">
-                              LKR {o.returns?.reduce((s, r) => s + r.totalValue, 0).toLocaleString()}
-                            </span>
-                          </div>
+                            <p className="font-mono text-[10px] text-muted-foreground">{o.invoiceNo}</p>
 
-                          <div className="space-y-1.5">
-                            {o.returns?.map((ret) => {
-                              const isExchange = ret.returnType === "Exchange";
-                              const effectiveCondition = ret.actualCondition || (ret.returnType === "Good" ? "Good" : "Damage");
-                              const isGood = effectiveCondition === "Good";
-                              return (
-                                <div key={ret.id} className="p-2 rounded-lg bg-white border border-slate-200 flex items-center justify-between gap-2">
-                                  <div className="min-w-0">
-                                    <p className="font-semibold text-xs text-slate-800 truncate" title={ret.productName}>
-                                      {ret.productName}
-                                      {isExchange && (
-                                        <span className="ml-1.5 text-[9px] font-bold text-blue-700 bg-blue-50 border border-blue-200 rounded px-1 py-0.5 align-middle">
-                                          Exchange
-                                        </span>
-                                      )}
-                                    </p>
-                                    <p className="text-[10px] text-muted-foreground font-mono">
-                                      {ret.sku} · {ret.quantity} Pcs · LKR {ret.totalValue.toLocaleString()}
-                                    </p>
+                            <div className="mt-2 space-y-1.5">
+                              {o.returns!.map((ret) => {
+                                const isGood = conditionOf(ret) === "Good";
+                                return (
+                                  <div
+                                    key={ret.id}
+                                    className={cn(
+                                      "flex items-center gap-2 rounded-lg border px-2.5 py-2",
+                                      isGood ? "border-green-100 bg-green-50/40" : "border-red-100 bg-red-50/40"
+                                    )}
+                                  >
+                                    <div className="min-w-0 flex-1">
+                                      <p className="text-xs font-medium text-slate-800 truncate" title={ret.productName}>
+                                        {ret.productName}
+                                      </p>
+                                      <p className="text-[10px] text-muted-foreground font-mono">
+                                        {ret.sku} · {ret.quantity} Pcs · {money(ret.totalValue)}
+                                        {ret.returnType === "Exchange" && (
+                                          <span className="ml-1.5 rounded bg-blue-50 px-1 font-sans font-bold text-blue-700">
+                                            Exchange
+                                          </span>
+                                        )}
+                                      </p>
+                                    </div>
+                                    <div className="flex shrink-0 rounded-md border border-slate-200 bg-white p-0.5">
+                                      <button
+                                        type="button"
+                                        disabled={isCompleted}
+                                        onClick={() => !isGood && handleSetReturnCondition(ret, "Good")}
+                                        className={cn(
+                                          "h-6 rounded px-2 text-[10px] font-semibold transition-colors disabled:cursor-not-allowed",
+                                          isGood ? "bg-green-600 text-white" : "text-slate-500 hover:bg-green-50 hover:text-green-700"
+                                        )}
+                                        title="Mark as good stock"
+                                      >
+                                        Good
+                                      </button>
+                                      <button
+                                        type="button"
+                                        disabled={isCompleted}
+                                        onClick={() => isGood && handleSetReturnCondition(ret, "Damage")}
+                                        className={cn(
+                                          "h-6 rounded px-2 text-[10px] font-semibold transition-colors disabled:cursor-not-allowed",
+                                          !isGood ? "bg-red-600 text-white" : "text-slate-500 hover:bg-red-50 hover:text-red-700"
+                                        )}
+                                        title="Mark as damaged"
+                                      >
+                                        Damage
+                                      </button>
+                                    </div>
                                   </div>
-                                  {/* Good / Damage — the selected one is filled */}
-                                  <div className="flex shrink-0 rounded-md border border-slate-200 overflow-hidden">
-                                    <button
-                                      type="button"
-                                      disabled={isCompleted}
-                                      onClick={() => !isGood && handleSetReturnCondition(ret, "Good")}
-                                      className={cn(
-                                        "h-6 px-2 text-[10px] font-bold transition-colors disabled:cursor-not-allowed",
-                                        isGood
-                                          ? "bg-green-600 text-white"
-                                          : "bg-white text-slate-500 hover:bg-green-50 hover:text-green-700"
-                                      )}
-                                      title="Mark as good stock"
-                                    >
-                                      ✓ Good
-                                    </button>
-                                    <button
-                                      type="button"
-                                      disabled={isCompleted}
-                                      onClick={() => isGood && handleSetReturnCondition(ret, "Damage")}
-                                      className={cn(
-                                        "h-6 px-2 text-[10px] font-bold border-l border-slate-200 transition-colors disabled:cursor-not-allowed",
-                                        !isGood
-                                          ? "bg-red-600 text-white"
-                                          : "bg-white text-slate-500 hover:bg-red-50 hover:text-red-700"
-                                      )}
-                                      title="Mark as damaged"
-                                    >
-                                      ⚠ Damage
-                                    </button>
-                                  </div>
-                                </div>
-                              );
-                            })}
+                                );
+                              })}
+                            </div>
                           </div>
-                        </div>
-                      ))}
-                  </div>
-                  <Separator className="opacity-50" />
-                  <div className="flex justify-between items-center px-1">
-                    <span className="text-sm font-semibold">Total Returns Value</span>
-                    <span className="font-mono text-sm font-bold text-orange-600">
-                      LKR {allReturns.reduce((sum: number, r: any) => sum + r.totalValue, 0).toLocaleString()}
-                    </span>
-                  </div>
-                </CardContent>
-              </Card>
-            )}
+                        ))}
+                      </div>
+                    </div>
+                  )}
+                </Card>
+              );
+            })()}
             {/* Pay to lorry: just mark collected / not collected (payment entered later) */}
             <PayToLorryReconcilePanel
               loadId={id}
@@ -1156,7 +1277,7 @@ export default function OfficeReconcileLoadPage({
 
           {/* Right: Order Table */}
           <div className="lg:col-span-2 min-w-0 space-y-4 sm:space-y-5">
-            <Card>
+            <Card className="border-slate-200 shadow-none">
               <CardHeader className="pb-3">
                 <div className="flex flex-col sm:flex-row sm:items-start sm:justify-between gap-2">
                   <div>
@@ -1181,11 +1302,52 @@ export default function OfficeReconcileLoadPage({
                     </span>
                   )}
                 </div>
+                <div className="flex flex-col sm:flex-row sm:items-center gap-2 pt-3">
+                  <div className="flex flex-wrap gap-1.5">
+                    {rowFilters
+                      .filter((f) => !f.hide)
+                      .map((f) => (
+                        <button
+                          key={f.key}
+                          type="button"
+                          onClick={() => setRowFilter(f.key)}
+                          className={cn(
+                            "inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-xs font-medium transition-colors",
+                            rowFilter === f.key
+                              ? "border-slate-900 bg-slate-900 text-white"
+                              : "border-slate-200 bg-white text-slate-600 hover:bg-slate-50"
+                          )}
+                        >
+                          {f.label}
+                          <span
+                            className={cn(
+                              "rounded-full px-1.5 text-[10px] tabular-nums",
+                              rowFilter === f.key ? "bg-white/20" : "bg-slate-100 text-slate-500"
+                            )}
+                          >
+                            {f.count}
+                          </span>
+                        </button>
+                      ))}
+                  </div>
+                  <div className="relative sm:ml-auto sm:w-60">
+                    <Search className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-slate-400" />
+                    <Input
+                      value={rowSearch}
+                      onChange={(e) => setRowSearch(e.target.value)}
+                      placeholder="Search invoice or customer"
+                      className="h-8 pl-8 text-xs"
+                    />
+                  </div>
+                </div>
               </CardHeader>
               <CardContent className="p-0">
                 {/* Phones & tablets: one card per invoice */}
                 <div className="lg:hidden divide-y border-t">
-                  {orders.map((order, idx) => {
+                  {visibleOrders.length === 0 && (
+                    <p className="py-10 text-center text-sm text-muted-foreground">No invoices match this filter.</p>
+                  )}
+                  {visibleOrders.map((order, idx) => {
                     const r = rowInfo(order);
                     return (
                       <div key={order.id} className={cn("p-3 space-y-2.5 transition-colors", rowClass(r, idx))}>
@@ -1198,7 +1360,7 @@ export default function OfficeReconcileLoadPage({
                                 <div className="text-xs text-muted-foreground">{order.orderId}</div>
                               </div>
                               <div className="text-right shrink-0">
-                                <div className="font-mono text-sm font-bold">LKR {order.currentAmount.toLocaleString()}</div>
+                                <div className="font-mono text-sm font-bold tabular-nums">LKR {money(order.currentAmount)}</div>
                                 {r.diff !== 0 && renderDiff(r.diff)}
                               </div>
                             </div>
@@ -1223,7 +1385,7 @@ export default function OfficeReconcileLoadPage({
                 <div className="hidden lg:block overflow-x-auto">
                   <Table>
                     <TableHeader>
-                      <TableRow className="bg-slate-50 hover:bg-slate-50">
+                      <TableRow className="bg-slate-50 hover:bg-slate-50 [&>th]:text-[11px] [&>th]:font-semibold [&>th]:uppercase [&>th]:tracking-wide [&>th]:text-slate-500">
                         <TableHead className="pl-4 w-10">
                           <Checkbox
                             aria-label="Tick all invoices"
@@ -1239,17 +1401,24 @@ export default function OfficeReconcileLoadPage({
                           />
                         </TableHead>
                         <TableHead className="min-w-[110px]">Invoice</TableHead>
-                        <TableHead className="min-w-[130px]">Customer</TableHead>
+                        <TableHead className="min-w-[170px]">Customer</TableHead>
                         <TableHead className="min-w-[100px]">Returns</TableHead>
                         <TableHead className="min-w-[150px]">Delivery Status</TableHead>
                         <TableHead className="text-right min-w-[90px]">Amount (LKR)</TableHead>
-                        <TableHead className="text-right w-[65px]">Diff</TableHead>
+                        <TableHead className="text-right w-[90px]">Diff</TableHead>
                         <TableHead className="min-w-[130px]">Notes</TableHead>
                         <TableHead className="text-center w-12">Edit</TableHead>
                       </TableRow>
                     </TableHeader>
                     <TableBody>
-                      {orders.map((order, idx) => {
+                      {visibleOrders.length === 0 && (
+                        <TableRow>
+                          <TableCell colSpan={9} className="py-10 text-center text-sm text-muted-foreground">
+                            No invoices match this filter.
+                          </TableCell>
+                        </TableRow>
+                      )}
+                      {visibleOrders.map((order, idx) => {
                         const r = rowInfo(order);
                         return (
                           <TableRow key={order.id} className={cn("transition-colors", rowClass(r, idx))}>
@@ -1260,7 +1429,7 @@ export default function OfficeReconcileLoadPage({
                               {renderChange(r.change)}
                             </TableCell>
                             <TableCell>
-                              <span className="text-sm block max-w-[140px] truncate" title={order.customer}>
+                              <span className="text-sm font-medium text-slate-800 block max-w-[240px] truncate" title={order.customer}>
                                 {order.customer}
                               </span>
                             </TableCell>
@@ -1273,7 +1442,7 @@ export default function OfficeReconcileLoadPage({
                             </TableCell>
                             <TableCell>{renderStatus(order, r)}</TableCell>
                             <TableCell className="text-right">
-                              <span className="font-mono text-sm font-bold">{order.currentAmount.toLocaleString()}</span>
+                              <span className="font-mono text-sm font-bold tabular-nums">{money(order.currentAmount)}</span>
                             </TableCell>
                             <TableCell className="text-right">
                               {r.diff !== 0 ? renderDiff(r.diff) : <span className="text-muted-foreground text-sm">—</span>}

@@ -84,7 +84,7 @@ export function PayToLorryReconcilePanel({
   const notCollected = open.filter((p) => markOf(p) === "not_collected").length;
 
   return (
-    <Card className="border-emerald-200">
+    <Card className="border-emerald-200 shadow-none">
       <CardHeader className="pb-3">
         <CardTitle className="text-base flex items-center gap-2">
           <Truck className="h-4 w-4 text-emerald-700" />
