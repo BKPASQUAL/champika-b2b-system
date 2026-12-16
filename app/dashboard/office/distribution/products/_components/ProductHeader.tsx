@@ -21,6 +21,7 @@ import {
   DollarSign,
   ClipboardList,
   Boxes,
+  Package,
 } from "lucide-react";
 
 interface ProductHeaderProps {
@@ -46,11 +47,16 @@ export function ProductHeader({
 }: ProductHeaderProps) {
   return (
     <div className="flex flex-col gap-4 md:flex-row md:items-center md:justify-between">
-      <div>
-        <h1 className="text-3xl font-bold tracking-tight">Products</h1>
-        <p className="text-muted-foreground mt-1">
-          Manage products and inventory for Champika B2B
-        </p>
+      <div className="flex items-center gap-3">
+        <div className="hidden sm:flex w-12 h-12 shrink-0 rounded-xl bg-blue-600 items-center justify-center text-white shadow-md shadow-blue-500/25">
+          <Package className="w-6 h-6" />
+        </div>
+        <div>
+          <h1 className="text-2xl sm:text-3xl font-bold tracking-tight text-slate-900">Products</h1>
+          <p className="text-muted-foreground text-sm mt-0.5">
+            Manage products and inventory for Champika B2B
+          </p>
+        </div>
       </div>
       <div className="grid grid-cols-2 gap-2 w-full sm:flex sm:w-auto sm:items-center">
         <Link href="/dashboard/office/distribution/products/matrix" className="min-w-0">
@@ -65,7 +71,7 @@ export function ProductHeader({
 
         <DropdownMenu>
           <DropdownMenuTrigger asChild>
-            <Button variant="outline" className="w-full min-w-0 shadow-sm px-3 sm:w-auto sm:px-4">
+            <Button variant="outline" className="w-full min-w-0 shadow-sm px-3 sm:w-auto sm:px-4 border-blue-200 text-blue-700 hover:bg-blue-50 hover:text-blue-800">
               <Download className="w-4 h-4 mr-1.5 sm:mr-2 shrink-0 text-blue-600" />
               <span className="truncate">
                 <span className="sm:hidden">Report</span>
@@ -110,7 +116,10 @@ export function ProductHeader({
           </DropdownMenuContent>
         </DropdownMenu>
 
-        <Button onClick={onAddClick} className="col-span-2 w-full sm:w-auto">
+        <Button
+          onClick={onAddClick}
+          className="col-span-2 w-full sm:w-auto bg-blue-600 hover:bg-blue-700 text-white shadow-sm"
+        >
           <Plus className="w-4 h-4 mr-2" /> Add New Product
         </Button>
       </div>

@@ -25,10 +25,10 @@ export const fmtQty = (n: number) =>
     maximumFractionDigits: 2,
   });
 
-/** Responsive grid wrapper: 1 column on phones, 2 on tablets. */
+/** Responsive grid wrapper: 1 column on phones, 2 on tablets, 3 on small laptops. */
 export function ProductCardGrid({ children }: { children: React.ReactNode }) {
   return (
-    <div className="grid grid-cols-1 gap-3 p-3 sm:grid-cols-2 sm:p-4 min-w-0">
+    <div className="grid grid-cols-1 gap-3 p-3 sm:grid-cols-2 lg:grid-cols-3 sm:p-4 min-w-0">
       {children}
     </div>
   );

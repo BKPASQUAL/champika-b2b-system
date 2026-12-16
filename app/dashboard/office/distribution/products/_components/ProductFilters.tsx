@@ -120,14 +120,14 @@ export function ProductFilters({
       </div>
 
       {/* Desktop: responsive flex wrap */}
-      <div className="hidden md:flex md:flex-wrap xl:flex-nowrap md:items-center md:gap-2">
+      <div className="hidden md:flex md:flex-wrap 2xl:flex-nowrap md:items-center md:gap-2">
         <div className="relative flex-1 min-w-[180px]">
           <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
           <Input
             placeholder="Search by name, category, or supplier..."
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
-            className="pl-9 w-full h-9 text-xs"
+            className="pl-9 w-full h-9 text-xs bg-slate-50/70 border-slate-200 focus-visible:bg-white"
           />
         </div>
         <Select value={categoryFilter} onValueChange={setCategoryFilter}>

@@ -25,6 +25,8 @@ import {
   Loader2,
   Percent,
   X,
+  ImageIcon,
+  PackageSearch,
 } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { Product, SortField, SortOrder } from "../types";
@@ -120,13 +122,27 @@ export function ProductTable({
 
   const getSortIcon = (field: SortField) => {
     if (sortField !== field)
-      return <ArrowUpDown className="w-4 h-4 ml-1 opacity-40" />;
+      return <ArrowUpDown className="w-3 h-3 ml-1 opacity-40" />;
     return sortOrder === "asc" ? (
-      <ArrowUp className="w-4 h-4 ml-1" />
+      <ArrowUp className="w-3 h-3 ml-1 text-blue-600" />
     ) : (
-      <ArrowDown className="w-4 h-4 ml-1" />
+      <ArrowDown className="w-3 h-3 ml-1 text-blue-600" />
     );
   };
+
+  const HEAD_TXT = "text-[11px] font-semibold uppercase tracking-wider text-slate-500";
+  const headCell = (label: string, field: SortField, align: "left" | "right" = "left") => (
+    <TableHead
+      className={`${HEAD_TXT} cursor-pointer select-none hover:text-slate-800 transition-colors ${align === "right" ? "text-right" : ""} ${sortField === field ? "text-slate-900" : ""}`}
+      onClick={() => onSort(field)}
+    >
+      <div className={`flex items-center ${align === "right" ? "justify-end" : ""}`}>
+        {label} {getSortIcon(field)}
+      </div>
+    </TableHead>
+  );
+
+  const colCount = showCost ? 11 : 10;
 
   if (loading) {
     return (
@@ -140,12 +156,12 @@ export function ProductTable({
 
   return (
     <>
-      {/* ── DESKTOP TABLE (lg+) ── */}
-      <div className="hidden lg:block overflow-x-auto px-4">
-        <Table>
-          <TableHeader>
-            <TableRow>
-              <TableHead className="pl-4 w-10">
+      {/* ── DESKTOP TABLE (xl+) ── compact so it fits the screen without sideways scrolling */}
+      <div className="hidden xl:block">
+        <Table className="text-[13px]">
+          <TableHeader className="bg-slate-50/80 [&_tr]:border-slate-200">
+            <TableRow className="hover:bg-transparent">
+              <TableHead className="pl-4 w-8">
                 <Checkbox
                   checked={allPageSelected}
                   ref={(el) => { if (el) (el as any).indeterminate = somePageSelected && !allPageSelected; }}
@@ -153,41 +169,22 @@ export function ProductTable({
                 />
               </TableHead>
               <TableHead className="w-14" />
-              <TableHead className="cursor-pointer hover:bg-muted/50" onClick={() => onSort("name")}>
-                <div className="flex items-center">Product Name {getSortIcon("name")}</div>
-              </TableHead>
-              <TableHead className="cursor-pointer hover:bg-muted/50" onClick={() => onSort("category")}>
-                <div className="flex items-center">Category {getSortIcon("category")}</div>
-              </TableHead>
-              <TableHead className="cursor-pointer hover:bg-muted/50" onClick={() => onSort("productFamily")}>
-                <div className="flex items-center whitespace-nowrap">Product Family {getSortIcon("productFamily")}</div>
-              </TableHead>
-              <TableHead className="cursor-pointer hover:bg-muted/50" onClick={() => onSort("supplier")}>
-                <div className="flex items-center">Supplier {getSortIcon("supplier")}</div>
-              </TableHead>
-              <TableHead className="text-right">Commission</TableHead>
-              <TableHead className="text-center">Status</TableHead>
-              <TableHead className="text-right cursor-pointer hover:bg-muted/50" onClick={() => onSort("stock")}>
-                <div className="flex items-center justify-end">Stock {getSortIcon("stock")}</div>
-              </TableHead>
-              {showCost && <TableHead className="text-right">Cost Price</TableHead>}
-              <TableHead className="text-right cursor-pointer hover:bg-muted/50" onClick={() => onSort("sellingPrice")}>
-                <div className="flex items-center justify-end">Selling Price {getSortIcon("sellingPrice")}</div>
-              </TableHead>
-              <TableHead className="text-right cursor-pointer hover:bg-muted/50" onClick={() => onSort("retailPrice")}>
-                <div className="flex items-center justify-end">Retail Price {getSortIcon("retailPrice")}</div>
-              </TableHead>
-              <TableHead className="text-right cursor-pointer hover:bg-muted/50" onClick={() => onSort("mrp")}>
-                <div className="flex items-center justify-end">MRP {getSortIcon("mrp")}</div>
-              </TableHead>
-              <TableHead className="text-right">Actions</TableHead>
+              {headCell("Product", "name")}
+              {headCell("Category", "category")}
+              {headCell("Supplier", "supplier")}
+              {headCell("Stock", "stock", "right")}
+              {showCost && <TableHead className={`${HEAD_TXT} text-right`}>Cost</TableHead>}
+              {headCell("Selling", "sellingPrice", "right")}
+              {headCell("Retail", "retailPrice", "right")}
+              {headCell("MRP", "mrp", "right")}
+              <TableHead className="w-20" />
             </TableRow>
           </TableHeader>
           <TableBody>
             {/* ── Select-all banner ── */}
             {allPageSelected && allFilteredCount > products.length && showPagination && (
               <TableRow className="bg-purple-50 hover:bg-purple-50">
-                <TableCell colSpan={showCost ? 14 : 13} className="py-2 text-center text-sm text-purple-800">
+                <TableCell colSpan={colCount} className="py-2 text-center text-sm text-purple-800">
                   All <strong>{products.length}</strong> products on this page are selected.{" "}
                   <button
                     className="font-semibold underline hover:text-purple-900"
@@ -200,7 +197,7 @@ export function ProductTable({
             )}
             {selectedIds.size === allFilteredCount && allFilteredCount > 0 && !showPagination && (
               <TableRow className="bg-purple-100 hover:bg-purple-100">
-                <TableCell colSpan={showCost ? 14 : 13} className="py-2 text-center text-sm text-purple-800 font-medium">
+                <TableCell colSpan={colCount} className="py-2 text-center text-sm text-purple-800 font-medium">
                   All <strong>{allFilteredCount}</strong> products are selected.
                 </TableCell>
               </TableRow>
@@ -208,143 +205,166 @@ export function ProductTable({
 
             {products.length === 0 ? (
               <TableRow>
-                <TableCell colSpan={showCost ? 14 : 13} className="text-center py-8 text-muted-foreground">
-                  No products found
+                <TableCell colSpan={colCount} className="py-16 text-center">
+                  <div className="flex flex-col items-center gap-2 text-muted-foreground">
+                    <div className="w-12 h-12 rounded-full bg-slate-100 flex items-center justify-center">
+                      <PackageSearch className="w-6 h-6 text-slate-400" />
+                    </div>
+                    <p className="font-medium text-slate-600">No products found</p>
+                    <p className="text-xs">Try a different search or clear the filters.</p>
+                  </div>
                 </TableCell>
               </TableRow>
             ) : (
               products.map((product) => {
                 const packQty = getPackQuantity(product.unitOfMeasure);
                 const isMultiPack = packQty > 1;
+                const isSelected = selectedIds.has(product.id);
+                const perPcs = (v?: number | null) =>
+                  isMultiPack && v && v > 0 ? (
+                    <div className="text-[10px] text-slate-400 tabular-nums">Pcs: {(v / packQty).toFixed(2)}</div>
+                  ) : null;
+                const money = (v?: number | null) =>
+                  v && v > 0 ? `LKR ${v.toLocaleString()}` : <span className="text-slate-300">-</span>;
+                const stockState =
+                  product.stock === 0
+                    ? { pill: "bg-red-50 text-red-700 ring-red-200", dot: "bg-red-500", label: "Out" }
+                    : product.stock < product.minStock
+                    ? { pill: "bg-amber-50 text-amber-700 ring-amber-200", dot: "bg-amber-500", label: "Low" }
+                    : { pill: "bg-emerald-50 text-emerald-700 ring-emerald-200", dot: "bg-emerald-500", label: "" };
                 return (
                   <TableRow
                     key={product.id}
                     onClick={(e) => openProduct(e, product.id)}
                     title="Open product"
-                    className={`cursor-pointer hover:bg-blue-50/50 ${!product.isActive ? "opacity-60 bg-muted/20" : ""} ${selectedIds.has(product.id) ? "bg-purple-50/40" : ""}`}
+                    className={`group cursor-pointer border-slate-100 transition-colors hover:bg-blue-50/40 ${
+                      !product.isActive ? "opacity-60 bg-slate-50/60" : ""
+                    } ${isSelected ? "bg-purple-50/60 hover:bg-purple-50 shadow-[inset_3px_0_0_0_var(--color-purple-500)]" : ""}`}
                   >
                     <TableCell className="pl-4" onClick={(e) => e.stopPropagation()}>
                       <Checkbox
-                        checked={selectedIds.has(product.id)}
+                        checked={isSelected}
                         onCheckedChange={() => toggleOne(product.id)}
                       />
                     </TableCell>
-                    <TableCell className="w-14 px-3 py-2 align-middle">
+                    <TableCell className="w-14 px-2 py-2.5 align-middle">
                       {product.images?.[0] ? (
-                        <button onClick={() => setLightboxImage(product.images[0])} className="focus:outline-none">
+                        <button onClick={() => setLightboxImage(product.images[0])} className="block focus:outline-none">
                           <img
                             src={product.images[0]}
                             alt={product.name}
-                            className="w-10 h-10 rounded object-cover border border-border hover:opacity-80 cursor-zoom-in transition-opacity"
+                            className="w-11 h-11 rounded-lg object-cover ring-1 ring-slate-200 bg-white group-hover:ring-blue-200 hover:scale-105 cursor-zoom-in transition"
                           />
                         </button>
                       ) : (
-                        <div className="w-10 h-10 rounded border border-border bg-muted flex items-center justify-center">
-                          <span className="text-muted-foreground text-[10px]">No img</span>
+                        <div className="w-11 h-11 rounded-lg bg-linear-to-br from-slate-50 to-slate-100 ring-1 ring-slate-200 flex items-center justify-center">
+                          <ImageIcon className="w-4 h-4 text-slate-300" />
                         </div>
                       )}
                     </TableCell>
-                    <TableCell className="font-medium align-middle">
+                    <TableCell className="align-middle whitespace-normal min-w-[200px]">
                       <div className="flex flex-col gap-1">
-                        <div className="flex items-center gap-2">
+                        <div className="leading-snug font-semibold text-slate-800 group-hover:text-blue-700 transition-colors">
                           {product.name}
-                          {product.stock === 0 ? (
-                            <span className="inline-flex items-center px-1.5 py-0.5 rounded-full text-[10px] font-medium bg-red-100 text-red-700">
-                              <AlertTriangle className="w-3 h-3 mr-1" /> Out
+                          {!product.isActive && (
+                            <span className="ml-1.5 inline-flex items-center px-1.5 py-0.5 rounded-full text-[10px] font-medium bg-slate-200 text-slate-600 align-middle">
+                              Inactive
                             </span>
-                          ) : product.stock < product.minStock ? (
-                            <span className="inline-flex items-center px-1.5 py-0.5 rounded-full text-[10px] font-medium bg-destructive/10 text-destructive">
-                              <AlertTriangle className="w-3 h-3 mr-1" /> Low
-                            </span>
-                          ) : null}
+                          )}
                         </div>
-                        <div className="flex gap-2 text-[10px] text-muted-foreground font-mono">
-                          <span>SKU: {product.sku}</span>
-                          {product.companyCode && <span>CC: {product.companyCode}</span>}
+                        <div className="flex flex-wrap gap-1.5 text-[10px] font-mono">
+                          <span className="px-1.5 py-px rounded bg-slate-100 text-slate-500">{product.sku}</span>
+                          {product.companyCode && (
+                            <span className="px-1.5 py-px rounded bg-slate-100 text-slate-500">CC {product.companyCode}</span>
+                          )}
                         </div>
                       </div>
                     </TableCell>
-                    <TableCell>
-                      <div className="flex flex-col gap-1 items-start">
-                        <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium bg-primary/10 text-primary">
-                          <Tag className="w-3 h-3 mr-1" /> {product.category}
+                    <TableCell className="whitespace-normal">
+                      <div className="flex flex-wrap gap-1 items-start max-w-[220px]">
+                        <span className="inline-flex items-center px-2 py-0.5 rounded-md text-xs font-medium bg-primary/10 text-primary">
+                          <Tag className="w-3 h-3 mr-1 shrink-0" /> {product.category}
                         </span>
                         {product.subCategory && (
-                          <span className="inline-flex items-center px-2 py-0.5 rounded text-[10px] font-medium bg-slate-100 text-slate-700 border border-slate-200">
+                          <span className="inline-flex items-center px-2 py-0.5 rounded-md text-[10px] font-medium bg-white text-slate-600 ring-1 ring-slate-200">
                             {product.subCategory}
+                          </span>
+                        )}
+                        {product.productFamily && (
+                          <span className="inline-flex items-center px-2 py-0.5 rounded-md text-[10px] font-medium bg-amber-50 text-amber-800 ring-1 ring-amber-200">
+                            {product.productFamily}
                           </span>
                         )}
                       </div>
                     </TableCell>
                     <TableCell>
-                      {product.productFamily ? (
-                        <span className="inline-flex items-center px-2 py-0.5 rounded-full text-xs font-medium bg-amber-100 text-amber-800">
-                          {product.productFamily}
+                      <div className="flex flex-col gap-1 items-start">
+                        <span
+                          title={product.supplier}
+                          className="inline-flex items-center max-w-[160px] 2xl:max-w-[220px] text-xs font-medium text-slate-700"
+                        >
+                          <Building2 className="w-3.5 h-3.5 mr-1.5 shrink-0 text-blue-500" />
+                          <span className="truncate">{product.supplier}</span>
                         </span>
-                      ) : (
-                        <span className="text-muted-foreground text-xs">—</span>
-                      )}
-                    </TableCell>
-                    <TableCell>
-                      <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium bg-blue-100 text-blue-700">
-                        <Building2 className="w-3 h-3 mr-1" /> {product.supplier}
-                      </span>
-                    </TableCell>
-                    <TableCell className="text-right">
-                      <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium bg-orange-100 text-orange-700">
-                        <Percent className="w-3 h-3 mr-1" />{product.commissionValue ?? 0}%
-                      </span>
-                    </TableCell>
-                    <TableCell className="text-center">
-                      {product.isActive ? (
-                        <Badge variant="outline" className="border-green-500 text-green-600 bg-green-50">Active</Badge>
-                      ) : (
-                        <Badge variant="outline" className="border-gray-400 text-gray-500 bg-gray-100">Inactive</Badge>
-                      )}
+                        <span
+                          className={`inline-flex items-center px-1.5 py-px rounded text-[10px] font-medium ${
+                            (product.commissionValue ?? 0) > 0 ? "bg-orange-50 text-orange-700" : "text-slate-400"
+                          }`}
+                        >
+                          <Percent className="w-2.5 h-2.5 mr-0.5" />{product.commissionValue ?? 0}% commission
+                        </span>
+                      </div>
                     </TableCell>
                     <TableCell className="text-right">
-                      <span className={
-                        product.stock === 0 ? "text-red-600 font-bold"
-                        : product.stock < product.minStock ? "text-destructive font-medium"
-                        : ""
-                      }>
-                        {fmtQty(product.stock)} {product.unitOfMeasure}
+                      <span
+                        className={`inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full ring-1 ring-inset text-xs font-semibold tabular-nums ${stockState.pill}`}
+                      >
+                        <span className={`w-1.5 h-1.5 rounded-full ${stockState.dot}`} />
+                        {fmtQty(product.stock)}
+                        <span className="font-normal opacity-75">{product.unitOfMeasure}</span>
                       </span>
+                      {stockState.label && (
+                        <div className={`mt-0.5 text-[10px] font-medium ${product.stock === 0 ? "text-red-500" : "text-amber-600"}`}>
+                          {stockState.label === "Out" ? "Out of stock" : `Low · min ${fmtQty(product.minStock)}`}
+                        </div>
+                      )}
                     </TableCell>
                     {showCost && (
-                      <TableCell className="text-right">
-                        <div className="text-blue-600">LKR {product.costPrice.toLocaleString()}</div>
-                        {isMultiPack && product.costPrice > 0 && (
-                          <div className="text-[10px] text-muted-foreground">Pcs: {(product.costPrice / packQty).toFixed(2)}</div>
-                        )}
+                      <TableCell className="text-right tabular-nums">
+                        <div className="text-blue-600">{money(product.costPrice)}</div>
+                        {perPcs(product.costPrice)}
                       </TableCell>
                     )}
-                    <TableCell className="text-right">
-                      <div className="text-green-600 font-medium">LKR {product.sellingPrice.toLocaleString()}</div>
-                      {isMultiPack && product.sellingPrice > 0 && (
-                        <div className="text-[10px] text-muted-foreground">Pcs: {(product.sellingPrice / packQty).toFixed(2)}</div>
-                      )}
+                    <TableCell className="text-right tabular-nums">
+                      <div className="text-emerald-600 font-bold text-sm">{money(product.sellingPrice)}</div>
+                      {perPcs(product.sellingPrice)}
                     </TableCell>
-                    <TableCell className="text-right">
-                      <div className="text-purple-600 font-medium">
-                        {product.retailPrice && product.retailPrice > 0 ? `LKR ${product.retailPrice.toLocaleString()}` : "-"}
-                      </div>
-                      {isMultiPack && product.retailPrice && product.retailPrice > 0 && (
-                        <div className="text-[10px] text-muted-foreground">Pcs: {(product.retailPrice / packQty).toFixed(2)}</div>
-                      )}
+                    <TableCell className="text-right tabular-nums">
+                      <div className="text-purple-600 font-medium">{money(product.retailPrice)}</div>
+                      {perPcs(product.retailPrice)}
                     </TableCell>
-                    <TableCell className="text-right">
-                      <div>{product.mrp && product.mrp > 0 ? `LKR ${product.mrp.toLocaleString()}` : "-"}</div>
-                      {isMultiPack && product.mrp > 0 && (
-                        <div className="text-[10px] text-muted-foreground">Pcs: {(product.mrp / packQty).toFixed(2)}</div>
-                      )}
+                    <TableCell className="text-right tabular-nums">
+                      <div className="text-slate-700">{money(product.mrp)}</div>
+                      {perPcs(product.mrp)}
                     </TableCell>
-                    <TableCell className="text-right">
-                      <div className="flex items-center justify-end gap-2">
-                        <Button variant="ghost" size="icon-sm" onClick={() => router.push(`/dashboard/office/distribution/products/${product.id}`)}>
+                    <TableCell className="text-right pr-4">
+                      <div className="flex items-center justify-end gap-1 opacity-70 group-hover:opacity-100 transition-opacity">
+                        <Button
+                          variant="ghost"
+                          size="icon-sm"
+                          title="View"
+                          className="rounded-lg hover:bg-blue-100 hover:text-blue-700"
+                          onClick={() => router.push(`/dashboard/office/distribution/products/${product.id}`)}
+                        >
                           <Eye className="w-4 h-4" />
                         </Button>
-                        <Button variant="ghost" size="icon-sm" onClick={() => onEdit(product)}>
+                        <Button
+                          variant="ghost"
+                          size="icon-sm"
+                          title="Edit"
+                          className="rounded-lg hover:bg-amber-100 hover:text-amber-700"
+                          onClick={() => onEdit(product)}
+                        >
                           <Edit className="w-4 h-4" />
                         </Button>
                       </div>
@@ -357,8 +377,8 @@ export function ProductTable({
         </Table>
       </div>
 
-      {/* ── MOBILE / TABLET CARDS (< lg) ── */}
-      <div className="lg:hidden min-w-0 w-full">
+      {/* ── MOBILE / TABLET / SMALL LAPTOP CARDS (< xl) ── */}
+      <div className="xl:hidden min-w-0 w-full">
         {products.length === 0 ? (
           <div className="text-center py-12 text-muted-foreground">No products found</div>
         ) : (

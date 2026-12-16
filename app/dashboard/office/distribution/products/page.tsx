@@ -455,8 +455,8 @@ export default function ProductsPage() {
         </div>
       )}
 
-      <Card className="min-w-0 overflow-hidden gap-0 py-0">
-        <CardHeader className="p-3 sm:px-4 sm:py-3 border-b [.border-b]:pb-3">
+      <Card className="min-w-0 overflow-hidden gap-0 py-0 rounded-xl border-slate-200 shadow-sm">
+        <CardHeader className="p-3 sm:px-4 sm:py-3 border-b border-slate-100 bg-white [.border-b]:pb-3">
           <ProductFilters
             searchQuery={searchQuery}
             setSearchQuery={setSearchQuery}
