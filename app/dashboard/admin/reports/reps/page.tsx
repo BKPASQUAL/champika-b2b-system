@@ -67,6 +67,7 @@ import {
   calculateRange,
 } from "../_components/ReportDateFilter";
 import { FamilySalesTable, mergeFamilyRows } from "./_components/FamilySalesTable";
+import { CustomerSalesTable, mergeCustomerRows } from "./_components/CustomerSalesTable";
 
 const fmt = (n: number) =>
   n.toLocaleString("en-LK", { minimumFractionDigits: 0, maximumFractionDigits: 0 });
@@ -263,6 +264,7 @@ export default function RepAnalyticsPage() {
       commissionBySupplier: combinedSuppliers,
       commissionByCategory: combinedCategories,
       salesByFamily: mergeFamilyRows(reps.map((r) => r.salesByFamily || [])),
+      salesByCustomer: mergeCustomerRows(reps.map((r) => r.salesByCustomer || [])),
       invoices: allInvoices,
     };
   }, [reps]);
@@ -315,6 +317,7 @@ export default function RepAnalyticsPage() {
   const overallStats = useMemo(() => ({
     totalSales: reps.reduce((s, r) => s + r.totalSales, 0),
     totalCollections: reps.reduce((s, r) => s + r.totalCollections, 0),
+    totalOutstanding: reps.reduce((s, r) => s + (r.totalOutstanding ?? 0), 0),
     totalPendingCount: reps.reduce((s, r) => s + r.pendingCount, 0),
     totalPendingAmount: reps.reduce((s, r) => s + r.pendingAmount, 0),
     totalCommissionEarned: reps.reduce((s, r) => s + r.commissionEarned, 0),
@@ -459,7 +462,7 @@ export default function RepAnalyticsPage() {
                 </CardHeader>
                 <CardContent className="px-3 pb-3">
                   <div className="text-sm md:text-base font-bold text-red-700">
-                    LKR {fmt(overallStats.totalSales - overallStats.totalCollections)}
+                    LKR {fmt(overallStats.totalOutstanding)}
                   </div>
                   <p className="text-[10px] text-muted-foreground mt-0.5">uncollected</p>
                 </CardContent>
@@ -668,7 +671,7 @@ export default function RepAnalyticsPage() {
                 </CardHeader>
                 <CardContent className="px-3 pb-3">
                   <div className="text-sm md:text-base font-bold text-red-700">
-                    LKR {fmt(current.totalSales - current.totalCollections)}
+                    LKR {fmt(current.totalOutstanding ?? 0)}
                   </div>
                   <p className="text-[10px] text-muted-foreground mt-0.5">uncollected amount</p>
                 </CardContent>
@@ -905,6 +908,14 @@ export default function RepAnalyticsPage() {
                         <FileText className="h-4 w-4 shrink-0" />
                         <span>Invoices</span>
                         <span className="text-sky-500 font-bold ml-0.5">({filteredInvoices.length})</span>
+                      </TabsTrigger>
+                      <TabsTrigger
+                        value="customers"
+                        className="flex-none data-[state=active]:bg-black data-[state=active]:text-white text-gray-800 hover:bg-gray-100/80 rounded-xl px-4 py-2 text-xs font-semibold gap-2 transition-all flex items-center whitespace-nowrap border border-transparent data-[state=active]:border-black shadow-none data-[state=active]:shadow-sm"
+                      >
+                        <Users className="h-4 w-4 shrink-0" />
+                        <span>Customers</span>
+                        <span className="text-sky-500 font-bold ml-0.5">({current.salesByCustomer?.length || 0})</span>
                       </TabsTrigger>
                       <TabsTrigger
                         value="suppliers"
@@ -1295,6 +1306,11 @@ export default function RepAnalyticsPage() {
                         )}
                       </Table>
                     </div>
+                  </TabsContent>
+
+                  {/* Customer-wise Sales Tab */}
+                  <TabsContent value="customers" className="mt-0 p-3 md:p-4">
+                    <CustomerSalesTable key={current.id} rows={current.salesByCustomer || []} />
                   </TabsContent>
 
                   {/* Product Family Sales & Profit Tab */}

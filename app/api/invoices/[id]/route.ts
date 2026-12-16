@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { supabaseAdmin } from "@/lib/supabase-admin";
+import { isPlaceholderProduct, placeholderUnitCost } from "@/lib/placeholder-product";
 import { getSerialsByOrderItem } from "@/lib/order-serials";
 import { z } from "zod";
 import { BUSINESS_NAMES, BUSINESS_IDS } from "@/app/config/business-constants";
@@ -782,8 +783,9 @@ export async function PATCH(
       commission_earned: 0,
       discount_percent: item.discountPercent,
       discount_amount: item.discountAmount,
-      actual_unit_cost:
-        oldCostMap[item.productId] ?? freshCostMap[item.productId] ?? 0,
+      actual_unit_cost: isPlaceholderProduct(item.productId)
+        ? placeholderUnitCost(item)
+        : oldCostMap[item.productId] ?? freshCostMap[item.productId] ?? 0,
       };
     });
 

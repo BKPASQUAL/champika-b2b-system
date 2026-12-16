@@ -5,6 +5,21 @@ import { getAllRepReturns, deductReturnFromBreakdown, isReturnPickupOrder } from
 export const dynamic = "force-dynamic";
 export const revalidate = 0;
 
+// Supabase returns at most 1000 rows per request: read page by page
+async function fetchAllRows<T>(
+  build: (from: number, to: number) => PromiseLike<{ data: T[] | null; error: any }>,
+): Promise<T[]> {
+  const PAGE = 1000;
+  const out: T[] = [];
+  for (let from = 0; ; from += PAGE) {
+    const { data, error } = await build(from, from + PAGE - 1);
+    if (error) throw error;
+    out.push(...(data || []));
+    if (!data || data.length < PAGE) break;
+  }
+  return out;
+}
+
 const _repReportCache = new Map<string, { data: any; timestamp: number }>();
 const CACHE_TTL_MS = 60_000; // 60 seconds
 
@@ -35,7 +50,7 @@ export async function GET(request: NextRequest) {
     if (repsError) throw repsError;
 
     // 2. Delivered orders in period assigned to a rep
-    const { data: ordersRaw, error: ordersError } = await supabaseAdmin
+    const ordersRaw = await fetchAllRows<any>((from, to) => supabaseAdmin
       .from("orders")
       .select(`
         id, order_id, total_amount, status, created_at, order_date, sales_rep_id, notes,
@@ -47,8 +62,10 @@ export async function GET(request: NextRequest) {
       .eq("status", "Delivered")
       .gte("created_at", fromDate)
       .lte("created_at", toDate)
-      .not("sales_rep_id", "is", null);
-    if (ordersError) throw ordersError;
+      .not("sales_rep_id", "is", null)
+      .order("created_at", { ascending: true })
+      .order("id", { ascending: true })
+      .range(from, to));
     // Return-note pickup / exchange orders are not sales
     const orders = (ordersRaw || []).filter((o: any) => !isReturnPickupOrder(o.notes));
 
@@ -75,14 +92,24 @@ export async function GET(request: NextRequest) {
     const repPaymentsMap: Record<string, PaymentEntry[]> = {};
 
     if (allInvoiceIds.length > 0) {
-      const { data: payments } = await supabaseAdmin
-        .from("payments")
-        .select("invoice_id, amount, payment_date")
-        .in("invoice_id", allInvoiceIds)
-        .gte("payment_date", fromDateOnly)
-        .lte("payment_date", toDateOnly);
+      // Batches of 100 ids: one request with every id is too long and fails
+      const paymentBatches = [];
+      for (let i = 0; i < allInvoiceIds.length; i += 100) {
+        const batch = allInvoiceIds.slice(i, i + 100);
+        paymentBatches.push(
+          fetchAllRows<any>((from, to) => supabaseAdmin
+            .from("payments")
+            .select("id, invoice_id, amount, payment_date")
+            .in("invoice_id", batch)
+            .gte("payment_date", fromDateOnly)
+            .lte("payment_date", toDateOnly)
+            .order("id", { ascending: true })
+            .range(from, to))
+        );
+      }
+      const payments = (await Promise.all(paymentBatches)).flat();
 
-      (payments || []).forEach((p: any) => {
+      payments.forEach((p: any) => {
         const repId = invoiceRepMap[p.invoice_id];
         if (!repId) return;
         if (!repPaymentsMap[repId]) repPaymentsMap[repId] = [];
@@ -98,30 +125,29 @@ export async function GET(request: NextRequest) {
       for (let i = 0; i < allOrderIds.length; i += batchSize) {
         const batch = allOrderIds.slice(i, i + batchSize);
         batchPromises.push(
-          supabaseAdmin
+          fetchAllRows<any>((from, to) => supabaseAdmin
             .from("order_items")
             .select(`
-              order_id, quantity, free_quantity, unit_price, total_price, commission_earned, actual_unit_cost,
+              id, order_id, quantity, free_quantity, unit_price, total_price, commission_earned, actual_unit_cost,
               product:products (id, supplier_name, category, sub_category, product_family, cost_price, actual_cost_price)
             `)
             .in("order_id", batch)
+            .order("id", { ascending: true })
+            .range(from, to))
         );
       }
       const results = await Promise.all(batchPromises);
-      for (const res of results) {
-        if (res.data && res.data.length > 0) {
-          rawOrderItems.push(...res.data);
-        }
-      }
+      for (const rows of results) rawOrderItems.push(...rows);
     }
 
     // 5. Pending orders (current state — no date filter)
-    const { data: pendingOrders, error: pendingError } = await supabaseAdmin
+    const pendingOrders = await fetchAllRows<any>((from, to) => supabaseAdmin
       .from("orders")
       .select("id, total_amount, sales_rep_id, status")
       .not("status", "in", `("Delivered","Cancelled")`)
-      .not("sales_rep_id", "is", null);
-    if (pendingError) throw pendingError;
+      .not("sales_rep_id", "is", null)
+      .order("id", { ascending: true })
+      .range(from, to));
 
     // 6. Commission rules (global reference)
     const { data: commissionRules } = await supabaseAdmin
@@ -163,7 +189,7 @@ export async function GET(request: NextRequest) {
     };
     type RepEntry = {
       id: string; name: string; email: string;
-      totalSales: number; totalCollections: number;
+      totalSales: number; totalCollections: number; totalOutstanding: number;
       pendingCount: number; pendingAmount: number;
       commissionEarned: number; commissionPending: number;
       monthlyMap: Record<string, MonthEntry>;
@@ -179,12 +205,31 @@ export async function GET(request: NextRequest) {
         email: rep.email || "",
         totalSales: 0,
         totalCollections: 0,
+        totalOutstanding: 0,
         pendingCount: 0,
         pendingAmount: 0,
         commissionEarned: 0,
         commissionPending: 0,
         monthlyMap: {},
         invoices: [],
+      };
+    });
+
+    // Per customer: sales, paid, due, cost & profit
+    type CustomerEntry = {
+      id: string; name: string; invoices: number; sales: number; paid: number; due: number;
+      cost: number; returns: number; lastDate: string;
+    };
+    const repCustomerMap: Record<string, Record<string, CustomerEntry>> = {};
+    const addCustomer = (repId: string, id: string, name: string) => {
+      const map = (repCustomerMap[repId] ||= {});
+      return (map[id] ||= { id, name, invoices: 0, sales: 0, paid: 0, due: 0, cost: 0, returns: 0, lastDate: "" });
+    };
+    const orderCustomer: Record<string, { id: string; name: string }> = {};
+    (orders || []).forEach((o: any) => {
+      orderCustomer[o.id] = {
+        id: o.customers?.id || o.customers?.shop_name || "unknown",
+        name: o.customers?.shop_name || "Unknown",
       };
     });
 
@@ -216,7 +261,15 @@ export async function GET(request: NextRequest) {
       const commissionPending = !isPaid && daysSince <= 60 ? commissionAmount : 0;
 
       repMap[repId].totalSales += total;
+      repMap[repId].totalOutstanding += due;
       repMap[repId].commissionEarned += commissionEarned;
+      const cust = addCustomer(repId, order.customers?.id || order.customers?.shop_name || "unknown", order.customers?.shop_name || "Unknown");
+      cust.invoices += 1;
+      cust.sales += total;
+      cust.paid += paid;
+      cust.due += due;
+      const dStr = (order.order_date || order.created_at || "").split("T")[0];
+      if (dStr > cust.lastDate) cust.lastDate = dStr;
       repMap[repId].commissionPending += commissionPending;
 
       // Monthly sales
@@ -381,6 +434,8 @@ export async function GET(request: NextRequest) {
         repId, family, prod.category || "Uncategorised", prod.sub_category || null,
         qty, sales, (qty + free) * unitCost,
       );
+      const oc = orderCustomer[it.order_id];
+      if (oc) addCustomer(repId, oc.id, oc.name).cost += (qty + free) * unitCost;
     });
 
     // Returns come off the invoice rep's sales & commission in the month the return was made
@@ -426,6 +481,10 @@ export async function GET(request: NextRequest) {
         r.subCategory || null, -r.quantity, -r.value, -r.cost,
       );
 
+      const rc = addCustomer(r.ownerId, r.customerId || r.customer || "unknown", r.customer || "Unknown");
+      rc.returns += r.value;
+      rc.cost -= r.cost;
+
       const t = (repReturnTotals[r.ownerId] ||= { value: 0, commission: 0, count: 0 });
       t.value += r.value;
       t.commission += r.commission;
@@ -468,12 +527,37 @@ export async function GET(request: NextRequest) {
         }))
         .sort((a, b) => b.sales - a.sales);
 
+      const r2 = (n: number) => Math.round(n * 100) / 100;
+      const salesByCustomer = Object.values(repCustomerMap[rep.id] || {})
+        .map((c) => {
+          const netSales = c.sales - c.returns;
+          const profit = netSales - c.cost;
+          return {
+            id: c.id,
+            name: c.name,
+            invoices: c.invoices,
+            sales: r2(c.sales),
+            returns: r2(c.returns),
+            netSales: r2(netSales),
+            paid: r2(c.paid),
+            due: r2(c.due),
+            cost: r2(c.cost),
+            profit: r2(profit),
+            marginPct: netSales > 0 ? (profit / netSales) * 100 : 0,
+            sharePct: rep.totalSales > 0 ? (netSales / rep.totalSales) * 100 : 0,
+            lastDate: c.lastDate,
+          };
+        })
+        .sort((a, b) => b.netSales - a.netSales);
+
       return {
         id: rep.id,
         name: rep.name,
         email: rep.email,
         totalSales: rep.totalSales,
         totalCollections: rep.totalCollections,
+        totalOutstanding: r2(rep.totalOutstanding),
+        salesByCustomer,
         pendingCount: rep.pendingCount,
         pendingAmount: rep.pendingAmount,
         commissionEarned: rep.commissionEarned,

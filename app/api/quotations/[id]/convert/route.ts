@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { supabaseAdmin } from "@/lib/supabase-admin";
+import { isPlaceholderProduct, placeholderUnitCost } from "@/lib/placeholder-product";
 import { BUSINESS_IDS } from "@/app/config/business-constants";
 import { sortLayersFifo } from "@/lib/fifo-rebuild";
 
@@ -159,7 +160,7 @@ export async function POST(
         free_quantity: item.freeQuantity || 0,
         unit_price: item.unitPrice || 0,
         actual_unit_price: actualUnitPrice,
-        actual_unit_cost: fifoCost,
+        actual_unit_cost: isPlaceholderProduct(item.productId) ? placeholderUnitCost(item) : fifoCost,
         total_price: item.total || 0,
         commission_earned: 0,
         discount_percent: item.discountPercent || 0,

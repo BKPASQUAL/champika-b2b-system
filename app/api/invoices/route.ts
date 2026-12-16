@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse, after } from "next/server";
 import { supabaseAdmin } from "@/lib/supabase-admin";
+import { isPlaceholderProduct, placeholderUnitCost } from "@/lib/placeholder-product";
 import { z } from "zod";
 import { BUSINESS_IDS, BUSINESS_NAMES } from "@/app/config/business-constants";
 import { triggerAgencyBillsForInvoice } from "@/app/lib/inter-branch-billing";
@@ -845,7 +846,7 @@ export async function POST(request: NextRequest) {
         free_quantity: item.freeQuantity,
         unit_price: item.unitPrice,
         actual_unit_price: actualUnitPrice,
-        actual_unit_cost: fifoCost,
+        actual_unit_cost: isPlaceholderProduct(item.productId) ? placeholderUnitCost(item) : fifoCost,
         total_price: item.total,
         commission_earned: commissionEarned,
         discount_percent: item.discountPercent,

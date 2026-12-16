@@ -20,6 +20,7 @@
 // sales before FIFO was switched on (first stock-count batch).
 
 import { supabaseAdmin } from "@/lib/supabase-admin";
+import { isPlaceholderProduct } from "@/lib/placeholder-product";
 
 const num = (v: any) => Number(v) || 0;
 const EPS = 0.0001;
@@ -209,6 +210,8 @@ export async function rebuildFifoCosts(
     for (const product of products) {
       result.productsChecked++;
       const pid = product.id;
+      // Old-bill placeholder: cost = sale price, set on the bill; never FIFO
+      if (isPlaceholderProduct(pid)) continue;
 
       // Stock batches as events
       const pl: Layer[] = layers
