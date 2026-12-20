@@ -250,12 +250,16 @@ export function OrderAnalyticsDialog({
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-w-6xl sm:max-w-6xl max-h-[90vh] overflow-hidden flex flex-col gap-4">
-        <DialogHeader>
-          <DialogTitle>{title}</DialogTitle>
-          <DialogDescription>
-            Sales, cost and profit of the {orderIds.length} selected invoice{orderIds.length === 1 ? "" : "s"}. Cost
-            uses the FIFO cost on each line (else the product cost) and includes free items.
+      <DialogContent className="max-w-6xl sm:max-w-6xl w-[calc(100vw-1rem)] sm:w-full max-h-[92dvh] sm:max-h-[90vh] overflow-hidden flex flex-col gap-3 sm:gap-4 p-4 sm:p-6">
+        <DialogHeader className="pr-6 text-left">
+          <DialogTitle className="text-base sm:text-lg">{title}</DialogTitle>
+          <DialogDescription className="text-xs sm:text-sm">
+            {orderIds.length} selected invoice{orderIds.length === 1 ? "" : "s"}
+            <span className="hidden sm:inline">
+              {" "}— sales, cost and profit. Cost uses the FIFO cost on each line (else the product cost) and includes
+              free items.
+            </span>
+            <span className="sm:hidden"> · FIFO cost, free items included</span>
           </DialogDescription>
         </DialogHeader>
 
@@ -264,16 +268,33 @@ export function OrderAnalyticsDialog({
             <Loader2 className="h-5 w-5 animate-spin mr-2" /> Loading analytics…
           </div>
         ) : (
-          <>
+          // Phones: the whole body scrolls. md+: only the table scrolls.
+          <div className="flex-1 min-h-0 overflow-y-auto md:overflow-hidden flex flex-col gap-3 sm:gap-4 -mx-4 px-4 sm:mx-0 sm:px-0">
             {/* KPI tiles */}
             <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2">
               {tiles.map((t) => (
-                <div key={t.label} className="rounded-lg border bg-slate-50/60 px-3 py-2">
-                  <div className="text-[11px] uppercase tracking-wide text-slate-500">{t.label}</div>
-                  <div className={cn("text-base font-semibold tabular-nums text-slate-900", t.tone === "bad" && "text-red-700")}>
+                <div
+                  key={t.label}
+                  className={cn(
+                    "rounded-lg border px-2.5 py-1.5 sm:px-3 sm:py-2 min-w-0",
+                    t.label === "Gross Profit"
+                      ? "bg-emerald-50/70 border-emerald-200"
+                      : t.label === "Sales"
+                      ? "bg-blue-50/70 border-blue-200"
+                      : "bg-slate-50/60"
+                  )}
+                >
+                  <div className="text-[10px] sm:text-[11px] uppercase tracking-wide text-slate-500">{t.label}</div>
+                  <div
+                    className={cn(
+                      "text-sm sm:text-base font-semibold tabular-nums text-slate-900 truncate",
+                      t.tone === "bad" && "text-red-700"
+                    )}
+                    title={t.value}
+                  >
                     {t.value}
                   </div>
-                  {t.sub && <div className="text-[11px] text-slate-500">{t.sub}</div>}
+                  {t.sub && <div className="text-[10px] sm:text-[11px] text-slate-500">{t.sub}</div>}
                 </div>
               ))}
             </div>
@@ -289,32 +310,164 @@ export function OrderAnalyticsDialog({
             )}
 
             {/* Group by + search */}
-            <div className="flex flex-wrap items-center gap-2">
-              <Tabs value={groupBy} onValueChange={(v) => setGroupBy(v as GroupBy)}>
-                <TabsList className="flex-wrap h-auto">
-                  {GROUPS.map((g) => (
-                    <TabsTrigger key={g.id} value={g.id}>
-                      {g.label}
-                    </TabsTrigger>
-                  ))}
-                </TabsList>
+            <div className="flex flex-col md:flex-row md:flex-wrap md:items-center gap-2">
+              {/* Phones: one swipeable row of group chips */}
+              <Tabs value={groupBy} onValueChange={(v) => setGroupBy(v as GroupBy)} className="min-w-0">
+                <div className="-mx-4 px-4 sm:mx-0 sm:px-0 overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+                  <TabsList className="h-auto w-max md:flex-wrap md:w-auto">
+                    {GROUPS.map((g) => (
+                      <TabsTrigger key={g.id} value={g.id} className="px-3 text-xs sm:text-sm">
+                        {g.label}
+                      </TabsTrigger>
+                    ))}
+                  </TabsList>
+                </div>
               </Tabs>
-              <div className="relative ml-auto w-56">
-                <Search className="absolute left-2 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-slate-400" />
-                <Input
-                  value={search}
-                  onChange={(e) => setSearch(e.target.value)}
-                  placeholder="Filter…"
-                  className="h-8 pl-7 text-sm"
-                />
+              <div className="flex items-center gap-2 md:ml-auto">
+                <div className="relative flex-1 md:w-56 md:flex-none">
+                  <Search className="absolute left-2 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-slate-400" />
+                  <Input
+                    value={search}
+                    onChange={(e) => setSearch(e.target.value)}
+                    placeholder="Filter…"
+                    className="h-8 pl-7 text-sm"
+                  />
+                </div>
+                <Button variant="outline" size="sm" onClick={exportCsv} disabled={rows.length === 0} className="h-8 shrink-0">
+                  <Download className="h-3.5 w-3.5 mr-1.5" /> CSV
+                </Button>
               </div>
-              <Button variant="outline" size="sm" onClick={exportCsv} disabled={rows.length === 0}>
-                <Download className="h-3.5 w-3.5 mr-1.5" /> CSV
-              </Button>
             </div>
 
-            {/* Breakdown table */}
-            <div className="overflow-auto border rounded-md min-h-0 flex-1">
+            {/* ── Phones / small tablets: sort picker + cards ── */}
+            <div className="md:hidden space-y-2">
+              <div className="flex items-center justify-between gap-2 text-xs text-slate-500">
+                <span>
+                  {rows.length} {GROUPS.find((g) => g.id === groupBy)!.label.toLowerCase()}
+                  {rows.length === 1 ? "" : "s"}
+                </span>
+                <div className="flex items-center gap-1.5">
+                  <span>Sort</span>
+                  <select
+                    value={sortKey}
+                    onChange={(e) => {
+                      const k = e.target.value as SortKey;
+                      setSortKey(k);
+                      setSortDesc(k !== "name");
+                    }}
+                    className="h-7 rounded-md border border-slate-200 bg-white px-2 text-xs text-slate-800"
+                  >
+                    <option value="sales">Sales</option>
+                    <option value="profit">Profit</option>
+                    <option value="margin">Margin</option>
+                    <option value="qty">Qty</option>
+                    <option value="cost">Cost</option>
+                    <option value="name">Name</option>
+                  </select>
+                  <button
+                    type="button"
+                    onClick={() => setSortDesc((d) => !d)}
+                    className="h-7 w-7 inline-flex items-center justify-center rounded-md border border-slate-200 bg-white text-slate-700"
+                    title={sortDesc ? "High to low" : "Low to high"}
+                  >
+                    {sortDesc ? <ArrowDown className="h-3.5 w-3.5" /> : <ArrowUp className="h-3.5 w-3.5" />}
+                  </button>
+                </div>
+              </div>
+
+              {rows.length === 0 ? (
+                <div className="rounded-lg border py-10 text-center text-sm text-muted-foreground">No data</div>
+              ) : (
+                rows.map((r) => {
+                  const share = totals.sales > 0 ? (r.sales / totals.sales) * 100 : 0;
+                  const loss = r.profit < 0;
+                  const low = !loss && r.margin < LOW_MARGIN;
+                  return (
+                    <div key={r.key} className="rounded-lg border bg-white p-3">
+                      <div className="flex items-start justify-between gap-2">
+                        <div className="min-w-0">
+                          <div className="font-semibold text-sm text-slate-900 leading-snug">{r.name}</div>
+                          {r.sub && <div className="text-[11px] text-slate-500 font-mono truncate">{r.sub}</div>}
+                          {r.missingCost > 0 && (
+                            <div className="text-[11px] text-amber-700">{r.missingCost} line(s) without cost</div>
+                          )}
+                        </div>
+                        <div className="text-right shrink-0">
+                          <div className="text-sm font-bold tabular-nums text-slate-900">LKR {lkr(r.sales)}</div>
+                          <div className="text-[11px] text-slate-500 tabular-nums">{share.toFixed(1)}% of sales</div>
+                        </div>
+                      </div>
+                      <div className="mt-2 h-1.5 rounded-full bg-slate-100">
+                        <div
+                          className="h-1.5 rounded-full bg-blue-600"
+                          style={{ width: `${Math.max(1, (r.sales / maxSales) * 100)}%` }}
+                        />
+                      </div>
+                      <div className="mt-2 grid grid-cols-3 gap-2 text-[11px]">
+                        <div>
+                          <div className="text-slate-500">Qty</div>
+                          <div className="font-medium tabular-nums text-slate-800">
+                            {num(r.qty)}
+                            {r.free > 0 && <span className="text-green-700"> +{num(r.free)}</span>}
+                          </div>
+                          {groupBy !== "invoice" && (
+                            <div className="text-slate-400">{r.invoices} inv</div>
+                          )}
+                        </div>
+                        <div>
+                          <div className="text-slate-500">Cost</div>
+                          <div className="font-medium tabular-nums text-slate-800">{lkr(r.cost)}</div>
+                        </div>
+                        <div className="text-right">
+                          <div className="text-slate-500">Profit</div>
+                          <div className={cn("font-semibold tabular-nums", loss ? "text-red-700" : "text-emerald-700")}>
+                            {lkr(r.profit)}
+                          </div>
+                          <div className="inline-flex items-center gap-1 justify-end">
+                            {(loss || low) && (
+                              <span
+                                className={cn(
+                                  "inline-flex items-center gap-0.5 rounded px-1 text-[10px] font-semibold",
+                                  loss ? "bg-red-100 text-red-700" : "bg-amber-100 text-amber-800"
+                                )}
+                              >
+                                {loss ? "Loss" : "Low"}
+                              </span>
+                            )}
+                            <span className={cn("tabular-nums", loss ? "text-red-700" : "text-slate-600")}>
+                              {r.margin.toFixed(1)}%
+                            </span>
+                          </div>
+                        </div>
+                      </div>
+                    </div>
+                  );
+                })
+              )}
+
+              {rows.length > 0 && (() => {
+                const s = rows.reduce((a, r) => a + r.sales, 0);
+                const p = rows.reduce((a, r) => a + r.profit, 0);
+                return (
+                  <div className="sticky bottom-0 rounded-lg border border-slate-300 bg-slate-100 p-3 text-xs">
+                    <div className="flex items-center justify-between font-semibold text-slate-900">
+                      <span>Total ({rows.length})</span>
+                      <span className="tabular-nums">LKR {lkr(s)}</span>
+                    </div>
+                    <div className="mt-1 flex items-center justify-between text-slate-600 tabular-nums">
+                      <span>Qty {num(rows.reduce((a, r) => a + r.qty, 0))}</span>
+                      <span>
+                        Profit <span className="font-semibold text-slate-900">{lkr(p)}</span> ·{" "}
+                        {s > 0 ? `${((p / s) * 100).toFixed(1)}%` : "-"}
+                      </span>
+                    </div>
+                  </div>
+                );
+              })()}
+            </div>
+
+            {/* Breakdown table (md+) */}
+            <div className="hidden md:block overflow-auto border rounded-md min-h-0 flex-1">
               <table className="w-full text-sm">
                 <thead className="sticky top-0 z-10 bg-slate-50 text-left text-xs text-slate-500">
                   <tr>
@@ -417,7 +570,7 @@ export function OrderAnalyticsDialog({
                 )}
               </table>
             </div>
-          </>
+          </div>
         )}
       </DialogContent>
     </Dialog>
