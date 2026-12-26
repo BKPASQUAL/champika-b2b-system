@@ -28,7 +28,7 @@ export function HeroFeature({ banners, base }: { banners: Banner[]; base: string
 
   if (!n) {
     return (
-      <div className="relative flex h-full min-h-[340px] flex-col justify-center overflow-hidden rounded-xl bg-slate-900 p-6 text-white md:min-h-[460px] md:p-8">
+      <div className="relative flex h-full min-h-[320px] flex-col justify-center overflow-hidden rounded-xl bg-slate-900 p-6 text-white md:min-h-[420px] md:p-7">
         {/* Wiring photo (public/hero-bg.jpg), brightened, with a slow zoom. */}
         <div
           className="shop-hero-bg pointer-events-none absolute inset-0 bg-cover bg-right"

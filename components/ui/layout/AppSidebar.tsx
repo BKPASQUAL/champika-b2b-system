@@ -5,8 +5,9 @@ import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
-import { LogOut, Settings, Store, Warehouse, Globe, Zap, Mountain, ChevronDown, Check, LayoutDashboard, ShoppingBag } from "lucide-react";
+import { LogOut, Settings, Store, Warehouse, Globe, Zap, Mountain, ChevronDown, Check, LayoutDashboard, ShoppingBag, Ship } from "lucide-react";
 import { websiteNavItemsFor } from "@/app/config/website-nav-config";
+import { importsNavItems } from "@/app/config/imports-nav-config";
 import type { WebSite } from "@/app/config/business-constants";
 import { roleNavItems, UserRole } from "@/app/config/nav-config";
 import { retailOfficeNavItems } from "@/app/config/retail-nav-config";
@@ -47,6 +48,7 @@ interface AppSidebarProps {
   isWireman?: boolean;
   isSierra?: boolean;
   isWebsite?: boolean;
+  isImports?: boolean;
   /** Which online shop the website portal is for (default BK Wiring). */
   webSite?: WebSite;
 }
@@ -59,6 +61,7 @@ export function AppSidebar({
   isWireman = false,
   isSierra = false,
   isWebsite = false,
+  isImports = false,
   webSite = "bk",
 }: AppSidebarProps) {
   const isChampikaWeb = isWebsite && webSite === "champika";
@@ -67,7 +70,9 @@ export function AppSidebar({
 
   // --- NAVIGATION SELECTION LOGIC ---
   let navSections;
-  if (isWebsite) {
+  if (isImports) {
+    navSections = importsNavItems;
+  } else if (isWebsite) {
     navSections = websiteNavItemsFor(webSite);
   } else if (isWireman) {
     navSections = wiremanOfficeNavItems;
@@ -131,9 +136,11 @@ export function AppSidebar({
     ? isChampikaWeb
       ? BUSINESS_IDS.CHAMPIKA_WEBSITE
       : BUSINESS_IDS.WEBSITE
+    : isImports
+    ? BUSINESS_IDS.CHINA_IMPORTS
     : null;
 
-  const isOfficePortal = isOrange || isRetail || isDistribution || isWireman || isSierra || isWebsite;
+  const isOfficePortal = isOrange || isRetail || isDistribution || isWireman || isSierra || isWebsite || isImports;
 
   // Admins see all portals; office users see their assigned portals (2+)
   const switcherIds = isAdmin
@@ -180,6 +187,7 @@ export function AppSidebar({
                 {/* Icon */}
                 <div className={cn(
                   "h-8 w-8 rounded-lg flex items-center justify-center shrink-0 overflow-hidden",
+                  isImports ? "bg-indigo-100" :
                   isWebsite ? "bg-teal-100" :
                   isWireman ? "bg-red-100" :
                   isSierra ? "bg-purple-100" :
@@ -188,7 +196,8 @@ export function AppSidebar({
                   isDistribution ? "bg-blue-100" :
                   "bg-white ring-1 ring-border"
                 )}>
-                  {isWebsite ? <ShoppingBag className="h-4 w-4 text-teal-600" /> :
+                  {isImports ? <Ship className="h-4 w-4 text-indigo-600" /> :
+                   isWebsite ? <ShoppingBag className="h-4 w-4 text-teal-600" /> :
                    isWireman ? <Zap className="h-4 w-4 text-red-600" /> :
                    isSierra ? <Mountain className="h-4 w-4 text-purple-600" /> :
                    isOrange ? <Globe className="h-4 w-4 text-orange-600" /> :
@@ -199,7 +208,8 @@ export function AppSidebar({
                 {/* Name */}
                 <div className="flex-1 min-w-0">
                   <p className="text-sm font-semibold truncate leading-tight">
-                    {isWebsite ? (isChampikaWeb ? "Champika Website" : "BK Wiring Website") :
+                    {isImports ? "China Imports" :
+                     isWebsite ? (isChampikaWeb ? "Champika Website" : "BK Wiring Website") :
                      isWireman ? "Wireman Agency" :
                      isSierra ? "Sierra Agency" :
                      isOrange ? "Orange Agency" :
@@ -248,6 +258,7 @@ export function AppSidebar({
                   id === BUSINESS_IDS.SIERRA_AGENCY ? "bg-purple-500" :
                   id === BUSINESS_IDS.WEBSITE ? "bg-teal-500" :
                   id === BUSINESS_IDS.CHAMPIKA_WEBSITE ? "bg-rose-500" :
+                  id === BUSINESS_IDS.CHINA_IMPORTS ? "bg-indigo-500" :
                   "bg-gray-400";
 
                 return (
@@ -273,6 +284,11 @@ export function AppSidebar({
             </DropdownMenuContent>
           </DropdownMenu>
 
+        ) : isImports ? (
+          <div className="flex items-center gap-2 px-2">
+            <Ship className="h-6 w-6 text-indigo-600 shrink-0" />
+            <span className="text-lg font-semibold truncate">China Imports</span>
+          </div>
         ) : isWebsite ? (
           <div className="flex items-center gap-2 px-2">
             <ShoppingBag className="h-6 w-6 text-teal-600 shrink-0" />
@@ -339,7 +355,9 @@ export function AppSidebar({
                         className={cn(
                           "w-full justify-start gap-3 h-10 px-3",
                           isActive
-                            ? isWebsite
+                            ? isImports
+                              ? "bg-indigo-100 text-indigo-700 hover:bg-indigo-200"
+                              : isWebsite
                               ? "bg-teal-100 text-teal-700 hover:bg-teal-200"
                               : isWireman
                               ? "bg-red-100 text-red-700 hover:bg-red-200"
@@ -392,6 +410,7 @@ export function AppSidebar({
           <div
             className={cn(
               "h-9 w-9 rounded-full flex items-center justify-center font-bold text-xs",
+              isImports && "bg-indigo-100 text-indigo-700",
               isWebsite && "bg-teal-100 text-teal-700",
               isWireman && "bg-red-100 text-red-700",
               isSierra && "bg-purple-100 text-purple-700",
@@ -418,6 +437,7 @@ export function AppSidebar({
           disabled={isLoggingOut}
           className={cn(
             "w-full justify-start gap-2",
+            isImports && "hover:bg-indigo-50 hover:text-indigo-600",
             isWebsite && "hover:bg-teal-50 hover:text-teal-600",
             isWireman && "hover:bg-red-50 hover:text-red-600",
             isSierra && "hover:bg-purple-50 hover:text-purple-600",

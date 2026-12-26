@@ -148,9 +148,22 @@ type Line = {
   unresolved: number;
 };
 
+/** One piece of a sale and the purchase bill whose stock it used. */
+export type FifoTake = {
+  productId: string;
+  orderItemId: string;
+  orderId: string;
+  saleKey: string; // sale date-time
+  purchaseId: string | null;
+  layerKey: string; // stock date
+  units: number;
+  unitCost: number;
+};
+
 export async function rebuildFifoCosts(
   productIds: string[],
-  opts: { dryRun?: boolean } = {},
+  // onTake: told which bill's stock each sale used (used with dryRun for profit per shipment)
+  opts: { dryRun?: boolean; onTake?: (t: FifoTake) => void } = {},
 ): Promise<RebuildResult> {
   const dryRun = !!opts.dryRun;
   const ids = [...new Set(productIds.filter(Boolean))];
@@ -274,6 +287,10 @@ export async function rebuildFifoCosts(
           line.cutSum[claim] = (line.cutSum[claim] || 0) + units * cut;
         }
         layer.left -= units;
+        opts.onTake?.({
+          productId: pid, orderItemId: line.id, orderId: line.orderId, saleKey: line.key,
+          purchaseId: layer.purchaseId, layerKey: layer.key, units, unitCost: layer.post,
+        });
       };
 
       const open: Layer[] = []; // batches with stock, oldest first

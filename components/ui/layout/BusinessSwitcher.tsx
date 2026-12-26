@@ -59,6 +59,11 @@ const BUSINESS_COLORS: Record<
     badge: "bg-rose-100 text-rose-700",
     text: "text-rose-700",
   },
+  [BUSINESS_IDS.CHINA_IMPORTS]: {
+    dot: "bg-indigo-500",
+    badge: "bg-indigo-100 text-indigo-700",
+    text: "text-indigo-700",
+  },
 };
 
 const DEFAULT_COLOR = {

@@ -79,6 +79,7 @@ export default function LoginPage() {
         else if (bid === BUSINESS_IDS.CHAMPIKA_DISTRIBUTION) router.push("/dashboard/office/distribution");
         else if (bid === BUSINESS_IDS.SIERRA_AGENCY)    router.push("/dashboard/office/sierra");
         else if (bid === BUSINESS_IDS.CHAMPIKA_RETAIL)  router.push("/dashboard/office/retail");
+        else if (bid === BUSINESS_IDS.CHINA_IMPORTS)    router.push("/dashboard/office/imports");
         else                                             router.push("/dashboard/office");
       } else {
         switch (data.role) {

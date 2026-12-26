@@ -9,6 +9,8 @@ import {
   LogOut, Settings, ChevronDown, Check, LayoutDashboard, X, ShoppingBag,
 } from "lucide-react";
 import { websiteNavItemsFor } from "@/app/config/website-nav-config";
+import { importsNavItems } from "@/app/config/imports-nav-config";
+import { Ship } from "lucide-react";
 import type { WebSite } from "@/app/config/business-constants";
 
 import { cn } from "@/lib/utils";
@@ -49,6 +51,7 @@ interface MobileNavProps {
   isWireman?: boolean;
   isSierra?: boolean;
   isWebsite?: boolean;
+  isImports?: boolean;
   /** Which online shop the website portal is for (default BK Wiring). */
   webSite?: WebSite;
 }
@@ -61,6 +64,7 @@ export function MobileNav({
   isWireman = false,
   isSierra = false,
   isWebsite = false,
+  isImports = false,
   webSite = "bk",
 }: MobileNavProps) {
   const isChampikaWeb = isWebsite && webSite === "champika";
@@ -92,7 +96,8 @@ export function MobileNav({
   }, []);
 
   let navSections;
-  if (isWebsite)           navSections = websiteNavItemsFor(webSite);
+  if (isImports)           navSections = importsNavItems;
+  else if (isWebsite)      navSections = websiteNavItemsFor(webSite);
   else if (isWireman)      navSections = wiremanOfficeNavItems;
   else if (isSierra)       navSections = sierraOfficeNavItems;
   else if (isOrange)       navSections = orangeOfficeNavItems;
@@ -124,9 +129,10 @@ export function MobileNav({
   }, []);
 
   const isAdmin = user.role === "admin";
-  const isOfficePortal = isOrange || isRetail || isDistribution || isWireman || isSierra || isWebsite;
+  const isOfficePortal = isOrange || isRetail || isDistribution || isWireman || isSierra || isWebsite || isImports;
 
-  const currentBusinessId = isWebsite ? (isChampikaWeb ? BUSINESS_IDS.CHAMPIKA_WEBSITE : BUSINESS_IDS.WEBSITE)
+  const currentBusinessId = isImports ? BUSINESS_IDS.CHINA_IMPORTS
+    : isWebsite ? (isChampikaWeb ? BUSINESS_IDS.CHAMPIKA_WEBSITE : BUSINESS_IDS.WEBSITE)
     : isOrange ? BUSINESS_IDS.ORANGE_AGENCY
     : isRetail       ? BUSINESS_IDS.CHAMPIKA_RETAIL
     : isDistribution ? BUSINESS_IDS.CHAMPIKA_DISTRIBUTION
@@ -137,15 +143,15 @@ export function MobileNav({
   const switcherIds = isAdmin ? Object.values(BUSINESS_IDS) : user.accessibleBusinessIds;
   const canSwitch   = isAdmin || (isOfficePortal && switcherIds.length > 1);
 
-  const CurrentIcon   = isWebsite ? ShoppingBag : isWireman ? Zap : isSierra ? Mountain : isOrange ? Globe
+  const CurrentIcon   = isImports ? Ship : isWebsite ? ShoppingBag : isWireman ? Zap : isSierra ? Mountain : isOrange ? Globe
     : isRetail ? Store : isDistribution ? Warehouse : LayoutDashboard;
-  const currentLabel  = isWebsite ? (isChampikaWeb ? "Champika Website" : "BK Wiring Website") : isWireman ? "Wireman Agency" : isSierra ? "Sierra Agency"
+  const currentLabel  = isImports ? "China Imports" : isWebsite ? (isChampikaWeb ? "Champika Website" : "BK Wiring Website") : isWireman ? "Wireman Agency" : isSierra ? "Sierra Agency"
     : isOrange ? "Orange Agency" : isRetail ? "Champika Retail"
     : isDistribution ? "Distribution" : "Admin Dashboard";
-  const currentIconBg = isWebsite ? "bg-teal-100" : isWireman ? "bg-red-100" : isSierra ? "bg-purple-100"
+  const currentIconBg = isImports ? "bg-indigo-100" : isWebsite ? "bg-teal-100" : isWireman ? "bg-red-100" : isSierra ? "bg-purple-100"
     : isOrange ? "bg-orange-100" : isRetail ? "bg-green-100"
     : isDistribution ? "bg-blue-100" : "bg-gray-100";
-  const currentIconColor = isWebsite ? "text-teal-600" : isWireman ? "text-red-600" : isSierra ? "text-purple-600"
+  const currentIconColor = isImports ? "text-indigo-600" : isWebsite ? "text-teal-600" : isWireman ? "text-red-600" : isSierra ? "text-purple-600"
     : isOrange ? "text-orange-600" : isRetail ? "text-green-600"
     : isDistribution ? "text-blue-600" : "text-gray-700";
 
@@ -237,6 +243,7 @@ export function MobileNav({
                       id === BUSINESS_IDS.SIERRA_AGENCY         ? "bg-purple-500" :
                       id === BUSINESS_IDS.WEBSITE               ? "bg-teal-500"   :
                       id === BUSINESS_IDS.CHAMPIKA_WEBSITE      ? "bg-rose-500"   :
+                      id === BUSINESS_IDS.CHINA_IMPORTS         ? "bg-indigo-500" :
                       "bg-gray-400";
 
                     return (
@@ -303,7 +310,8 @@ export function MobileNav({
                           <div className={cn(
                             "flex items-center gap-3 px-3 py-2.5 rounded-lg transition-colors",
                             isActive
-                              ? isWebsite      ? "bg-teal-100   text-teal-700"
+                              ? isImports      ? "bg-indigo-100 text-indigo-700"
+                                : isWebsite    ? "bg-teal-100   text-teal-700"
                                 : isWireman    ? "bg-red-100    text-red-700"
                                 : isSierra     ? "bg-purple-100 text-purple-700"
                                 : isOrange     ? "bg-orange-100 text-orange-700"
@@ -344,7 +352,8 @@ export function MobileNav({
             <div className="flex items-center gap-3 px-2 py-2 mb-1 rounded-xl">
               <div className={cn(
                 "h-9 w-9 rounded-full flex items-center justify-center font-bold text-xs shrink-0",
-                isWebsite      ? "bg-teal-100   text-teal-700"
+                isImports      ? "bg-indigo-100 text-indigo-700"
+                  : isWebsite  ? "bg-teal-100   text-teal-700"
                   : isWireman  ? "bg-red-100    text-red-700"
                   : isSierra   ? "bg-purple-100 text-purple-700"
                   : isOrange   ? "bg-orange-100 text-orange-700"

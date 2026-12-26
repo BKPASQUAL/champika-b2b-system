@@ -11,6 +11,7 @@ export const BUSINESS_IDS = {
   SIERRA_AGENCY: "41b55e39-2edb-43ac-9877-dabd23902335",
   WEBSITE: "e7825b22-fa7a-4a82-bbe9-f0ad89386e2f", // BK Wiring online shop
   CHAMPIKA_WEBSITE: "f1031e63-4cef-4118-b5a7-075db180d9e2", // Champika Hardware online wholesale shop
+  CHINA_IMPORTS: "c41a0e5d-7b62-4f0e-9d35-2f8a6b1c7e90", // China suppliers & shipments (stock is sold by Distribution)
 } as const;
 
 export const BUSINESS_NAMES = {
@@ -21,6 +22,7 @@ export const BUSINESS_NAMES = {
   [BUSINESS_IDS.SIERRA_AGENCY]: "Sierra Agency",
   [BUSINESS_IDS.WEBSITE]: "BK Wiring Website",
   [BUSINESS_IDS.CHAMPIKA_WEBSITE]: "Champika Website",
+  [BUSINESS_IDS.CHINA_IMPORTS]: "China Imports",
 } as const;
 
 // ✅ ADDED: Internal Customer Names for Pinning
@@ -39,6 +41,7 @@ export const BUSINESS_ROUTES = {
   [BUSINESS_IDS.SIERRA_AGENCY]: "/dashboard/office/sierra",
   [BUSINESS_IDS.WEBSITE]: "/dashboard/office/website",
   [BUSINESS_IDS.CHAMPIKA_WEBSITE]: "/dashboard/office/champika-website",
+  [BUSINESS_IDS.CHINA_IMPORTS]: "/dashboard/office/imports",
 } as const;
 
 export const BUSINESS_PO_PREFIXES: Record<string, string> = {
@@ -49,6 +52,7 @@ export const BUSINESS_PO_PREFIXES: Record<string, string> = {
   [BUSINESS_IDS.SIERRA_AGENCY]: "S",
   [BUSINESS_IDS.WEBSITE]: "WB",
   [BUSINESS_IDS.CHAMPIKA_WEBSITE]: "CW",
+  [BUSINESS_IDS.CHINA_IMPORTS]: "CI",
 };
 
 export const BUSINESS_THEMES = {
@@ -93,6 +97,12 @@ export const BUSINESS_THEMES = {
     bgClass: "bg-rose-100",
     textClass: "text-rose-600",
     borderClass: "border-rose-600",
+  },
+  [BUSINESS_IDS.CHINA_IMPORTS]: {
+    primary: "indigo",
+    bgClass: "bg-indigo-100",
+    textClass: "text-indigo-600",
+    borderClass: "border-indigo-600",
   },
 } as const;
 
