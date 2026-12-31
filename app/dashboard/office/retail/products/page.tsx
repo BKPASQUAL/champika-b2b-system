@@ -129,6 +129,7 @@ export default function RetailProductCatalogPage() {
 
   // ── View toggle & filters ────────────────────────────────────────────────
   const [retailOnlyView, setRetailOnlyView] = useState(true);
+  const [cost01Only, setCost01Only] = useState(false);
   const [searchQuery, setSearchQuery] = useState("");
   const [categoryFilter, setCategoryFilter] = useState("all");
 
@@ -163,6 +164,7 @@ export default function RetailProductCatalogPage() {
   const filteredProducts = useMemo(() => {
     return products.filter((product) => {
       if (retailOnlyView && !product.retailOnly) return false;
+      if (cost01Only && Number(product.costPrice) > 1) return false;
 
       const searchTerms = getSearchTerms(searchQuery);
       const haystack = [
@@ -178,7 +180,7 @@ export default function RetailProductCatalogPage() {
 
       return matchesSearch && matchesCategory;
     });
-  }, [products, retailOnlyView, searchQuery, categoryFilter]);
+  }, [products, retailOnlyView, cost01Only, searchQuery, categoryFilter]);
 
   const sortedProducts = useMemo(() => {
     return [...filteredProducts].sort((a, b) => {
@@ -200,7 +202,7 @@ export default function RetailProductCatalogPage() {
     currentPage * ITEMS_PER_PAGE
   );
 
-  useEffect(() => setCurrentPage(1), [searchQuery, categoryFilter, retailOnlyView]);
+  useEffect(() => setCurrentPage(1), [searchQuery, categoryFilter, retailOnlyView, cost01Only]);
 
   // ── Sort helper ──────────────────────────────────────────────────────────
   const handleSort = (field: SortField) => {
@@ -555,20 +557,38 @@ export default function RetailProductCatalogPage() {
               </Select>
             </div>
 
-            {/* Retail Only Toggle */}
-            <button
-              onClick={() => setRetailOnlyView(!retailOnlyView)}
-              className={`flex items-center gap-2 px-4 py-2 rounded-lg border text-sm font-medium transition-all whitespace-nowrap ${
-                retailOnlyView
-                  ? "bg-purple-50 border-purple-200 text-purple-700 hover:bg-purple-100"
-                  : "bg-muted border-border text-muted-foreground hover:bg-muted/80"
-              }`}
-            >
-              {retailOnlyView
-                ? <ToggleRight className="w-5 h-5 text-purple-600" />
-                : <ToggleLeft className="w-5 h-5" />}
-              {retailOnlyView ? "Retail Only" : "All Products"}
-            </button>
+            {/* Cost 0/1 & Retail Only Toggles */}
+            <div className="flex items-center gap-2 shrink-0">
+              {(() => {
+                const scopeProducts = retailOnlyView ? products.filter((p) => p.retailOnly) : products;
+                const badCostCount = scopeProducts.filter((p) => !(Number(p.costPrice) > 1)).length;
+                if (badCostCount === 0 && !cost01Only) return null;
+                return (
+                  <Button
+                    type="button"
+                    variant={cost01Only ? "default" : "outline"}
+                    size="sm"
+                    onClick={() => setCost01Only((v) => !v)}
+                    className="h-9 text-xs whitespace-nowrap"
+                  >
+                    Cost 0/1 ({badCostCount})
+                  </Button>
+                );
+              })()}
+              <button
+                onClick={() => setRetailOnlyView(!retailOnlyView)}
+                className={`flex items-center gap-2 px-4 py-2 rounded-lg border text-sm font-medium transition-all whitespace-nowrap ${
+                  retailOnlyView
+                    ? "bg-purple-50 border-purple-200 text-purple-700 hover:bg-purple-100"
+                    : "bg-muted border-border text-muted-foreground hover:bg-muted/80"
+                }`}
+              >
+                {retailOnlyView
+                  ? <ToggleRight className="w-5 h-5 text-purple-600" />
+                  : <ToggleLeft className="w-5 h-5" />}
+                {retailOnlyView ? "Retail Only" : "All Products"}
+              </button>
+            </div>
           </div>
 
           {/* ── Bulk Retail Only bar ── */}
@@ -742,6 +762,11 @@ export default function RetailProductCatalogPage() {
                           {product.stock === 0 && (
                             <span className="inline-flex items-center px-1.5 py-0.5 rounded-full text-[10px] font-medium bg-red-100 text-red-700">
                               <AlertTriangle className="w-2.5 h-2.5 mr-0.5" /> Out
+                            </span>
+                          )}
+                          {Number(product.costPrice) <= 1 && (
+                            <span className="inline-flex items-center px-1.5 py-0.5 rounded-full text-[10px] font-bold bg-red-100 text-red-700 border border-red-200">
+                              Cost: LKR {Number(product.costPrice || 0)} · Fix
                             </span>
                           )}
                         </div>

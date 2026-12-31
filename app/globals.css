@@ -219,3 +219,84 @@
   .app-splash-mark, .ch-loader-mark, .app-splash-bar > span { animation: none; }
   .app-splash { animation: app-splash-out 0.01s linear 0.8s forwards; }
 }
+
+/* ── Dynamic Bill Discount Categories: ultra-light, smooth themes (zero scroll repaint lag) ── */
+.rep-page-content {
+  transition: background-color 0.4s ease;
+  -webkit-overflow-scrolling: touch;
+}
+
+/* Sky (Light Blue - CH default) */
+.rep-page-content:has(.bill-cat-sky-active) {
+  background: linear-gradient(135deg, #f0f9ff 0%, #f8fcff 50%, #e0f2fe 100%);
+}
+.bill-cat-sky-banner {
+  background: linear-gradient(120deg, #f0f9ff 0%, #e0f2fe 50%, #f0f9ff 100%);
+  border-color: rgba(125, 211, 252, 0.8) !important;
+  box-shadow: 0 2px 12px -4px rgba(56, 189, 248, 0.18);
+}
+.bill-cat-sky-card {
+  background-color: rgba(255, 255, 255, 0.98) !important;
+  border-color: rgba(125, 211, 252, 0.7) !important;
+  box-shadow: 0 2px 14px -4px rgba(56, 189, 248, 0.14);
+}
+
+/* Emerald (Light Green) */
+.rep-page-content:has(.bill-cat-emerald-active) {
+  background: linear-gradient(135deg, #ecfdf5 0%, #f6fef9 50%, #d1fae5 100%);
+}
+.bill-cat-emerald-banner {
+  background: linear-gradient(120deg, #ecfdf5 0%, #d1fae5 50%, #ecfdf5 100%);
+  border-color: rgba(110, 231, 183, 0.8) !important;
+  box-shadow: 0 2px 12px -4px rgba(16, 185, 129, 0.18);
+}
+.bill-cat-emerald-card {
+  background-color: rgba(255, 255, 255, 0.98) !important;
+  border-color: rgba(110, 231, 183, 0.7) !important;
+  box-shadow: 0 2px 14px -4px rgba(16, 185, 129, 0.14);
+}
+
+/* Violet (Light Purple) */
+.rep-page-content:has(.bill-cat-violet-active) {
+  background: linear-gradient(135deg, #f5f3ff 0%, #faf8ff 50%, #ede9fe 100%);
+}
+.bill-cat-violet-banner {
+  background: linear-gradient(120deg, #f5f3ff 0%, #ede9fe 50%, #f5f3ff 100%);
+  border-color: rgba(196, 181, 253, 0.8) !important;
+  box-shadow: 0 2px 12px -4px rgba(139, 92, 246, 0.18);
+}
+.bill-cat-violet-card {
+  background-color: rgba(255, 255, 255, 0.98) !important;
+  border-color: rgba(196, 181, 253, 0.7) !important;
+  box-shadow: 0 2px 14px -4px rgba(139, 92, 246, 0.14);
+}
+
+/* Amber (Light Amber) */
+.rep-page-content:has(.bill-cat-amber-active) {
+  background: linear-gradient(135deg, #fffbeb 0%, #fffdf5 50%, #fef3c7 100%);
+}
+.bill-cat-amber-banner {
+  background: linear-gradient(120deg, #fffbeb 0%, #fef3c7 50%, #fffbeb 100%);
+  border-color: rgba(252, 211, 77, 0.85) !important;
+  box-shadow: 0 2px 12px -4px rgba(245, 158, 11, 0.18);
+}
+.bill-cat-amber-card {
+  background-color: rgba(255, 255, 255, 0.98) !important;
+  border-color: rgba(252, 211, 77, 0.75) !important;
+  box-shadow: 0 2px 14px -4px rgba(245, 158, 11, 0.14);
+}
+
+/* Rose (Light Rose) */
+.rep-page-content:has(.bill-cat-rose-active) {
+  background: linear-gradient(135deg, #fff1f2 0%, #fff8f9 50%, #ffe4e6 100%);
+}
+.bill-cat-rose-banner {
+  background: linear-gradient(120deg, #fff1f2 0%, #ffe4e6 50%, #fff1f2 100%);
+  border-color: rgba(253, 164, 175, 0.8) !important;
+  box-shadow: 0 2px 12px -4px rgba(244, 63, 94, 0.18);
+}
+.bill-cat-rose-card {
+  background-color: rgba(255, 255, 255, 0.98) !important;
+  border-color: rgba(253, 164, 175, 0.7) !important;
+  box-shadow: 0 2px 14px -4px rgba(244, 63, 94, 0.14);
+}

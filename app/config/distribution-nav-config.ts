@@ -27,6 +27,7 @@ import {
   CheckCircle2,
   Boxes,
   FolderTree,
+  Target,
 } from "lucide-react";
 
 interface DistNavItem {
@@ -248,6 +249,18 @@ export const distributionNavItems: DistNavSection[] = [
         name: "Salaries Entry",
         href: "/dashboard/office/distribution/salaries",
         icon: Banknote,
+      },
+      {
+        name: "Bill Targets",
+        href: "/dashboard/office/distribution/ch-targets",
+        icon: Target,
+        description: "Manage separate rep bill targets & collection analytics per category",
+      },
+      {
+        name: "Bill Discount Categories",
+        href: "/dashboard/office/distribution/bill-categories",
+        icon: Tags,
+        description: "Manage CH & custom supplier/item discount plans",
       },
       {
         name: "Targets & Settings",

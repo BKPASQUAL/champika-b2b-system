@@ -43,6 +43,7 @@ import {
   Calculator,
   Scale,
   Wallet,
+  Target,
 } from "lucide-react";
 
 export type UserRole = "admin" | "office" | "rep" | "delivery";
@@ -513,6 +514,11 @@ export const roleNavItems: Record<UserRole, NavSection[]> = {
         //   href: "/dashboard/rep/commission",
         //   icon: CreditCard,
         // },
+        {
+          name: "Bill Targets",
+          href: "/dashboard/rep/ch-targets",
+          icon: Target,
+        },
         {
           name: "Sales Analytics",
           href: "/dashboard/rep/analytics",

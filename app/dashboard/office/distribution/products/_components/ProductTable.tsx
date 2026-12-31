@@ -331,7 +331,14 @@ export function ProductTable({
                     </TableCell>
                     {showCost && (
                       <TableCell className="text-right tabular-nums">
-                        <div className="text-blue-600">{money(product.costPrice)}</div>
+                        <div className={Number(product.costPrice) <= 1 ? "text-red-600 font-bold flex items-center justify-end gap-1" : "text-blue-600"}>
+                          {Number(product.costPrice) <= 1 && (
+                            <span className="text-[9px] font-bold uppercase px-1.5 py-0.5 rounded bg-red-100 text-red-700 border border-red-200">
+                              Fix
+                            </span>
+                          )}
+                          {money(product.costPrice)}
+                        </div>
                         {perPcs(product.costPrice)}
                       </TableCell>
                     )}
@@ -400,7 +407,15 @@ export function ProductTable({
                   (product.commissionValue ?? 0) > 0 && { label: `Comm ${product.commissionValue}%`, tone: "orange" },
                 ]}
                 prices={[
-                  ...(showCost ? [{ label: "Cost", value: product.costPrice, color: "text-blue-600" }] : []),
+                  ...(showCost
+                    ? [
+                        {
+                          label: Number(product.costPrice) <= 1 ? "Cost (Fix)" : "Cost",
+                          value: product.costPrice,
+                          color: Number(product.costPrice) <= 1 ? "text-red-600 font-bold" : "text-blue-600",
+                        },
+                      ]
+                    : []),
                   { label: "Selling", value: product.sellingPrice, color: "text-green-600" },
                   { label: "Retail", value: product.retailPrice, color: "text-purple-600" },
                   { label: "MRP", value: product.mrp },

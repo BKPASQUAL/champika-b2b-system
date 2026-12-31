@@ -19,6 +19,8 @@ export default function RepDashboardLayout({
   const router = useRouter();
   const [isAuthorized, setIsAuthorized] = useState(false);
   const [businessName, setBusinessName] = useState("Champika HW");
+  const [repName, setRepName] = useState("Sales Rep");
+  const [repInitials, setRepInitials] = useState("SR");
 
   useEffect(() => {
     const user = getUserBusinessContext();
@@ -29,6 +31,18 @@ export default function RepDashboardLayout({
     if (user.role !== "rep") {
       router.replace("/login");
       return;
+    }
+    if (user.name) {
+      setRepName(user.name);
+      const computedInitials = user.initials?.trim()
+        || user.name
+            .trim()
+            .split(/\s+/)
+            .map((part) => part[0])
+            .join("")
+            .slice(0, 2)
+            .toUpperCase();
+      if (computedInitials) setRepInitials(computedInitials);
     }
     // Orange / Sierra reps see their agency name
     if (getAgencySupplierKeyword(user.businessId)) {
@@ -85,21 +99,21 @@ export default function RepDashboardLayout({
             <div className="flex items-center gap-2">
               <div className="text-right hidden sm:block">
                 <p className="text-sm font-medium text-gray-700">
-                  Ajith Bandara
+                  {repName}
                 </p>
                 <p className="text-[10px] text-gray-500 uppercase tracking-wide">
                   Sales Rep
                 </p>
               </div>
               <div className="h-8 w-8 bg-green-100 rounded-full flex items-center justify-center text-green-700 font-bold text-xs border border-green-200">
-                RP
+                {repInitials}
               </div>
             </div>
           </div>
         </header>
 
         {/* Page Content */}
-        <div className="flex-1 p-3 sm:p-4 md:p-8 overflow-y-auto overflow-x-hidden min-w-0">{children}</div>
+        <div className="rep-page-content flex-1 p-3 sm:p-4 md:p-8 overflow-y-auto overflow-x-hidden min-w-0">{children}</div>
       </main>
     </div>
   );

@@ -206,7 +206,7 @@ export default function ProductsPage() {
     else if (stockFilter === "low")
       matchesStock = product.stock > 0 && product.stock < product.minStock;
     else if (stockFilter === "no-cost")
-      matchesStock = !(Number(product.costPrice) > 0);
+      matchesStock = !(Number(product.costPrice) > 1);
     else if (stockFilter === "in-stock")
       matchesStock = product.stock >= product.minStock;
 

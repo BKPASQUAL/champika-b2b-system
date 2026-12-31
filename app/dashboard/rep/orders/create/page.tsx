@@ -25,6 +25,7 @@ import {
   Pencil,
   Undo2,
   Lock,
+  Percent,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -78,6 +79,14 @@ import { toast } from "sonner";
 import { useFormDraft } from "@/hooks/useFormDraft";
 import { CustomerOverdueAlert } from "@/components/CustomerOverdueAlert";
 import { CustomerOverdueStatusResult } from "@/lib/customer-overdue";
+import {
+  CATEGORY_COLOR_THEME,
+  DEFAULT_BILL_CATEGORIES,
+  detectBillCategory,
+  doesProductMatchCategory,
+  getCategoryTierDiscount,
+  type BillDiscountCategory,
+} from "@/lib/bill-categories";
 
 // --- Types ---
 
@@ -90,6 +99,7 @@ interface Product {
   stock_quantity: number;
   unit_of_measure: string;
   supplier?: string;
+  category?: string;
 }
 
 interface ReturnItem {
@@ -120,7 +130,16 @@ interface OrderItem {
   discountAmount: number;
   total: number;
   supplier?: string;
+  category?: string;
 }
+
+const getTodayLocalDate = () => {
+  const now = new Date();
+  const y = now.getFullYear();
+  const m = String(now.getMonth() + 1).padStart(2, "0");
+  const d = String(now.getDate()).padStart(2, "0");
+  return `${y}-${m}-${d}`;
+};
 
 const FIXED_SUPPLIERS = [
   { id: "orange-orel", name: "Orange (Orel Corporation)" },
@@ -131,6 +150,7 @@ const FIXED_SUPPLIERS = [
 const getSupplierCleanName = (name?: string | null) => {
   if (!name) return "General";
   const s = name.toLowerCase();
+  if (s.includes("china") || s.trim() === "ch") return "CH";
   if (s.includes("sierra")) return "Sierra Cables";
   if (s.includes("wireman")) return "Wireman";
   if (s.includes("orange")) return "Orange";
@@ -151,6 +171,15 @@ const getSupplierColorStyles = (supplier?: string | null) => {
     };
   }
   const s = supplier.toLowerCase();
+  if (s.includes("china") || s.trim() === "ch") {
+    return {
+      dot: "🔹",
+      bgActive: "bg-sky-500 hover:bg-sky-600 text-white border-sky-500 shadow-sm shadow-sky-200",
+      borderInactive: "border-sky-200 text-sky-700 hover:bg-sky-50",
+      badge: "bg-sky-100 text-sky-700 border-sky-200",
+      borderLeft: "border-l-sky-400 bg-sky-50/20",
+    };
+  }
   if (s.includes("sierra")) {
     return {
       dot: "🟣",
@@ -260,9 +289,7 @@ export default function CreateOrderPage() {
 
   // Form State
   const [customerId, setCustomerId] = useState<string | null>(null);
-  const [orderDate, setOrderDate] = useState(
-    new Date().toISOString().split("T")[0]
-  );
+  const orderDate = getTodayLocalDate();
   // Customer 60+ Days Overdue Status State
   const [customerOverdueStatus, setCustomerOverdueStatus] = useState<CustomerOverdueStatusResult | null>(null);
   const [overdueLoading, setOverdueLoading] = useState(false);
@@ -301,11 +328,51 @@ export default function CreateOrderPage() {
     }
   }, [customerId, currentUser?.id]);
 
+  // Fetch customer's permanently unlocked bill-category discount tiers (prior 50k+ => 2%, prior 100k+ => 4%)
+  useEffect(() => {
+    if (!customerId) {
+      setCustomerCategoryTiers({});
+      return;
+    }
+    let cancelled = false;
+    fetch(`/api/customers/${customerId}/bill-category-tiers`)
+      .then((r) => (r.ok ? r.json() : { tiers: {} }))
+      .then((data) => {
+        if (!cancelled) {
+          setCustomerCategoryTiers(data?.tiers && typeof data.tiers === "object" ? data.tiers : {});
+        }
+      })
+      .catch(() => {
+        if (!cancelled) setCustomerCategoryTiers({});
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [customerId]);
+
   // Items State
   const [items, setItems] = useState<OrderItem[]>([]);
   const [extraDiscount, setExtraDiscount] = useState<string>("");
   const [paymentMethod, setPaymentMethod] = useState<string>("");
   const [cashDiscount, setCashDiscount] = useState<string>("");
+  // Dynamic Bill Discount Categories (managed by Distribution Office, e.g. CH, custom supplier plans)
+  const [billCategories, setBillCategories] = useState<BillDiscountCategory[]>(DEFAULT_BILL_CATEGORIES);
+  const [customerCategoryTiers, setCustomerCategoryTiers] = useState<
+    Record<
+      string,
+      {
+        unlockedTier: 0 | 1 | 2;
+        unlockedPercent: number;
+        highestBillAmount: number;
+        qualifyingBillCount: number;
+      }
+    >
+  >({});
+  const [lockedCategoryId, setLockedCategoryId] = useState<string | null>(null);
+  const [cashConfirmOpen, setCashConfirmOpen] = useState<boolean>(false);
+  const autoExtraRef = useRef<string | null>(null);
+  const autoCashRef = useRef<number | null>(null);
+  const prevActiveCatIdRef = useRef<string | null>(null);
   // "MRP" = bill prints MRP | Disc % | Unit Price (also when printed at loading)
   const [printFormat, setPrintFormat] = useState<"STANDARD" | "MRP">("STANDARD");
   const [editingItemId, setEditingItemId] = useState<string | null>(null);
@@ -388,9 +455,14 @@ export default function CreateOrderPage() {
   // Popover States
   const [customerOpen, setCustomerOpen] = useState(false);
   const [productOpen, setProductOpen] = useState(false);
+  const [productSearch, setProductSearch] = useState("");
+  const [returnProductSearch, setReturnProductSearch] = useState("");
 
   const [suppliers, setSuppliers] = useState<{ id: string; name: string }[]>([]);
   const [supplierFilter, setSupplierFilter] = useState("all");
+  const [productSort, setProductSort] = useState<
+    "default" | "nameAsc" | "priceAsc" | "priceDesc" | "stockDesc"
+  >("default");
 
   // Current Item Being Added — string-based inputs like distribution
   const [currentItem, setCurrentItem] = useState({
@@ -413,7 +485,7 @@ export default function CreateOrderPage() {
   const hasDraftInput = (items.length > 0 || returnItems.length > 0 || customerId !== null) && !submitting;
   const { clearDraft, loadDraft } = useFormDraft(
     "invoice_draft_rep",
-    { customerId, orderDate, items, returnItems, extraDiscount, printFormat },
+    { customerId, orderDate, items, returnItems, extraDiscount, paymentMethod, cashDiscount, lockedCategoryId, printFormat },
     !loading && hasDraftInput
   );
 
@@ -433,10 +505,12 @@ export default function CreateOrderPage() {
     const draft = loadDraft();
     if (!draft) return;
     if (draft.customerId !== undefined) setCustomerId(draft.customerId);
-    if (draft.orderDate) setOrderDate(draft.orderDate);
     if (draft.items?.length) setItems(draft.items);
     if (draft.returnItems?.length) setReturnItems(draft.returnItems);
     if (draft.extraDiscount !== undefined) setExtraDiscount(draft.extraDiscount);
+    if (draft.paymentMethod !== undefined) setPaymentMethod(draft.paymentMethod);
+    if (draft.cashDiscount !== undefined) setCashDiscount(draft.cashDiscount);
+    if (draft.lockedCategoryId !== undefined) setLockedCategoryId(draft.lockedCategoryId || null);
     if (draft.printFormat === "MRP" || draft.printFormat === "STANDARD") setPrintFormat(draft.printFormat);
     setDraftRestoreOpen(false);
     toast.success("Draft restored successfully");
@@ -637,14 +711,19 @@ export default function CreateOrderPage() {
         inStockPromise.catch(() => null);
         customersPromise.catch(() => null);
 
-        const [overrideData, customerCreateData, distRetailData, routesData, suppliersData, settingSuppliersData] = await Promise.all([
+        const [overrideData, customerCreateData, distRetailData, routesData, suppliersData, settingSuppliersData, billCatData] = await Promise.all([
           overridePromise,
           fetch("/api/settings/rep-customer-creation").then((r) => r.json()).catch(() => ({ enabled: false })),
           fetch("/api/settings/distribution-retail-items").then((r) => r.json()).catch(() => ({ enabled: false })),
           fetch("/api/settings/categories?type=route").then((r) => r.json()).catch(() => []),
           fetch("/api/suppliers").then((r) => r.json()).catch(() => []),
           fetch("/api/settings/categories?type=supplier").then((r) => r.json()).catch(() => []),
+          fetch("/api/bill-categories").then((r) => r.json()).catch(() => ({ categories: DEFAULT_BILL_CATEGORIES })),
         ]);
+
+        if (Array.isArray(billCatData?.categories) && billCatData.categories.length > 0) {
+          setBillCategories(billCatData.categories);
+        }
 
         const overrideEnabled = overrideData.enabled ?? false;
         const allowRetail = distRetailData.enabled ?? false;
@@ -676,6 +755,7 @@ export default function CreateOrderPage() {
               stock_quantity: p.stock_quantity,
               unit_of_measure: p.unit_of_measure || "unit",
               supplier: p.supplier,
+              category: p.category,
             }));
         setProducts(toProducts(productsList));
 
@@ -781,6 +861,7 @@ export default function CreateOrderPage() {
       discountAmount: discountAmount,
       total: netTotal,
       supplier: product.supplier,
+      category: product.category,
     };
 
     if (editingItemId) {
@@ -917,11 +998,176 @@ export default function CreateOrderPage() {
     }
   };
 
-  // --- Totals ---
+  // --- Totals & Dynamic Bill Category Logic ---
   const subtotal = items.reduce((sum, item) => sum + item.total, 0);
   const totalItemDiscount = items.reduce((sum, item) => sum + item.discountAmount, 0);
   const grossTotal = items.reduce((sum, item) => sum + item.unitPrice * item.quantity, 0);
   const returnsTotal = returnItems.reduce((sum, item) => sum + item.totalValue, 0);
+
+  const activeCategoriesList = React.useMemo(
+    () => billCategories.filter((c) => c.isActive),
+    [billCategories]
+  );
+
+  // Categories that actually have at least one product in the rep's catalog
+  const availableBillCategories = React.useMemo(
+    () =>
+      activeCategoriesList.filter((cat) =>
+        products.some((p) => doesProductMatchCategory(p, cat))
+      ),
+    [activeCategoriesList, products]
+  );
+
+  // Categories that can be enabled for the current bill (when no items yet, all available;
+  // when items exist, only categories that ALL current items belong to)
+  const eligibleBillCategories = React.useMemo(() => {
+    if (items.length === 0) return availableBillCategories;
+    return availableBillCategories.filter((cat) =>
+      items.every((it) => doesProductMatchCategory(it, cat))
+    );
+  }, [availableBillCategories, items]);
+
+  const activeCategory = React.useMemo(
+    () => detectBillCategory(items, billCategories, lockedCategoryId),
+    [items, billCategories, lockedCategoryId]
+  );
+
+  const lockedCategory = React.useMemo(
+    () => (lockedCategoryId ? activeCategoriesList.find((c) => c.id === lockedCategoryId) || null : null),
+    [lockedCategoryId, activeCategoriesList]
+  );
+
+  const activeTheme = activeCategory
+    ? CATEGORY_COLOR_THEME[activeCategory.color] || CATEGORY_COLOR_THEME.sky
+    : null;
+
+  const hasItems = items.length > 0;
+  const allItemsMatchCategory = Boolean(hasItems && activeCategory);
+  const subtotalTierDiscount = allItemsMatchCategory
+    ? getCategoryTierDiscount(activeCategory, subtotal)
+    : 0;
+  const customerUnlockedInfo =
+    activeCategory && customerId ? customerCategoryTiers[activeCategory.id] ?? null : null;
+  const customerUnlockedPercent = customerUnlockedInfo?.unlockedPercent ?? 0;
+  const activeTierDiscount = allItemsMatchCategory
+    ? Math.max(subtotalTierDiscount, customerUnlockedPercent)
+    : 0;
+  const isAppliedFromCustomerHistory = Boolean(
+    allItemsMatchCategory &&
+      customerUnlockedPercent > 0 &&
+      customerUnlockedPercent >= subtotalTierDiscount &&
+      activeTierDiscount === customerUnlockedPercent
+  );
+  const activeCashDiscountPercent = activeCategory?.cashDiscountPercent ?? 0;
+  const categoryCashDiscountActive = Boolean(
+    activeCategory &&
+      activeCashDiscountPercent > 0 &&
+      paymentMethod === "Cash & Discount" &&
+      parseFloat(cashDiscount) === activeCashDiscountPercent
+  );
+
+  // Automatically manage active category tier discounts and clean up when mixed items are added
+  useEffect(() => {
+    const prevCatId = prevActiveCatIdRef.current;
+    const currCatId = activeCategory?.id ?? null;
+
+    // If locked category no longer matches current items, unlock it
+    if (lockedCategoryId && hasItems && (!activeCategory || activeCategory.id !== lockedCategoryId)) {
+      setLockedCategoryId(null);
+    }
+
+    if (!activeCategory) {
+      if (prevCatId !== null) {
+        if (autoExtraRef.current !== null && extraDiscount === autoExtraRef.current) {
+          setExtraDiscount("");
+        }
+        autoExtraRef.current = null;
+
+        if (autoCashRef.current !== null && parseFloat(cashDiscount) === autoCashRef.current) {
+          setCashDiscount("");
+          autoCashRef.current = null;
+        }
+        if (hasItems) {
+          toast.info("Mixed supplier/category item added — switched to standard bill");
+        }
+      }
+      prevActiveCatIdRef.current = null;
+      return;
+    }
+
+    // Active category present
+    if (allItemsMatchCategory) {
+      const nextAutoStr = activeTierDiscount > 0 ? String(activeTierDiscount) : "";
+      const canAutoUpdate =
+        extraDiscount === "" ||
+        extraDiscount === "0" ||
+        extraDiscount === autoExtraRef.current;
+
+      if (canAutoUpdate && extraDiscount !== nextAutoStr) {
+        setExtraDiscount(nextAutoStr);
+      }
+      autoExtraRef.current = nextAutoStr || null;
+
+      if (
+        prevCatId !== currCatId &&
+        activeCashDiscountPercent > 0 &&
+        paymentMethod === "Cash & Discount" &&
+        (!cashDiscount || cashDiscount === "0" || parseFloat(cashDiscount) === autoCashRef.current)
+      ) {
+        setCashDiscount(String(activeCashDiscountPercent));
+        autoCashRef.current = activeCashDiscountPercent;
+      }
+    }
+
+    prevActiveCatIdRef.current = currCatId;
+  }, [
+    activeCategory,
+    allItemsMatchCategory,
+    hasItems,
+    lockedCategoryId,
+    activeTierDiscount,
+    activeCashDiscountPercent,
+    extraDiscount,
+    paymentMethod,
+    cashDiscount,
+  ]);
+
+  const handleToggleCategoryMode = (cat: BillDiscountCategory) => {
+    if (lockedCategoryId === cat.id) {
+      setLockedCategoryId(null);
+      return;
+    }
+    if (items.length > 0 && !items.every((it) => doesProductMatchCategory(it, cat))) {
+      toast.error(`Remove non-${cat.code} items first to enable ${cat.name}`);
+      return;
+    }
+    setLockedCategoryId(cat.id);
+    if (paymentMethod === "Cash & Discount" && cat.cashDiscountPercent > 0 && !cashDiscount) {
+      setCashDiscount(String(cat.cashDiscountPercent));
+      autoCashRef.current = cat.cashDiscountPercent;
+    }
+    toast.success(`${cat.code} Items Only bill mode enabled`);
+  };
+
+  const handleToggleCategoryCashDiscount = () => {
+    if (!activeCategory || activeCashDiscountPercent <= 0) return;
+    if (categoryCashDiscountActive) {
+      setCashDiscount("");
+      autoCashRef.current = null;
+      setPaymentMethod("Cash Only");
+    } else {
+      setCashConfirmOpen(true);
+    }
+  };
+
+  const handleConfirmCategoryCashDiscount = () => {
+    if (!activeCategory || activeCashDiscountPercent <= 0) return;
+    setPaymentMethod("Cash & Discount");
+    setCashDiscount(String(activeCashDiscountPercent));
+    autoCashRef.current = activeCashDiscountPercent;
+    setCashConfirmOpen(false);
+    toast.success(`${activeCashDiscountPercent}% ${activeCategory.code} Cash Discount applied`);
+  };
 
   const extraDiscPercVal = parseFloat(extraDiscount) || 0;
   const extraDiscountAmount = (subtotal * extraDiscPercVal) / 100;
@@ -1044,14 +1290,68 @@ export default function CreateOrderPage() {
     return cleaned;
   }, [suppliers, userBusinessId]);
 
-  const availableProducts = products.filter(
-    (p) => !items.some((i) => i.productId === p.id)
-  );
+  const availableProducts = React.useMemo(() => {
+    const addedIds = new Set(items.map((i) => i.productId));
+    return products.filter((p) => !addedIds.has(p.id));
+  }, [products, items]);
 
-  const filteredAvailableProducts = availableProducts.filter((product) => {
-    if (supplierFilter === "all") return true;
-    return product.supplier && getSupplierCleanName(product.supplier) === supplierFilter;
-  });
+  const filteredAvailableProducts = React.useMemo(() => {
+    const filtered = availableProducts.filter((product) => {
+      if (lockedCategory) {
+        return doesProductMatchCategory(product, lockedCategory);
+      }
+      if (supplierFilter === "all") return true;
+      return product.supplier && getSupplierCleanName(product.supplier) === supplierFilter;
+    });
+
+    if (productSort === "default") return filtered;
+    return [...filtered].sort((a, b) => {
+      switch (productSort) {
+        case "nameAsc":
+          return a.name.localeCompare(b.name);
+        case "priceAsc":
+          return a.selling_price - b.selling_price;
+        case "priceDesc":
+          return b.selling_price - a.selling_price;
+        case "stockDesc":
+          return b.stock_quantity - a.stock_quantity;
+        default:
+          return 0;
+      }
+    });
+  }, [availableProducts, lockedCategory, supplierFilter, productSort]);
+
+  // Keep dropdown rendering small & fast (max 50 items at a time)
+  const PRODUCT_RENDER_LIMIT = 50;
+  const visibleProducts = React.useMemo(() => {
+    const q = productSearch.trim().toLowerCase();
+    if (!q) return filteredAvailableProducts.slice(0, PRODUCT_RENDER_LIMIT);
+    const terms = q.split(/\s+/);
+    const matches: Product[] = [];
+    for (const p of filteredAvailableProducts) {
+      const hay = `${p.name} ${p.sku} ${p.supplier || ""}`.toLowerCase();
+      if (terms.every((t) => hay.includes(t))) {
+        matches.push(p);
+        if (matches.length >= PRODUCT_RENDER_LIMIT) break;
+      }
+    }
+    return matches;
+  }, [filteredAvailableProducts, productSearch]);
+
+  const visibleReturnProducts = React.useMemo(() => {
+    const q = returnProductSearch.trim().toLowerCase();
+    if (!q) return returnProducts.slice(0, PRODUCT_RENDER_LIMIT);
+    const terms = q.split(/\s+/);
+    const matches: Product[] = [];
+    for (const p of returnProducts) {
+      const hay = `${p.name} ${p.sku}`.toLowerCase();
+      if (terms.every((t) => hay.includes(t))) {
+        matches.push(p);
+        if (matches.length >= PRODUCT_RENDER_LIMIT) break;
+      }
+    }
+    return matches;
+  }, [returnProducts, returnProductSearch]);
 
   if (loading) {
     return (
@@ -1187,7 +1487,77 @@ export default function CreateOrderPage() {
   // ── End overlay ─────────────────────────────────────────────────────────────
 
   return (
-    <div className="space-y-4 mx-auto pb-28 lg:pb-6 w-full max-w-full min-w-0 overflow-x-hidden">
+    <div
+      className={cn(
+        "space-y-4 mx-auto pb-28 lg:pb-6 w-full max-w-full min-w-0 px-1 sm:px-2 transition-all duration-500",
+        activeTheme?.pageClass
+      )}
+    >
+
+      {/* Dynamic Category Cash Discount Confirmation Dialog */}
+      <Dialog open={cashConfirmOpen} onOpenChange={setCashConfirmOpen}>
+        <DialogContent className="w-[92vw] max-w-md rounded-2xl p-5 sm:p-6">
+          <DialogHeader className="space-y-2 text-left">
+            <div className="flex items-center gap-3">
+              <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-600">
+                <Percent className="h-5 w-5" />
+              </div>
+              <div>
+                <DialogTitle className="text-base sm:text-lg font-bold text-slate-900">
+                  Apply {activeCashDiscountPercent}% {activeCategory?.code || ""} Cash Discount?
+                </DialogTitle>
+                <p className="text-xs text-sky-700 font-medium">
+                  {activeCategory?.name || "Special Bill"} · Cash &amp; Discount
+                </p>
+              </div>
+            </div>
+            <DialogDescription className="text-sm text-slate-600 pt-1 leading-relaxed">
+              Are you sure you want to apply the <strong>{activeCashDiscountPercent}% Cash Discount</strong> to this {activeCategory?.name || "bill"}? Payment terms will be updated to <strong>Cash &amp; Discount</strong>.
+            </DialogDescription>
+          </DialogHeader>
+
+          {subtotalAfterExtra > 0 && activeCashDiscountPercent > 0 && (
+            <div className="rounded-xl bg-sky-50/80 border border-sky-200/80 p-3.5 space-y-1.5 text-sm">
+              <div className="flex items-center justify-between text-slate-600">
+                <span>Current Total</span>
+                <span className="font-medium text-slate-900">
+                  LKR {subtotalAfterExtra.toLocaleString()}
+                </span>
+              </div>
+              <div className="flex items-center justify-between text-emerald-700">
+                <span>{activeCashDiscountPercent}% Cash Discount</span>
+                <span className="font-semibold">
+                  - LKR {((subtotalAfterExtra * activeCashDiscountPercent) / 100).toLocaleString()}
+                </span>
+              </div>
+              <div className="border-t border-sky-200/80 pt-1.5 flex items-center justify-between font-bold text-slate-950">
+                <span>New Grand Total</span>
+                <span className="text-base text-sky-900">
+                  LKR {(subtotalAfterExtra - (subtotalAfterExtra * activeCashDiscountPercent) / 100).toLocaleString()}
+                </span>
+              </div>
+            </div>
+          )}
+
+          <DialogFooter className="grid grid-cols-2 gap-3 pt-2 sm:flex sm:flex-row sm:justify-end">
+            <Button
+              type="button"
+              variant="outline"
+              onClick={() => setCashConfirmOpen(false)}
+              className="h-10 rounded-xl border-slate-300 text-slate-700 hover:bg-slate-100 font-semibold sm:px-5"
+            >
+              Cancel
+            </Button>
+            <Button
+              type="button"
+              onClick={handleConfirmCategoryCashDiscount}
+              className="h-10 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-semibold shadow-sm sm:px-5"
+            >
+              Yes, Apply {activeCashDiscountPercent}%
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
 
       {/* Draft Restore Dialog */}
       <Dialog open={draftRestoreOpen} onOpenChange={setDraftRestoreOpen}>
@@ -1213,17 +1583,6 @@ export default function CreateOrderPage() {
           </DialogFooter>
         </DialogContent>
       </Dialog>
-
-      {/* Out-of-stock override banner */}
-      {outOfStockOverride && (
-        <div className="flex items-start gap-2 bg-orange-50 border border-orange-300 rounded-xl px-4 py-3 text-sm text-orange-800">
-          <AlertTriangle className="h-4 w-4 mt-0.5 shrink-0 text-orange-500" />
-          <span>
-            <strong>Special Sales Period Active:</strong> Out-of-stock items are
-            visible and can be invoiced. Stock validation is temporarily disabled.
-          </span>
-        </div>
-      )}
 
       {/* ── Page header ── */}
       <div className="flex items-center gap-3">
@@ -1262,13 +1621,98 @@ export default function CreateOrderPage() {
         )}
       </div>
 
+      {/* Dynamic Bill Category Status Banner */}
+      {activeCategory && activeTheme && (
+        <div className={cn("relative overflow-hidden rounded-xl border transition-all duration-500", activeTheme.bannerClass)}>
+          <div className="px-4 py-3 sm:px-5 sm:py-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
+            <div className="flex items-start sm:items-center gap-3 min-w-0">
+              <span className="relative flex h-3 w-3 shrink-0 mt-1 sm:mt-0">
+                <span className={cn("animate-ping absolute inline-flex h-full w-full rounded-full opacity-75 [animation-duration:2s]", activeTheme.dotPing)} />
+                <span className={cn("relative inline-flex rounded-full h-3 w-3", activeTheme.dotBg)} />
+              </span>
+              <div className="min-w-0">
+                <div className="flex items-center flex-wrap gap-2">
+                  <span className={cn("text-sm sm:text-base font-extrabold tracking-tight uppercase", activeTheme.titleText)}>
+                    {activeCategory.name}
+                  </span>
+                  <span className={cn("text-[11px] font-bold px-2.5 py-0.5 rounded-full shadow-xs", activeTheme.badgeSolid)}>
+                    {lockedCategory?.id === activeCategory.id ? `${activeCategory.code}-Only Mode` : `${activeCategory.code} Active`}
+                  </span>
+                </div>
+                <p className={cn("text-xs sm:text-sm font-medium mt-0.5", activeTheme.subText)}>
+                  {!allItemsMatchCategory
+                    ? customerUnlockedPercent > 0
+                      ? `Customer unlocked ${customerUnlockedPercent}% ${activeCategory.code} discount (always applies on ${activeCategory.code} bills)`
+                      : `${activeCategory.code}-only bill active${activeCategory.tier1Min > 0 && activeCategory.tier1Percent > 0 ? ` · ${(activeCategory.tier1Min / 1000).toFixed(0)}k+ gets ${activeCategory.tier1Percent}%` : ""}${activeCategory.tier2Min > 0 && activeCategory.tier2Percent > 0 ? `, ${(activeCategory.tier2Min / 1000).toFixed(0)}k+ gets ${activeCategory.tier2Percent}%` : ""}${activeCashDiscountPercent > 0 ? `, Cash ${activeCashDiscountPercent}%` : ""}`
+                    : activeCategory.tier2Min > 0 && activeTierDiscount === activeCategory.tier2Percent && activeTierDiscount > 0
+                    ? isAppliedFromCustomerHistory && subtotal < activeCategory.tier2Min
+                      ? `${activeTierDiscount}% ${activeCategory.code} discount applied (Unlocked from customer's prior ${(activeCategory.tier2Min / 1000).toFixed(0)}k+ bill)`
+                      : `${activeTierDiscount}% ${activeCategory.code} bill discount applied (Subtotal LKR ${subtotal.toLocaleString()})`
+                    : activeCategory.tier1Min > 0 && activeTierDiscount === activeCategory.tier1Percent && activeTierDiscount > 0
+                    ? isAppliedFromCustomerHistory && subtotal < activeCategory.tier1Min
+                      ? `${activeTierDiscount}% ${activeCategory.code} discount applied (Unlocked from customer's prior ${(activeCategory.tier1Min / 1000).toFixed(0)}k+ bill)${activeCategory.tier2Min > 0 && activeCategory.tier2Percent > 0 ? ` · Reach ${(activeCategory.tier2Min / 1000).toFixed(0)}k+ for ${activeCategory.tier2Percent}%` : ""}`
+                      : `${activeTierDiscount}% ${activeCategory.code} bill discount applied${activeCategory.tier2Min > 0 && activeCategory.tier2Percent > 0 ? ` · Add LKR ${(activeCategory.tier2Min - subtotal).toLocaleString()} more for ${activeCategory.tier2Percent}%` : ""}`
+                    : activeCategory.tier1Min > 0 && activeCategory.tier1Percent > 0
+                    ? `${activeCategory.code} bill active · Add LKR ${(activeCategory.tier1Min - subtotal).toLocaleString()} more for ${activeCategory.tier1Percent}% discount`
+                    : `${activeCategory.name} active${activeCashDiscountPercent > 0 ? ` · ${activeCashDiscountPercent}% Cash Discount available` : ""}`}
+                </p>
+              </div>
+            </div>
+
+            <div className="flex items-center flex-wrap gap-1.5 shrink-0">
+              {activeCategory.tier1Min > 0 && activeCategory.tier1Percent > 0 && (
+                <span
+                  className={cn(
+                    "text-[11px] font-semibold px-2.5 py-1 rounded-full border transition-colors",
+                    activeTierDiscount >= activeCategory.tier1Percent
+                      ? activeTheme.tierActive
+                      : activeTheme.tierInactive
+                  )}
+                >
+                  {(activeCategory.tier1Min / 1000).toFixed(0)}k+ → {activeCategory.tier1Percent}%
+                </span>
+              )}
+              {activeCategory.tier2Min > 0 && activeCategory.tier2Percent > 0 && (
+                <span
+                  className={cn(
+                    "text-[11px] font-semibold px-2.5 py-1 rounded-full border transition-colors",
+                    activeTierDiscount >= activeCategory.tier2Percent
+                      ? activeTheme.tierActive
+                      : activeTheme.tierInactive
+                  )}
+                >
+                  {(activeCategory.tier2Min / 1000).toFixed(0)}k+ → {activeCategory.tier2Percent}%
+                </span>
+              )}
+              {activeCashDiscountPercent > 0 && (
+                <button
+                  type="button"
+                  onClick={handleToggleCategoryCashDiscount}
+                  className={cn(
+                    "text-[11px] font-semibold px-2.5 py-1 rounded-full border transition-all flex items-center gap-1 cursor-pointer",
+                    categoryCashDiscountActive
+                      ? "bg-emerald-600 text-white border-emerald-600 shadow-xs"
+                      : "bg-white text-slate-800 border-slate-300 hover:bg-slate-50"
+                  )}
+                >
+                  <Percent className="h-3 w-3" />
+                  {categoryCashDiscountActive
+                    ? `${activeCashDiscountPercent}% Cash Active ✓`
+                    : `${activeCashDiscountPercent}% Cash Disc`}
+                </button>
+              )}
+            </div>
+          </div>
+        </div>
+      )}
+
       <div className="grid gap-4 sm:gap-6 lg:grid-cols-3 w-full max-w-full min-w-0">
 
         {/* ── LEFT COLUMN ── */}
         <div className="lg:col-span-2 space-y-4 sm:space-y-6 w-full min-w-0">
 
           {/* 1. Customer Details */}
-          <Card className="w-full min-w-0 overflow-hidden">
+          <Card className={cn("w-full min-w-0 overflow-hidden transition-all duration-500", activeTheme?.cardClass)}>
             <CardHeader className="pb-1 sm:pb-2">
               <CardTitle className="text-base sm:text-lg">Customer Details</CardTitle>
               <CardDescription className="text-xs sm:text-sm">
@@ -1350,8 +1794,9 @@ export default function CreateOrderPage() {
                   <Input
                     type="date"
                     value={orderDate}
-                    onChange={(e) => setOrderDate(e.target.value)}
-                    className="text-sm"
+                    readOnly
+                    disabled
+                    className="text-sm bg-muted cursor-not-allowed opacity-90"
                   />
                 </div>
               </div>
@@ -1384,7 +1829,13 @@ export default function CreateOrderPage() {
                     value={paymentMethod}
                     onValueChange={(val) => {
                       setPaymentMethod(val);
-                      if (val !== "Cash & Discount") setCashDiscount("");
+                      if (val !== "Cash & Discount") {
+                        setCashDiscount("");
+                        autoCashRef.current = null;
+                      } else if (activeCategory && activeCashDiscountPercent > 0) {
+                        setCashDiscount(String(activeCashDiscountPercent));
+                        autoCashRef.current = activeCashDiscountPercent;
+                      }
                     }}
                   >
                     <SelectTrigger className="w-full text-sm">
@@ -1431,6 +1882,7 @@ export default function CreateOrderPage() {
                   ))}
                 </div>
               </div>
+
             </CardContent>
           </Card>
 
@@ -1456,7 +1908,7 @@ export default function CreateOrderPage() {
             <>
               {/* 2. Add Products */}
               <div ref={addProductCardRef} className="scroll-mt-4 w-full">
-            <Card className={cn("w-full min-w-0 overflow-hidden transition-all", editingItemId ? "border-blue-500 border-2" : "")}>
+            <Card className={cn("w-full min-w-0 overflow-hidden transition-all duration-500", editingItemId ? "border-blue-500 border-2" : activeTheme?.cardClass || "")}>
               <CardHeader className="pb-1 sm:pb-2">
                 <CardTitle className="text-base sm:text-lg">
                   {editingItemId ? "Edit Item" : "Add Products"}
@@ -1475,25 +1927,75 @@ export default function CreateOrderPage() {
               <div className="space-y-2">
                 <Label className="text-xs sm:text-sm">Product</Label>
 
-                {/* Supplier Filter Buttons Row */}
-                {combinedSuppliers.length > 0 && (
+                {/* Supplier & Bill Category Filter Buttons Row (single clean row) */}
+                {(combinedSuppliers.length > 0 || availableBillCategories.length > 0) && (
+                  lockedCategory ? (
+                    <div className="flex items-center justify-between gap-2 pb-2 border-b border-slate-100">
+                      <span className={cn("inline-flex items-center gap-1.5 text-xs font-semibold border px-3 py-1 rounded-full", activeTheme?.badgeSoft)}>
+                        {lockedCategory.name} Filter Active
+                      </span>
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        size="sm"
+                        onClick={() => setLockedCategoryId(null)}
+                        className="h-7 text-xs text-slate-700 hover:text-slate-900 hover:bg-slate-100"
+                      >
+                        Show All Products
+                      </Button>
+                    </div>
+                  ) : (
                   <div className={cn("flex flex-row flex-nowrap items-center overflow-x-auto gap-2 pb-2 border-b border-slate-100 [&::-webkit-scrollbar]:hidden [-ms-overflow-style:none] [scrollbar-width:none]", editingItemId && "opacity-50 pointer-events-none")}>
                     <Button
                       type="button"
-                      variant={supplierFilter === "all" ? "default" : "outline"}
+                      variant={supplierFilter === "all" && !lockedCategoryId ? "default" : "outline"}
                       size="sm"
-                      onClick={() => setSupplierFilter("all")}
+                      onClick={() => {
+                        setSupplierFilter("all");
+                        setLockedCategoryId(null);
+                      }}
                       disabled={editingItemId !== null}
                       className={cn(
                         "h-8 text-xs font-semibold rounded-full shrink-0 transition-all duration-200",
-                        supplierFilter === "all"
+                        supplierFilter === "all" && !lockedCategoryId
                           ? "bg-slate-900 text-white shadow-sm hover:bg-slate-800"
                           : "border-gray-200 text-gray-700 bg-white hover:bg-gray-50"
                       )}
                     >
                       🌐 All Products
                     </Button>
-                    {combinedSuppliers.map((sup) => {
+                    {!getAgencySupplierKeyword(userBusinessId) &&
+                      availableBillCategories.map((cat) => {
+                        const cTheme = CATEGORY_COLOR_THEME[cat.color] || CATEGORY_COLOR_THEME.sky;
+                        const canEnable =
+                          items.length === 0 || items.every((it) => doesProductMatchCategory(it, cat));
+                        return (
+                          <Button
+                            key={cat.id}
+                            type="button"
+                            variant="outline"
+                            size="sm"
+                            disabled={editingItemId !== null || !canEnable}
+                            onClick={() => handleToggleCategoryMode(cat)}
+                            className={cn(
+                              "h-8 text-xs font-semibold rounded-full shrink-0 transition-all duration-200",
+                              !canEnable
+                                ? "bg-slate-100 text-slate-400 border-slate-200 cursor-not-allowed"
+                                : cn("bg-white", cTheme.badgeSoft)
+                            )}
+                          >
+                            {cat.name}
+                          </Button>
+                        );
+                      })}
+                    {combinedSuppliers
+                      .filter((sup) => {
+                        const clean = getSupplierCleanName(sup.name).toLowerCase();
+                        return !availableBillCategories.some(
+                          (c) => c.code.toLowerCase() === clean || c.name.toLowerCase() === clean
+                        );
+                      })
+                      .map((sup) => {
                       const styles = getSupplierColorStyles(sup.name);
                       const isSelected = supplierFilter === sup.name;
                       return (
@@ -1514,6 +2016,7 @@ export default function CreateOrderPage() {
                       );
                     })}
                   </div>
+                  )
                 )}
 
                 <Popover
@@ -1521,6 +2024,7 @@ export default function CreateOrderPage() {
                   onOpenChange={(open) => {
                     if (editingItemId) return;
                     setProductOpen(open);
+                    if (!open) setProductSearch("");
                     if (open && typeof window !== "undefined" && window.innerWidth < 1024) {
                       addProductCardRef.current?.scrollIntoView({
                         behavior: "smooth",
@@ -1549,22 +2053,37 @@ export default function CreateOrderPage() {
                     className="w-[var(--radix-popover-trigger-width)] p-0"
                     align="start"
                   >
-                    <Command>
-                      <CommandInput placeholder="Search product by name or SKU..." />
+                    <Command shouldFilter={false}>
+                      <CommandInput
+                        placeholder="Search product by name or SKU..."
+                        value={productSearch}
+                        onValueChange={setProductSearch}
+                      />
                       <CommandList>
-                        <CommandEmpty>
-                          {filteredAvailableProducts.length === 0
-                            ? "No products found for this supplier"
-                            : "No product found in your stock."}
-                        </CommandEmpty>
+                        {visibleProducts.length === 0 ? (
+                          <div className="py-6 text-center text-sm text-muted-foreground">
+                            {filteredAvailableProducts.length === 0
+                              ? "No products found for this supplier"
+                              : "No matching product found."}
+                          </div>
+                        ) : (
                         <CommandGroup>
-                          {filteredAvailableProducts.map((product) => {
+                          {visibleProducts.map((product) => {
                             const styles = product.supplier ? getSupplierColorStyles(product.supplier) : null;
+                            const matchedBillCat = availableBillCategories.find((c) =>
+                              doesProductMatchCategory(product, c)
+                            );
+                            const matchedBillTheme = matchedBillCat
+                              ? CATEGORY_COLOR_THEME[matchedBillCat.color] || CATEGORY_COLOR_THEME.sky
+                              : null;
                             return (
                               <CommandItem
                                 key={product.id}
-                                value={`${product.name} ${product.sku} ${product.supplier || ""}`}
-                                onSelect={() => handleProductSelect(product.id)}
+                                value={product.id}
+                                onSelect={() => {
+                                  handleProductSelect(product.id);
+                                  setProductSearch("");
+                                }}
                                 className={cn(
                                   "flex items-center px-3 py-2 cursor-pointer transition-colors duration-150",
                                   product.supplier && cn("border-l-4", styles?.borderLeft)
@@ -1583,14 +2102,24 @@ export default function CreateOrderPage() {
                                     <span className="font-semibold text-slate-900 truncate">
                                       {product.name}
                                     </span>
-                                    {product.supplier && (
-                                      <span className={cn(
-                                        "text-[9px] font-bold px-2 py-0.5 rounded-full border shrink-0",
-                                        styles?.badge
-                                      )}>
-                                        {getSupplierCleanName(product.supplier)}
-                                      </span>
-                                    )}
+                                    <div className="flex items-center gap-1 shrink-0">
+                                      {matchedBillCat && matchedBillTheme && (
+                                        <span className={cn(
+                                          "text-[9px] font-bold px-1.5 py-0.5 rounded-full border",
+                                          matchedBillTheme.badgeSoft
+                                        )}>
+                                          {matchedBillCat.code}
+                                        </span>
+                                      )}
+                                      {product.supplier && (
+                                        <span className={cn(
+                                          "text-[9px] font-bold px-2 py-0.5 rounded-full border",
+                                          styles?.badge
+                                        )}>
+                                          {getSupplierCleanName(product.supplier)}
+                                        </span>
+                                      )}
+                                    </div>
                                   </div>
                                   <div className="text-xs text-muted-foreground flex flex-wrap gap-x-2 gap-y-0.5 mt-0.5 font-sans">
                                     <span className="font-mono">{product.sku}</span>
@@ -1603,7 +2132,13 @@ export default function CreateOrderPage() {
                               </CommandItem>
                             );
                           })}
+                          {filteredAvailableProducts.length > visibleProducts.length && (
+                            <div className="px-3 py-2 text-center text-[11px] text-muted-foreground border-t">
+                              Showing {visibleProducts.length} of {filteredAvailableProducts.length} products — type to search
+                            </div>
+                          )}
                         </CommandGroup>
+                        )}
                       </CommandList>
                     </Command>
                   </PopoverContent>
@@ -1763,7 +2298,7 @@ export default function CreateOrderPage() {
 
 
           {/* 3. Order Items */}
-          <Card className="w-full min-w-0 overflow-hidden">
+          <Card className={cn("w-full min-w-0 overflow-hidden transition-all duration-500", activeTheme?.cardClass)}>
             <CardHeader className="pb-1 sm:pb-2">
               <CardTitle className="text-base sm:text-lg">Order Items</CardTitle>
               <CardDescription className="text-xs sm:text-sm">
@@ -1954,7 +2489,13 @@ export default function CreateOrderPage() {
                 <Label className="text-xs sm:text-sm font-bold text-slate-800">
                   Return Product *
                 </Label>
-                <Popover open={returnProductOpen} onOpenChange={setReturnProductOpen}>
+                <Popover
+                  open={returnProductOpen}
+                  onOpenChange={(open) => {
+                    setReturnProductOpen(open);
+                    if (!open) setReturnProductSearch("");
+                  }}
+                >
                   <PopoverTrigger asChild>
                     <Button
                       variant="outline"
@@ -1979,15 +2520,23 @@ export default function CreateOrderPage() {
                     className="w-(--radix-popover-trigger-width) min-w-[340px] p-0"
                     align="start"
                   >
-                    <Command>
-                      <CommandInput placeholder="Search product name or SKU..." />
+                    <Command shouldFilter={false}>
+                      <CommandInput
+                        placeholder="Search product name or SKU..."
+                        value={returnProductSearch}
+                        onValueChange={setReturnProductSearch}
+                      />
                       <CommandList>
-                        <CommandEmpty>No product found.</CommandEmpty>
+                        {visibleReturnProducts.length === 0 ? (
+                          <div className="py-6 text-center text-sm text-muted-foreground">
+                            No product found.
+                          </div>
+                        ) : (
                         <CommandGroup className="max-h-72 overflow-y-auto">
-                          {returnProducts.map((p) => (
+                          {visibleReturnProducts.map((p) => (
                             <CommandItem
                               key={p.id}
-                              value={`${p.name} ${p.sku}`}
+                              value={p.id}
                               onSelect={() => {
                                 const lastPrice = customerPurchasedProducts.find(
                                   (cp: any) => cp.productId === p.id
@@ -1998,6 +2547,7 @@ export default function CreateOrderPage() {
                                   category: p.supplier,
                                   invoiceNo: "",
                                 });
+                                setReturnProductSearch("");
                               }}
                             >
                               <Check
@@ -2019,7 +2569,13 @@ export default function CreateOrderPage() {
                               </div>
                             </CommandItem>
                           ))}
+                          {returnProducts.length > visibleReturnProducts.length && (
+                            <div className="px-3 py-2 text-center text-[11px] text-muted-foreground border-t">
+                              Showing {visibleReturnProducts.length} of {returnProducts.length} products — type to search
+                            </div>
+                          )}
                         </CommandGroup>
+                        )}
                       </CommandList>
                     </Command>
                   </PopoverContent>
@@ -2301,9 +2857,16 @@ export default function CreateOrderPage() {
               </div>
             </Card>
           ) : (
-            <Card className="sticky top-6">
+            <Card className={cn("sticky top-6 overflow-hidden transition-all duration-500", activeTheme?.cardClass)}>
             <CardHeader>
-              <CardTitle>Order Summary</CardTitle>
+              <div className="flex items-center justify-between gap-2">
+                <CardTitle>Order Summary</CardTitle>
+                {activeCategory && activeTheme && (
+                  <span className={cn("inline-flex items-center text-[10px] font-bold px-2 py-0.5 rounded-full border", activeTheme.badgeSoft)}>
+                    {activeCategory.code} Bill
+                  </span>
+                )}
+              </div>
             </CardHeader>
             <CardContent className="space-y-4">
               <div className="space-y-2 text-sm">
@@ -2347,9 +2910,52 @@ export default function CreateOrderPage() {
                   <span className="text-muted-foreground">Terms:</span>
                   <span className="font-semibold text-blue-700">{paymentMethod}</span>
                 </div>
+
+                {activeCategory && activeTheme && (
+                  <div className={cn("rounded-lg border p-2.5 space-y-2", activeTheme.summaryBox)}>
+                    <div className="flex items-center justify-between text-[11px] font-semibold">
+                      <span>{activeCategory.name} Plan</span>
+                      <span>
+                        {activeTierDiscount > 0
+                          ? isAppliedFromCustomerHistory && subtotal < (activeTierDiscount === activeCategory.tier2Percent ? activeCategory.tier2Min : activeCategory.tier1Min)
+                            ? `${activeTierDiscount}% Unlocked`
+                            : `${activeTierDiscount}% Auto Tier`
+                          : activeCategory.tier1Min > 0
+                          ? `0% (< ${(activeCategory.tier1Min / 1000).toFixed(0)}k)`
+                          : "Active"}
+                      </span>
+                    </div>
+                    {activeCashDiscountPercent > 0 && (
+                      <button
+                        type="button"
+                        onClick={handleToggleCategoryCashDiscount}
+                        className={cn(
+                          "w-full flex items-center justify-between rounded-md border px-2.5 py-1.5 text-xs font-semibold transition-all cursor-pointer",
+                          categoryCashDiscountActive
+                            ? "bg-emerald-600 text-white border-emerald-600"
+                            : "bg-white text-slate-800 border-slate-200 hover:bg-slate-50"
+                        )}
+                      >
+                        <span className="flex items-center gap-1.5">
+                          <Percent className="h-3.5 w-3.5" />
+                          {activeCategory.code} Cash Discount ({activeCashDiscountPercent}%)
+                        </span>
+                        <span>{categoryCashDiscountActive ? "Applied ✓" : "Apply"}</span>
+                      </button>
+                    )}
+                  </div>
+                )}
+
                 <div className={cn("grid gap-2", paymentMethod === "Cash & Discount" ? "grid-cols-2" : "grid-cols-1")}>
                   <div className="space-y-1">
-                    <Label className="text-xs">Extra Disc %</Label>
+                    <div className="flex items-center justify-between">
+                      <Label className="text-xs">Extra Disc %</Label>
+                      {activeCategory && activeTierDiscount > 0 && (
+                        <span className="text-[10px] font-semibold text-sky-600">
+                          Auto {activeTierDiscount}%
+                        </span>
+                      )}
+                    </div>
                     <Input
                       type="number"
                       min="0"
@@ -2368,7 +2974,12 @@ export default function CreateOrderPage() {
                         max="100"
                         placeholder="0%"
                         value={cashDiscount}
-                        onChange={(e) => setCashDiscount(e.target.value)}
+                        onChange={(e) => {
+                          setCashDiscount(e.target.value);
+                          if (parseFloat(e.target.value) !== activeCashDiscountPercent) {
+                            autoCashRef.current = null;
+                          }
+                        }}
                         className="border-emerald-300 focus:border-emerald-500"
                       />
                     </div>
@@ -2419,8 +3030,13 @@ export default function CreateOrderPage() {
 
       {/* ── Mobile / Tablet sticky bottom bar ── */}
       {!customerOverdueStatus?.isBlocked && (
-        <div className="lg:hidden fixed bottom-0 left-0 right-0 z-40 bg-white border-t shadow-lg px-4 py-3 safe-area-inset-bottom">
-          <div className="flex items-center gap-3 max-w-2xl mx-auto">
+        <div
+          className={cn(
+            "lg:hidden fixed bottom-0 left-0 right-0 z-40 border-t shadow-lg px-4 py-3 safe-area-inset-bottom transition-colors duration-500",
+            activeTheme ? cn(activeTheme.mobileBar, "backdrop-blur-sm") : "bg-white"
+          )}
+        >
+          <div className="flex items-center gap-2.5 max-w-2xl mx-auto">
             {/* Mini totals */}
             <div className="flex-1 min-w-0">
               <div className="flex items-baseline gap-1.5">
@@ -2428,17 +3044,43 @@ export default function CreateOrderPage() {
                 <span className="font-bold text-base text-primary truncate">
                   LKR {grandTotal.toLocaleString()}
                 </span>
+                {activeCategory && activeTheme && (
+                  <span className={cn("text-[10px] font-bold px-1.5 py-0.5 rounded border shrink-0", activeTheme.badgeSoft)}>
+                    {activeCategory.code}
+                  </span>
+                )}
               </div>
               <div className="flex flex-wrap gap-x-2 gap-y-0.5 text-xs text-muted-foreground">
                 <span>{items.length} item{items.length !== 1 ? "s" : ""}</span>
                 {extraDiscountAmount > 0 && (
                   <span>· Disc: LKR {extraDiscountAmount.toLocaleString()}</span>
                 )}
+                {cashDiscountAmount > 0 && (
+                  <span className="text-emerald-700 font-medium">· Cash {cashDiscPercVal}%</span>
+                )}
                 {returnItems.length > 0 && (
                   <span className="text-orange-600 font-medium">· Returns: {returnItems.length} item(s)</span>
                 )}
               </div>
             </div>
+
+            {/* Dynamic Category Cash quick toggle on mobile */}
+            {activeCategory && activeCashDiscountPercent > 0 && (
+              <button
+                type="button"
+                onClick={handleToggleCategoryCashDiscount}
+                className={cn(
+                  "h-9 px-2.5 rounded-md border text-[11px] font-semibold shrink-0 transition-colors",
+                  categoryCashDiscountActive
+                    ? "bg-emerald-600 text-white border-emerald-600"
+                    : "bg-white text-slate-800 border-slate-300"
+                )}
+              >
+                {categoryCashDiscountActive
+                  ? `${activeCashDiscountPercent}% ✓`
+                  : `${activeCashDiscountPercent}% Cash`}
+              </button>
+            )}
 
             {/* Extra discount quick input */}
             <div className="flex items-center gap-1.5 shrink-0">
@@ -2452,7 +3094,7 @@ export default function CreateOrderPage() {
                 placeholder="0"
                 value={extraDiscount}
                 onChange={(e) => setExtraDiscount(e.target.value)}
-                className="w-16 h-9 text-sm text-center"
+                className="w-16 h-9 text-sm text-center bg-white"
               />
             </div>
 

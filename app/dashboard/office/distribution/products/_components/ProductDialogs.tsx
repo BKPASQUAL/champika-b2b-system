@@ -23,6 +23,7 @@ import {
 import { Camera, Upload, X, Loader2, Plus, Save, Package, Tag, DollarSign, Boxes } from "lucide-react";
 import { Product, ProductFormData } from "../types";
 import { toast } from "sonner";
+import { doesProductMatchCategory, type BillDiscountCategory } from "@/lib/bill-categories";
 
 // Updated hook to support refreshing data
 const useSettings = (type: string) => {
@@ -71,6 +72,67 @@ export function ProductDialogs({
   const { data: families, refresh: refreshFamilies } = useSettings("family");
   const { data: specs, refresh: refreshSpecs } = useSettings("spec");
   const { data: packSizes } = useSettings("pack_size");
+
+  // Bill Discount Categories (for 1-by-1 optional assignment on edit)
+  const [billCategories, setBillCategories] = useState<BillDiscountCategory[]>([]);
+  const [savingBillCat, setSavingBillCat] = useState(false);
+
+  useEffect(() => {
+    if (!isAddDialogOpen) return;
+    fetch("/api/bill-categories")
+      .then((r) => r.json())
+      .then((d) => {
+        if (Array.isArray(d?.categories)) setBillCategories(d.categories);
+      })
+      .catch(() => null);
+  }, [isAddDialogOpen]);
+
+  const directBillCategory = selectedProduct
+    ? billCategories.find((c) => c.productIds.includes(selectedProduct.id)) || null
+    : null;
+
+  const matchedBillCategory = selectedProduct
+    ? directBillCategory ||
+      billCategories.find((c) =>
+        c.isActive &&
+        doesProductMatchCategory(
+          {
+            id: selectedProduct.id,
+            supplier: formData.supplier || selectedProduct.supplier,
+            category: formData.category || selectedProduct.category,
+          },
+          c
+        )
+      ) ||
+      null
+    : null;
+
+  const isMatchedViaRule = Boolean(matchedBillCategory && !directBillCategory);
+
+  const handleAssignBillCategory = async (val: string) => {
+    if (!selectedProduct?.id) return;
+    const categoryId = val === "none" ? null : val;
+    setSavingBillCat(true);
+    try {
+      const res = await fetch("/api/bill-categories", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          action: "assign-product",
+          productId: selectedProduct.id,
+          categoryId,
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || "Failed to update bill category");
+      if (Array.isArray(data.categories)) setBillCategories(data.categories);
+      toast.success(categoryId ? "Assigned to bill category" : "Removed from bill category");
+    } catch (err: any) {
+      toast.error(err?.message || "Update failed");
+    } finally {
+      setSavingBillCat(false);
+    }
+  };
 
   // Pack Size Logic
   const selectedPack = packSizes.find((p) => p.name === formData.unitOfMeasure);
@@ -841,6 +903,48 @@ export function ProductDialogs({
               ))}
             </div>
           </div>
+
+          {/* Optional: Bill Discount Category Assignment (1-by-1) */}
+          {selectedProduct?.id && billCategories.length > 0 && (
+            <div className="pt-3 border-t space-y-2">
+              <div className="flex items-center justify-between gap-2">
+                <Label className="text-xs font-semibold flex items-center gap-1.5 text-slate-800">
+                  <Tag className="w-3.5 h-3.5 text-sky-600" />
+                  Bill Discount Category (Optional)
+                </Label>
+                {isMatchedViaRule && matchedBillCategory && (
+                  <span className="text-[11px] font-semibold px-2 py-0.5 rounded-full bg-sky-100 text-sky-800 border border-sky-200">
+                    Auto-included in {matchedBillCategory.name}
+                  </span>
+                )}
+              </div>
+              <Select
+                value={directBillCategory?.id || "none"}
+                onValueChange={handleAssignBillCategory}
+                disabled={savingBillCat || isMatchedViaRule}
+              >
+                <SelectTrigger className="h-9 text-xs bg-white">
+                  <SelectValue placeholder="None (Standard Bill)" />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="none">None (Standard Bill)</SelectItem>
+                  {billCategories
+                    .filter((c) => c.isActive)
+                    .map((c) => (
+                      <SelectItem key={c.id} value={c.id}>
+                        {c.code} — {c.name}
+                        {c.cashDiscountPercent > 0 ? ` (Cash ${c.cashDiscountPercent}%)` : ""}
+                      </SelectItem>
+                    ))}
+                </SelectContent>
+              </Select>
+              <p className="text-[11px] text-muted-foreground">
+                {isMatchedViaRule
+                  ? "This product is already included via its supplier/category rule."
+                  : "Assign this product to one bill discount category (a product can only belong to one category)."}
+              </p>
+            </div>
+          )}
         </section>
         </div>
 
