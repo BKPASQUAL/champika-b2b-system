@@ -286,8 +286,9 @@ function DesktopDayPopover({
         <div className={`px-5 pt-4 pb-3 border-b ${isToday ? "bg-blue-50" : "bg-gray-50"}`}>
           <div className="flex items-center justify-between">
             <div className="flex items-center gap-3">
-              <div className={`w-10 h-10 rounded-full flex items-center justify-center text-lg font-bold ${isToday ? "bg-blue-600 text-white" : "bg-gray-200 text-gray-700"
-                }`}>
+              <div className={`w-10 h-10 rounded-full flex items-center justify-center text-lg font-bold ${
+                isToday ? "bg-blue-600 text-white" : "bg-gray-200 text-gray-700"
+              }`}>
                 {date.getDate()}
               </div>
               <div>
@@ -320,8 +321,9 @@ function DesktopDayPopover({
               <button
                 key={ev.id}
                 onClick={() => { onEventClick(ev); }}
-                className={`w-full text-left flex items-center gap-3 rounded-xl border px-4 py-3 transition-colors hover:shadow-sm ${isCustomer ? "border-blue-100 bg-blue-50 hover:bg-blue-100" : "border-orange-100 bg-orange-50 hover:bg-orange-100"
-                  }`}
+                className={`w-full text-left flex items-center gap-3 rounded-xl border px-4 py-3 transition-colors hover:shadow-sm ${
+                  isCustomer ? "border-blue-100 bg-blue-50 hover:bg-blue-100" : "border-orange-100 bg-orange-50 hover:bg-orange-100"
+                }`}
               >
                 <div className={`w-1 self-stretch rounded-full shrink-0 ${isCustomer ? "bg-blue-500" : "bg-orange-500"}`} />
                 <div className="flex-1 min-w-0">
@@ -392,8 +394,8 @@ function EventRow({
       onMouseMove={(ev) => onHover(event, ev.clientX, ev.clientY)}
       onMouseLeave={onHoverEnd}
       className={`w-full text-left flex items-center gap-3 rounded-xl border px-4 py-3 cursor-pointer active:scale-[0.99] transition-transform ${isCustomer
-        ? "border-blue-100 bg-blue-50 active:bg-blue-100"
-        : "border-orange-100 bg-orange-50 active:bg-orange-100"
+          ? "border-blue-100 bg-blue-50 active:bg-blue-100"
+          : "border-orange-100 bg-orange-50 active:bg-orange-100"
         }`}
     >
       <div className={`w-1 self-stretch rounded-full shrink-0 ${isCustomer ? "bg-blue-500" : "bg-orange-500"}`} />
@@ -571,14 +573,14 @@ function DayStrip({
 
             {/* Date number */}
             <span className={`w-8 h-8 sm:w-9 sm:h-9 flex items-center justify-center rounded-full text-sm sm:text-base font-bold transition-colors ${isSelected && isToday
-              ? "bg-blue-600 text-white"
-              : isSelected
-                ? "bg-gray-800 text-white"
-                : isToday
-                  ? "text-blue-600"
-                  : slHoliday
-                    ? "text-rose-600"
-                    : "text-gray-700"
+                ? "bg-blue-600 text-white"
+                : isSelected
+                  ? "bg-gray-800 text-white"
+                  : isToday
+                    ? "text-blue-600"
+                    : slHoliday
+                      ? "text-rose-600"
+                      : "text-gray-700"
               }`}>
               {d.getDate()}
             </span>
@@ -764,29 +766,31 @@ function MonthView({
             <div
               key={idx}
               title={slHoliday ? `${slHoliday.name} (${getHolidayTags(slHoliday).join(" / ")})` : undefined}
-              className={`relative min-h-14 sm:min-h-[96px] p-0.5 sm:p-1 flex flex-col gap-0.5 ${!inMonth
+              className={`relative min-h-14 sm:min-h-[96px] p-0.5 sm:p-1 flex flex-col gap-0.5 ${
+                !inMonth
                   ? "bg-gray-50"
                   : slHoliday
-                    ? slHoliday.isPoya
-                      ? "bg-amber-50/35"
-                      : slHoliday.isMercantile
-                        ? "bg-purple-50/35"
-                        : "bg-rose-50/30"
-                    : ""
-                }`}
+                  ? slHoliday.isPoya
+                    ? "bg-amber-50/35"
+                    : slHoliday.isMercantile
+                    ? "bg-purple-50/35"
+                    : "bg-rose-50/30"
+                  : ""
+              }`}
             >
               {/* Date number */}
               <div className="flex items-center justify-between px-0.5 mb-0.5">
                 <button
                   onClick={() => onDayClick(date)}
-                  className={`text-xs font-semibold w-5 h-5 sm:w-6 sm:h-6 flex items-center justify-center rounded-full ${isToday
+                  className={`text-xs font-semibold w-5 h-5 sm:w-6 sm:h-6 flex items-center justify-center rounded-full ${
+                    isToday
                       ? "bg-blue-600 text-white"
                       : inMonth
-                        ? slHoliday || date.getDay() === 0
-                          ? "text-rose-600"
-                          : "text-gray-700"
-                        : "text-gray-400"
-                    }`}
+                      ? slHoliday || date.getDay() === 0
+                        ? "text-rose-600"
+                        : "text-gray-700"
+                      : "text-gray-400"
+                  }`}
                 >
                   {date.getDate()}
                 </button>
