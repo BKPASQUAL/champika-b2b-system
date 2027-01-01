@@ -44,6 +44,7 @@ import {
   Scale,
   Wallet,
   Target,
+  MapPin,
 } from "lucide-react";
 
 export type UserRole = "admin" | "office" | "rep" | "delivery";
@@ -334,6 +335,11 @@ export const roleNavItems: Record<UserRole, NavSection[]> = {
           href: "/dashboard/admin/salaries-approval",
           icon: ClipboardCheck,
         },
+        {
+          name: "Rep Itineraries",
+          href: "/dashboard/admin/itinerary",
+          icon: MapPin,
+        },
       ],
     },
     {
@@ -518,6 +524,11 @@ export const roleNavItems: Record<UserRole, NavSection[]> = {
           name: "Bill Targets",
           href: "/dashboard/rep/ch-targets",
           icon: Target,
+        },
+        {
+          name: "My Itinerary",
+          href: "/dashboard/rep/itinerary",
+          icon: CalendarDays,
         },
         {
           name: "Sales Analytics",

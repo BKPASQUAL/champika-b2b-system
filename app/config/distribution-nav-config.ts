@@ -28,6 +28,7 @@ import {
   Boxes,
   FolderTree,
   Target,
+  MapPin,
 } from "lucide-react";
 
 interface DistNavItem {
@@ -255,6 +256,12 @@ export const distributionNavItems: DistNavSection[] = [
         href: "/dashboard/office/distribution/ch-targets",
         icon: Target,
         description: "Manage separate rep bill targets & collection analytics per category",
+      },
+      {
+        name: "Rep Itineraries",
+        href: "/dashboard/office/distribution/itinerary",
+        icon: MapPin,
+        description: "View daily rep route coverage & approve monthly rep itineraries",
       },
       {
         name: "Bill Discount Categories",

@@ -1054,16 +1054,16 @@ export default function CreateOrderPage() {
     : 0;
   const isAppliedFromCustomerHistory = Boolean(
     allItemsMatchCategory &&
-      customerUnlockedPercent > 0 &&
-      customerUnlockedPercent >= subtotalTierDiscount &&
-      activeTierDiscount === customerUnlockedPercent
+    customerUnlockedPercent > 0 &&
+    customerUnlockedPercent >= subtotalTierDiscount &&
+    activeTierDiscount === customerUnlockedPercent
   );
   const activeCashDiscountPercent = activeCategory?.cashDiscountPercent ?? 0;
   const categoryCashDiscountActive = Boolean(
     activeCategory &&
-      activeCashDiscountPercent > 0 &&
-      paymentMethod === "Cash & Discount" &&
-      parseFloat(cashDiscount) === activeCashDiscountPercent
+    activeCashDiscountPercent > 0 &&
+    paymentMethod === "Cash & Discount" &&
+    parseFloat(cashDiscount) === activeCashDiscountPercent
   );
 
   // Automatically manage active category tier discounts and clean up when mixed items are added
@@ -1363,9 +1363,9 @@ export default function CreateOrderPage() {
 
   // ── Submission overlay ─────────────────────────────────────────────────────
   const steps = [
-    { icon: ShoppingCart, label: "Validating order",   desc: "Checking items & customer details" },
-    { icon: FileText,     label: "Creating invoice",   desc: "Saving your order to the system"    },
-    { icon: BadgeCheck,   label: "Order confirmed!",   desc: "Everything is set — redirecting…"   },
+    { icon: ShoppingCart, label: "Validating order", desc: "Checking items & customer details" },
+    { icon: FileText, label: "Creating invoice", desc: "Saving your order to the system" },
+    { icon: BadgeCheck, label: "Order confirmed!", desc: "Everything is set — redirecting…" },
   ];
 
   if (submitting) {
@@ -1407,8 +1407,8 @@ export default function CreateOrderPage() {
             {steps.map((step, idx) => {
               const Icon = step.icon;
               const stepNum = idx + 1;
-              const isDone    = submitStep > stepNum;
-              const isActive  = submitStep === stepNum;
+              const isDone = submitStep > stepNum;
+              const isActive = submitStep === stepNum;
               const isPending = submitStep < stepNum;
 
               return (
@@ -1416,16 +1416,16 @@ export default function CreateOrderPage() {
                   key={idx}
                   className={cn(
                     "flex items-center gap-4 rounded-2xl px-5 py-4 transition-all duration-500",
-                    isActive  && "bg-primary/8 border border-primary/20 shadow-sm scale-[1.02]",
-                    isDone    && "bg-emerald-50 border border-emerald-100",
+                    isActive && "bg-primary/8 border border-primary/20 shadow-sm scale-[1.02]",
+                    isDone && "bg-emerald-50 border border-emerald-100",
                     isPending && "opacity-35"
                   )}
                 >
                   {/* Step icon / check */}
                   <div className={cn(
                     "flex h-9 w-9 shrink-0 items-center justify-center rounded-full transition-all duration-500",
-                    isActive  && "bg-primary text-white",
-                    isDone    && "bg-emerald-500 text-white",
+                    isActive && "bg-primary text-white",
+                    isDone && "bg-emerald-500 text-white",
                     isPending && "bg-muted text-muted-foreground"
                   )}>
                     {isDone
@@ -1438,8 +1438,8 @@ export default function CreateOrderPage() {
                   <div className="flex-1 min-w-0">
                     <p className={cn(
                       "text-sm font-semibold leading-tight",
-                      isActive  && "text-primary",
-                      isDone    && "text-emerald-700",
+                      isActive && "text-primary",
+                      isDone && "text-emerald-700",
                       isPending && "text-muted-foreground"
                     )}>
                       {step.label}
@@ -1447,7 +1447,7 @@ export default function CreateOrderPage() {
                     {(isActive || isDone) && (
                       <p className={cn(
                         "text-xs mt-0.5",
-                        isDone   && "text-emerald-600",
+                        isDone && "text-emerald-600",
                         isActive && "text-muted-foreground"
                       )}>
                         {step.desc}
@@ -1476,8 +1476,10 @@ export default function CreateOrderPage() {
           <div className="w-full h-1.5 rounded-full bg-muted overflow-hidden">
             <div
               className="h-full rounded-full bg-primary transition-all duration-700 ease-out"
-              style={{ width: submitStep === 0 ? "0%" : submitStep === 1 ? "33%" : submitStep === 2 ? "66%" : "100%",
-                       backgroundColor: submitStep === 3 ? "rgb(16 185 129)" : undefined }}
+              style={{
+                width: submitStep === 0 ? "0%" : submitStep === 1 ? "33%" : submitStep === 2 ? "66%" : "100%",
+                backgroundColor: submitStep === 3 ? "rgb(16 185 129)" : undefined
+              }}
             />
           </div>
         </div>
@@ -1645,16 +1647,16 @@ export default function CreateOrderPage() {
                       ? `Customer unlocked ${customerUnlockedPercent}% ${activeCategory.code} discount (always applies on ${activeCategory.code} bills)`
                       : `${activeCategory.code}-only bill active${activeCategory.tier1Min > 0 && activeCategory.tier1Percent > 0 ? ` · ${(activeCategory.tier1Min / 1000).toFixed(0)}k+ gets ${activeCategory.tier1Percent}%` : ""}${activeCategory.tier2Min > 0 && activeCategory.tier2Percent > 0 ? `, ${(activeCategory.tier2Min / 1000).toFixed(0)}k+ gets ${activeCategory.tier2Percent}%` : ""}${activeCashDiscountPercent > 0 ? `, Cash ${activeCashDiscountPercent}%` : ""}`
                     : activeCategory.tier2Min > 0 && activeTierDiscount === activeCategory.tier2Percent && activeTierDiscount > 0
-                    ? isAppliedFromCustomerHistory && subtotal < activeCategory.tier2Min
-                      ? `${activeTierDiscount}% ${activeCategory.code} discount applied (Unlocked from customer's prior ${(activeCategory.tier2Min / 1000).toFixed(0)}k+ bill)`
-                      : `${activeTierDiscount}% ${activeCategory.code} bill discount applied (Subtotal LKR ${subtotal.toLocaleString()})`
-                    : activeCategory.tier1Min > 0 && activeTierDiscount === activeCategory.tier1Percent && activeTierDiscount > 0
-                    ? isAppliedFromCustomerHistory && subtotal < activeCategory.tier1Min
-                      ? `${activeTierDiscount}% ${activeCategory.code} discount applied (Unlocked from customer's prior ${(activeCategory.tier1Min / 1000).toFixed(0)}k+ bill)${activeCategory.tier2Min > 0 && activeCategory.tier2Percent > 0 ? ` · Reach ${(activeCategory.tier2Min / 1000).toFixed(0)}k+ for ${activeCategory.tier2Percent}%` : ""}`
-                      : `${activeTierDiscount}% ${activeCategory.code} bill discount applied${activeCategory.tier2Min > 0 && activeCategory.tier2Percent > 0 ? ` · Add LKR ${(activeCategory.tier2Min - subtotal).toLocaleString()} more for ${activeCategory.tier2Percent}%` : ""}`
-                    : activeCategory.tier1Min > 0 && activeCategory.tier1Percent > 0
-                    ? `${activeCategory.code} bill active · Add LKR ${(activeCategory.tier1Min - subtotal).toLocaleString()} more for ${activeCategory.tier1Percent}% discount`
-                    : `${activeCategory.name} active${activeCashDiscountPercent > 0 ? ` · ${activeCashDiscountPercent}% Cash Discount available` : ""}`}
+                      ? isAppliedFromCustomerHistory && subtotal < activeCategory.tier2Min
+                        ? `${activeTierDiscount}% ${activeCategory.code} discount applied (Unlocked from customer's prior ${(activeCategory.tier2Min / 1000).toFixed(0)}k+ bill)`
+                        : `${activeTierDiscount}% ${activeCategory.code} bill discount applied (Subtotal LKR ${subtotal.toLocaleString()})`
+                      : activeCategory.tier1Min > 0 && activeTierDiscount === activeCategory.tier1Percent && activeTierDiscount > 0
+                        ? isAppliedFromCustomerHistory && subtotal < activeCategory.tier1Min
+                          ? `${activeTierDiscount}% ${activeCategory.code} discount applied (Unlocked from customer's prior ${(activeCategory.tier1Min / 1000).toFixed(0)}k+ bill)${activeCategory.tier2Min > 0 && activeCategory.tier2Percent > 0 ? ` · Reach ${(activeCategory.tier2Min / 1000).toFixed(0)}k+ for ${activeCategory.tier2Percent}%` : ""}`
+                          : `${activeTierDiscount}% ${activeCategory.code} bill discount applied${activeCategory.tier2Min > 0 && activeCategory.tier2Percent > 0 ? ` · Add LKR ${(activeCategory.tier2Min - subtotal).toLocaleString()} more for ${activeCategory.tier2Percent}%` : ""}`
+                        : activeCategory.tier1Min > 0 && activeCategory.tier1Percent > 0
+                          ? `${activeCategory.code} bill active · Add LKR ${(activeCategory.tier1Min - subtotal).toLocaleString()} more for ${activeCategory.tier1Percent}% discount`
+                          : `${activeCategory.name} active${activeCashDiscountPercent > 0 ? ` · ${activeCashDiscountPercent}% Cash Discount available` : ""}`}
                 </p>
               </div>
             </div>
@@ -1908,936 +1910,936 @@ export default function CreateOrderPage() {
             <>
               {/* 2. Add Products */}
               <div ref={addProductCardRef} className="scroll-mt-4 w-full">
-            <Card className={cn("w-full min-w-0 overflow-hidden transition-all duration-500", editingItemId ? "border-blue-500 border-2" : activeTheme?.cardClass || "")}>
-              <CardHeader className="pb-1 sm:pb-2">
-                <CardTitle className="text-base sm:text-lg">
-                  {editingItemId ? "Edit Item" : "Add Products"}
-                </CardTitle>
-                <CardDescription className="text-xs sm:text-sm">
-                  {editingItemId
-                    ? "Update item details, then click Update Item"
-                    : outOfStockOverride
-                    ? "All items available — including out-of-stock products"
-                    : "Search and add products to the order"}
-                </CardDescription>
-              </CardHeader>
-            <CardContent className="space-y-3 sm:space-y-4">
+                <Card className={cn("w-full min-w-0 overflow-hidden transition-all duration-500", editingItemId ? "border-blue-500 border-2" : activeTheme?.cardClass || "")}>
+                  <CardHeader className="pb-1 sm:pb-2">
+                    <CardTitle className="text-base sm:text-lg">
+                      {editingItemId ? "Edit Item" : "Add Products"}
+                    </CardTitle>
+                    <CardDescription className="text-xs sm:text-sm">
+                      {editingItemId
+                        ? "Update item details, then click Update Item"
+                        : outOfStockOverride
+                          ? "All items available — including out-of-stock products"
+                          : "Search and add products to the order"}
+                    </CardDescription>
+                  </CardHeader>
+                  <CardContent className="space-y-3 sm:space-y-4">
 
-              {/* Product search */}
-              <div className="space-y-2">
-                <Label className="text-xs sm:text-sm">Product</Label>
+                    {/* Product search */}
+                    <div className="space-y-2">
+                      <Label className="text-xs sm:text-sm">Product</Label>
 
-                {/* Supplier & Bill Category Filter Buttons Row (single clean row) */}
-                {(combinedSuppliers.length > 0 || availableBillCategories.length > 0) && (
-                  lockedCategory ? (
-                    <div className="flex items-center justify-between gap-2 pb-2 border-b border-slate-100">
-                      <span className={cn("inline-flex items-center gap-1.5 text-xs font-semibold border px-3 py-1 rounded-full", activeTheme?.badgeSoft)}>
-                        {lockedCategory.name} Filter Active
-                      </span>
-                      <Button
-                        type="button"
-                        variant="ghost"
-                        size="sm"
-                        onClick={() => setLockedCategoryId(null)}
-                        className="h-7 text-xs text-slate-700 hover:text-slate-900 hover:bg-slate-100"
-                      >
-                        Show All Products
-                      </Button>
-                    </div>
-                  ) : (
-                  <div className={cn("flex flex-row flex-nowrap items-center overflow-x-auto gap-2 pb-2 border-b border-slate-100 [&::-webkit-scrollbar]:hidden [-ms-overflow-style:none] [scrollbar-width:none]", editingItemId && "opacity-50 pointer-events-none")}>
-                    <Button
-                      type="button"
-                      variant={supplierFilter === "all" && !lockedCategoryId ? "default" : "outline"}
-                      size="sm"
-                      onClick={() => {
-                        setSupplierFilter("all");
-                        setLockedCategoryId(null);
-                      }}
-                      disabled={editingItemId !== null}
-                      className={cn(
-                        "h-8 text-xs font-semibold rounded-full shrink-0 transition-all duration-200",
-                        supplierFilter === "all" && !lockedCategoryId
-                          ? "bg-slate-900 text-white shadow-sm hover:bg-slate-800"
-                          : "border-gray-200 text-gray-700 bg-white hover:bg-gray-50"
-                      )}
-                    >
-                      🌐 All Products
-                    </Button>
-                    {!getAgencySupplierKeyword(userBusinessId) &&
-                      availableBillCategories.map((cat) => {
-                        const cTheme = CATEGORY_COLOR_THEME[cat.color] || CATEGORY_COLOR_THEME.sky;
-                        const canEnable =
-                          items.length === 0 || items.every((it) => doesProductMatchCategory(it, cat));
-                        return (
-                          <Button
-                            key={cat.id}
-                            type="button"
-                            variant="outline"
-                            size="sm"
-                            disabled={editingItemId !== null || !canEnable}
-                            onClick={() => handleToggleCategoryMode(cat)}
-                            className={cn(
-                              "h-8 text-xs font-semibold rounded-full shrink-0 transition-all duration-200",
-                              !canEnable
-                                ? "bg-slate-100 text-slate-400 border-slate-200 cursor-not-allowed"
-                                : cn("bg-white", cTheme.badgeSoft)
-                            )}
-                          >
-                            {cat.name}
-                          </Button>
-                        );
-                      })}
-                    {combinedSuppliers
-                      .filter((sup) => {
-                        const clean = getSupplierCleanName(sup.name).toLowerCase();
-                        return !availableBillCategories.some(
-                          (c) => c.code.toLowerCase() === clean || c.name.toLowerCase() === clean
-                        );
-                      })
-                      .map((sup) => {
-                      const styles = getSupplierColorStyles(sup.name);
-                      const isSelected = supplierFilter === sup.name;
-                      return (
-                        <Button
-                          key={sup.id || sup.name}
-                          type="button"
-                          variant={isSelected ? "default" : "outline"}
-                          size="sm"
-                          onClick={() => setSupplierFilter(sup.name)}
-                          disabled={editingItemId !== null}
-                          className={cn(
-                            "h-8 text-xs font-semibold rounded-full shrink-0 transition-all duration-200",
-                            isSelected ? styles.bgActive : cn("bg-white", styles.borderInactive)
-                          )}
-                        >
-                          {styles.dot} {getSupplierCleanName(sup.name)}
-                        </Button>
-                      );
-                    })}
-                  </div>
-                  )
-                )}
-
-                <Popover
-                  open={productOpen}
-                  onOpenChange={(open) => {
-                    if (editingItemId) return;
-                    setProductOpen(open);
-                    if (!open) setProductSearch("");
-                    if (open && typeof window !== "undefined" && window.innerWidth < 1024) {
-                      addProductCardRef.current?.scrollIntoView({
-                        behavior: "smooth",
-                        block: "start",
-                      });
-                    }
-                  }}
-                >
-                  <PopoverTrigger asChild>
-                    <Button
-                      variant="outline"
-                      role="combobox"
-                      aria-expanded={productOpen}
-                      disabled={editingItemId !== null}
-                      className="w-full justify-between text-sm"
-                    >
-                      <span className="truncate">
-                        {currentItem.productId
-                          ? products.find((p) => p.id === currentItem.productId)?.name
-                          : "Select Product"}
-                      </span>
-                      <ChevronsUpDown className="ml-2 h-4 w-4 shrink-0 opacity-50" />
-                    </Button>
-                  </PopoverTrigger>
-                  <PopoverContent
-                    className="w-[var(--radix-popover-trigger-width)] p-0"
-                    align="start"
-                  >
-                    <Command shouldFilter={false}>
-                      <CommandInput
-                        placeholder="Search product by name or SKU..."
-                        value={productSearch}
-                        onValueChange={setProductSearch}
-                      />
-                      <CommandList>
-                        {visibleProducts.length === 0 ? (
-                          <div className="py-6 text-center text-sm text-muted-foreground">
-                            {filteredAvailableProducts.length === 0
-                              ? "No products found for this supplier"
-                              : "No matching product found."}
+                      {/* Supplier & Bill Category Filter Buttons Row (single clean row) */}
+                      {(combinedSuppliers.length > 0 || availableBillCategories.length > 0) && (
+                        lockedCategory ? (
+                          <div className="flex items-center justify-between gap-2 pb-2 border-b border-slate-100">
+                            <span className={cn("inline-flex items-center gap-1.5 text-xs font-semibold border px-3 py-1 rounded-full", activeTheme?.badgeSoft)}>
+                              {lockedCategory.name} Filter Active
+                            </span>
+                            <Button
+                              type="button"
+                              variant="ghost"
+                              size="sm"
+                              onClick={() => setLockedCategoryId(null)}
+                              className="h-7 text-xs text-slate-700 hover:text-slate-900 hover:bg-slate-100"
+                            >
+                              Show All Products
+                            </Button>
                           </div>
                         ) : (
-                        <CommandGroup>
-                          {visibleProducts.map((product) => {
-                            const styles = product.supplier ? getSupplierColorStyles(product.supplier) : null;
-                            const matchedBillCat = availableBillCategories.find((c) =>
-                              doesProductMatchCategory(product, c)
-                            );
-                            const matchedBillTheme = matchedBillCat
-                              ? CATEGORY_COLOR_THEME[matchedBillCat.color] || CATEGORY_COLOR_THEME.sky
-                              : null;
-                            return (
-                              <CommandItem
-                                key={product.id}
-                                value={product.id}
-                                onSelect={() => {
-                                  handleProductSelect(product.id);
-                                  setProductSearch("");
-                                }}
-                                className={cn(
-                                  "flex items-center px-3 py-2 cursor-pointer transition-colors duration-150",
-                                  product.supplier && cn("border-l-4", styles?.borderLeft)
-                                )}
-                              >
-                                <Check
-                                  className={cn(
-                                    "mr-2 h-4 w-4 shrink-0",
-                                    currentItem.productId === product.id
-                                      ? "opacity-100"
-                                      : "opacity-0"
-                                  )}
-                                />
-                                <div className="flex-1 min-w-0">
-                                  <div className="flex items-center justify-between gap-2">
-                                    <span className="font-semibold text-slate-900 truncate">
-                                      {product.name}
-                                    </span>
-                                    <div className="flex items-center gap-1 shrink-0">
-                                      {matchedBillCat && matchedBillTheme && (
-                                        <span className={cn(
-                                          "text-[9px] font-bold px-1.5 py-0.5 rounded-full border",
-                                          matchedBillTheme.badgeSoft
-                                        )}>
-                                          {matchedBillCat.code}
-                                        </span>
-                                      )}
-                                      {product.supplier && (
-                                        <span className={cn(
-                                          "text-[9px] font-bold px-2 py-0.5 rounded-full border",
-                                          styles?.badge
-                                        )}>
-                                          {getSupplierCleanName(product.supplier)}
-                                        </span>
-                                      )}
-                                    </div>
-                                  </div>
-                                  <div className="text-xs text-muted-foreground flex flex-wrap gap-x-2 gap-y-0.5 mt-0.5 font-sans">
-                                    <span className="font-mono">{product.sku}</span>
-                                    <span>•</span>
-                                    <span>Stock: <strong className={cn(product.stock_quantity === 0 ? "text-red-500 font-bold" : "text-slate-700")}>{product.stock_quantity}</strong></span>
-                                    <span>•</span>
-                                    <span>LKR {product.selling_price.toLocaleString()}</span>
-                                  </div>
-                                </div>
-                              </CommandItem>
-                            );
-                          })}
-                          {filteredAvailableProducts.length > visibleProducts.length && (
-                            <div className="px-3 py-2 text-center text-[11px] text-muted-foreground border-t">
-                              Showing {visibleProducts.length} of {filteredAvailableProducts.length} products — type to search
-                            </div>
-                          )}
-                        </CommandGroup>
-                        )}
-                      </CommandList>
-                    </Command>
-                  </PopoverContent>
-                </Popover>
-              </div>
-
-              {/* Qty / Free / Unit / Stock — 2 cols on mobile, 4 on md+ */}
-              <div className="grid grid-cols-2 md:grid-cols-4 gap-3 sm:gap-4">
-                <div className="space-y-2">
-                  <Label className="text-xs sm:text-sm">Quantity</Label>
-                  <Input
-                    ref={qtyInputRef}
-                    type="number"
-                    min="1"
-                    placeholder="Qty"
-                    value={currentItem.quantity}
-                    onChange={(e) =>
-                      setCurrentItem({ ...currentItem, quantity: e.target.value })
-                    }
-                    onKeyDown={handleKeyDown}
-                    className="text-sm"
-                  />
-                </div>
-                <div className="space-y-2">
-                  <Label className="text-xs sm:text-sm">Free Qty</Label>
-                  <Input
-                    type="number"
-                    min="0"
-                    placeholder="0"
-                    value={currentItem.freeQuantity}
-                    onChange={(e) =>
-                      setCurrentItem({ ...currentItem, freeQuantity: e.target.value })
-                    }
-                    onKeyDown={handleKeyDown}
-                    className="text-sm"
-                  />
-                </div>
-                <div className="space-y-2">
-                  <Label className="text-xs sm:text-sm">Unit</Label>
-                  <Input
-                    value={currentItem.unit || "-"}
-                    disabled
-                    className="bg-muted text-sm"
-                  />
-                </div>
-                <div className="space-y-2">
-                  <Label className="text-xs sm:text-sm">Stock</Label>
-                  <Input
-                    value={currentItem.productId ? currentItem.stockAvailable : "-"}
-                    disabled
-                    className={cn(
-                      "text-sm",
-                      !outOfStockOverride &&
-                      currentItem.stockAvailable > 0 &&
-                      currentItem.stockAvailable < 10
-                        ? "text-destructive font-bold bg-muted"
-                        : "bg-muted"
-                    )}
-                  />
-                </div>
-              </div>
-
-              {/* MRP / Unit Price / Discount / Total — 2 cols on mobile, 4 on md+ */}
-              <div className="grid grid-cols-2 md:grid-cols-5 gap-3 sm:gap-4">
-                <div className="space-y-2">
-                  <Label className="text-xs sm:text-sm">MRP</Label>
-                  <Input
-                    type="number"
-                    value={currentItem.mrp || ""}
-                    onChange={(e) =>
-                      setCurrentItem({ ...currentItem, mrp: Number(e.target.value) })
-                    }
-                    onKeyDown={handleKeyDown}
-                    placeholder="0.00"
-                    className="text-sm"
-                  />
-                </div>
-                <div className="space-y-2">
-                  <Label className="text-xs sm:text-sm">MRP Disc %</Label>
-                  <MrpDiscountInput
-                    mrp={currentItem.mrp}
-                    unitPrice={currentItem.unitPrice}
-                    onUnitPriceChange={(price) => setCurrentItem((prev) => ({ ...prev, unitPrice: price }))}
-                    onKeyDown={handleKeyDown}
-                  />
-                </div>
-                <div className="space-y-2">
-                  <Label className="text-xs sm:text-sm">Unit Price</Label>
-                  <Input
-                    type="number"
-                    value={currentItem.unitPrice || ""}
-                    onChange={(e) =>
-                      setCurrentItem({ ...currentItem, unitPrice: Number(e.target.value) })
-                    }
-                    onKeyDown={handleKeyDown}
-                    placeholder="0.00"
-                    className="text-sm"
-                  />
-                </div>
-                <div className="space-y-2">
-                  <Label className="text-xs sm:text-sm">Disc %</Label>
-                  <Input
-                    type="number"
-                    min="0"
-                    max="100"
-                    placeholder="0"
-                    value={currentItem.discountPercent}
-                    onChange={(e) =>
-                      setCurrentItem({ ...currentItem, discountPercent: e.target.value })
-                    }
-                    onKeyDown={handleKeyDown}
-                    className="text-sm"
-                  />
-                </div>
-                <div className="space-y-2">
-                  <Label className="text-xs sm:text-sm">Total</Label>
-                  <Input
-                    value={currentTotal.toFixed(2)}
-                    disabled
-                    className="font-bold bg-muted text-sm"
-                  />
-                </div>
-              </div>
-
-              <div className="flex gap-2">
-                {editingItemId && (
-                  <Button
-                    type="button"
-                    variant="outline"
-                    onClick={handleCancelEdit}
-                  >
-                    Cancel
-                  </Button>
-                )}
-                <Button
-                  onClick={handleAddItem}
-                  className="flex-1 bg-blue-600 hover:bg-blue-700"
-                  disabled={!currentItem.productId}
-                >
-                  {editingItemId ? (
-                    <>
-                      <Save className="w-4 h-4 mr-2" />
-                      Update Item
-                    </>
-                  ) : (
-                    <>
-                      <Plus className="w-4 h-4 mr-2" />
-                      Add to Order
-                    </>
-                  )}
-                </Button>
-              </div>
-            </CardContent>
-          </Card>
-        </div>
-
-
-
-          {/* 3. Order Items */}
-          <Card className={cn("w-full min-w-0 overflow-hidden transition-all duration-500", activeTheme?.cardClass)}>
-            <CardHeader className="pb-1 sm:pb-2">
-              <CardTitle className="text-base sm:text-lg">Order Items</CardTitle>
-              <CardDescription className="text-xs sm:text-sm">
-                {items.length} item(s) added
-              </CardDescription>
-            </CardHeader>
-            <CardContent className="p-0 sm:p-6 sm:pt-0">
-
-              {/* ── Mobile card list (hidden on sm+) ── */}
-              <div className="sm:hidden divide-y">
-                {items.length === 0 ? (
-                  <div className="flex flex-col items-center justify-center py-10 text-muted-foreground">
-                    <Package className="w-8 h-8 mb-2 opacity-40" />
-                    <p className="text-sm">No items added yet</p>
-                  </div>
-                ) : (
-                  items.map((item, idx) => {
-                    const styles = item.supplier ? getSupplierColorStyles(item.supplier) : null;
-                    return (
-                      <div key={item.id} className={cn("flex items-start gap-3 px-4 py-3", item.supplier && cn("border-l-4", styles?.borderLeft))}>
-                        <span className="text-xs text-muted-foreground pt-0.5 w-5 shrink-0">
-                          {idx + 1}
-                        </span>
-                        <div className="flex-1 min-w-0 space-y-1">
-                          <div className="flex items-center gap-1.5 flex-wrap">
-                            <p className="font-medium text-sm leading-tight truncate">
-                              {item.productName}
-                            </p>
-                            {item.supplier && (
-                              <span className={cn(
-                                "text-[8px] font-bold px-1.5 py-0.5 rounded border uppercase tracking-wider",
-                                styles?.badge
-                              )}>
-                                {getSupplierCleanName(item.supplier)}
-                              </span>
-                            )}
-                          </div>
-                          <p className="text-xs text-muted-foreground">{item.sku}</p>
-                          <div className="flex flex-wrap gap-x-3 gap-y-0.5 text-xs text-muted-foreground">
-                            <span>Qty: <span className="text-foreground font-medium">{item.quantity} {item.unit}</span></span>
-                            {item.freeQuantity > 0 && (
-                              <span>Free: <span className="text-foreground font-medium">{item.freeQuantity}</span></span>
-                            )}
-                            <span>Price: <span className="text-foreground font-medium">LKR {item.unitPrice.toLocaleString()}</span></span>
-                            {item.discountPercent > 0 && (
-                              <span>Disc: <span className="text-foreground font-medium">{item.discountPercent}%</span></span>
-                            )}
-                          </div>
-                        </div>
-                        <div className="flex flex-col items-end gap-1 shrink-0">
-                          <span className="font-bold text-sm">
-                            LKR {item.total.toLocaleString()}
-                          </span>
-                          <div className="flex gap-1">
+                          <div className={cn("flex flex-row flex-nowrap items-center overflow-x-auto gap-2 pb-2 border-b border-slate-100 [&::-webkit-scrollbar]:hidden [-ms-overflow-style:none] [scrollbar-width:none]", editingItemId && "opacity-50 pointer-events-none")}>
                             <Button
-                              variant="ghost"
-                              size="icon"
-                              className="h-7 w-7"
+                              type="button"
+                              variant={supplierFilter === "all" && !lockedCategoryId ? "default" : "outline"}
+                              size="sm"
+                              onClick={() => {
+                                setSupplierFilter("all");
+                                setLockedCategoryId(null);
+                              }}
                               disabled={editingItemId !== null}
-                              onClick={() => handleEditItem(item)}
+                              className={cn(
+                                "h-8 text-xs font-semibold rounded-full shrink-0 transition-all duration-200",
+                                supplierFilter === "all" && !lockedCategoryId
+                                  ? "bg-slate-900 text-white shadow-sm hover:bg-slate-800"
+                                  : "border-gray-200 text-gray-700 bg-white hover:bg-gray-50"
+                              )}
                             >
-                              <Pencil className="w-3.5 h-3.5 text-blue-500" />
+                              🌐 All Products
                             </Button>
-                            <Button
-                              variant="ghost"
-                              size="icon"
-                              className="h-7 w-7"
-                              disabled={editingItemId !== null}
-                              onClick={() => handleRemoveItem(item.id)}
-                            >
-                              <Trash2 className="w-3.5 h-3.5 text-destructive" />
-                            </Button>
+                            {!getAgencySupplierKeyword(userBusinessId) &&
+                              availableBillCategories.map((cat) => {
+                                const cTheme = CATEGORY_COLOR_THEME[cat.color] || CATEGORY_COLOR_THEME.sky;
+                                const canEnable =
+                                  items.length === 0 || items.every((it) => doesProductMatchCategory(it, cat));
+                                return (
+                                  <Button
+                                    key={cat.id}
+                                    type="button"
+                                    variant="outline"
+                                    size="sm"
+                                    disabled={editingItemId !== null || !canEnable}
+                                    onClick={() => handleToggleCategoryMode(cat)}
+                                    className={cn(
+                                      "h-8 text-xs font-semibold rounded-full shrink-0 transition-all duration-200",
+                                      !canEnable
+                                        ? "bg-slate-100 text-slate-400 border-slate-200 cursor-not-allowed"
+                                        : cn("bg-white", cTheme.badgeSoft)
+                                    )}
+                                  >
+                                    {cat.name}
+                                  </Button>
+                                );
+                              })}
+                            {combinedSuppliers
+                              .filter((sup) => {
+                                const clean = getSupplierCleanName(sup.name).toLowerCase();
+                                return !availableBillCategories.some(
+                                  (c) => c.code.toLowerCase() === clean || c.name.toLowerCase() === clean
+                                );
+                              })
+                              .map((sup) => {
+                                const styles = getSupplierColorStyles(sup.name);
+                                const isSelected = supplierFilter === sup.name;
+                                return (
+                                  <Button
+                                    key={sup.id || sup.name}
+                                    type="button"
+                                    variant={isSelected ? "default" : "outline"}
+                                    size="sm"
+                                    onClick={() => setSupplierFilter(sup.name)}
+                                    disabled={editingItemId !== null}
+                                    className={cn(
+                                      "h-8 text-xs font-semibold rounded-full shrink-0 transition-all duration-200",
+                                      isSelected ? styles.bgActive : cn("bg-white", styles.borderInactive)
+                                    )}
+                                  >
+                                    {styles.dot} {getSupplierCleanName(sup.name)}
+                                  </Button>
+                                );
+                              })}
                           </div>
-                        </div>
-                      </div>
-                    );
-                  })
-                )}
-              </div>
+                        )
+                      )}
 
-              {/* ── Desktop table (hidden on mobile) ── */}
-              <div className="hidden sm:block border rounded-md overflow-x-auto">
-                <Table>
-                  <TableHeader>
-                    <TableRow>
-                      <TableHead className="w-10">#</TableHead>
-                      <TableHead>Product</TableHead>
-                      <TableHead className="text-center w-20">Qty</TableHead>
-                      <TableHead className="text-center w-16">Free</TableHead>
-                      <TableHead className="text-right w-24">Unit Price</TableHead>
-                      <TableHead className="text-center w-16">Disc%</TableHead>
-                      <TableHead className="text-right w-28">Total</TableHead>
-                      <TableHead className="w-10"></TableHead>
-                    </TableRow>
-                  </TableHeader>
-                  <TableBody>
-                    {items.length === 0 ? (
-                      <TableRow>
-                        <TableCell
-                          colSpan={8}
-                          className="text-center text-muted-foreground py-8"
+                      <Popover
+                        open={productOpen}
+                        onOpenChange={(open) => {
+                          if (editingItemId) return;
+                          setProductOpen(open);
+                          if (!open) setProductSearch("");
+                          if (open && typeof window !== "undefined" && window.innerWidth < 1024) {
+                            addProductCardRef.current?.scrollIntoView({
+                              behavior: "smooth",
+                              block: "start",
+                            });
+                          }
+                        }}
+                      >
+                        <PopoverTrigger asChild>
+                          <Button
+                            variant="outline"
+                            role="combobox"
+                            aria-expanded={productOpen}
+                            disabled={editingItemId !== null}
+                            className="w-full justify-between text-sm"
+                          >
+                            <span className="truncate">
+                              {currentItem.productId
+                                ? products.find((p) => p.id === currentItem.productId)?.name
+                                : "Select Product"}
+                            </span>
+                            <ChevronsUpDown className="ml-2 h-4 w-4 shrink-0 opacity-50" />
+                          </Button>
+                        </PopoverTrigger>
+                        <PopoverContent
+                          className="w-[var(--radix-popover-trigger-width)] p-0"
+                          align="start"
                         >
-                          <Package className="w-8 h-8 mx-auto mb-2 opacity-50" />
-                          No items added yet
-                        </TableCell>
-                      </TableRow>
+                          <Command shouldFilter={false}>
+                            <CommandInput
+                              placeholder="Search product by name or SKU..."
+                              value={productSearch}
+                              onValueChange={setProductSearch}
+                            />
+                            <CommandList>
+                              {visibleProducts.length === 0 ? (
+                                <div className="py-6 text-center text-sm text-muted-foreground">
+                                  {filteredAvailableProducts.length === 0
+                                    ? "No products found for this supplier"
+                                    : "No matching product found."}
+                                </div>
+                              ) : (
+                                <CommandGroup>
+                                  {visibleProducts.map((product) => {
+                                    const styles = product.supplier ? getSupplierColorStyles(product.supplier) : null;
+                                    const matchedBillCat = availableBillCategories.find((c) =>
+                                      doesProductMatchCategory(product, c)
+                                    );
+                                    const matchedBillTheme = matchedBillCat
+                                      ? CATEGORY_COLOR_THEME[matchedBillCat.color] || CATEGORY_COLOR_THEME.sky
+                                      : null;
+                                    return (
+                                      <CommandItem
+                                        key={product.id}
+                                        value={product.id}
+                                        onSelect={() => {
+                                          handleProductSelect(product.id);
+                                          setProductSearch("");
+                                        }}
+                                        className={cn(
+                                          "flex items-center px-3 py-2 cursor-pointer transition-colors duration-150",
+                                          product.supplier && cn("border-l-4", styles?.borderLeft)
+                                        )}
+                                      >
+                                        <Check
+                                          className={cn(
+                                            "mr-2 h-4 w-4 shrink-0",
+                                            currentItem.productId === product.id
+                                              ? "opacity-100"
+                                              : "opacity-0"
+                                          )}
+                                        />
+                                        <div className="flex-1 min-w-0">
+                                          <div className="flex items-center justify-between gap-2">
+                                            <span className="font-semibold text-slate-900 truncate">
+                                              {product.name}
+                                            </span>
+                                            <div className="flex items-center gap-1 shrink-0">
+                                              {matchedBillCat && matchedBillTheme && (
+                                                <span className={cn(
+                                                  "text-[9px] font-bold px-1.5 py-0.5 rounded-full border",
+                                                  matchedBillTheme.badgeSoft
+                                                )}>
+                                                  {matchedBillCat.code}
+                                                </span>
+                                              )}
+                                              {product.supplier && (
+                                                <span className={cn(
+                                                  "text-[9px] font-bold px-2 py-0.5 rounded-full border",
+                                                  styles?.badge
+                                                )}>
+                                                  {getSupplierCleanName(product.supplier)}
+                                                </span>
+                                              )}
+                                            </div>
+                                          </div>
+                                          <div className="text-xs text-muted-foreground flex flex-wrap gap-x-2 gap-y-0.5 mt-0.5 font-sans">
+                                            <span className="font-mono">{product.sku}</span>
+                                            <span>•</span>
+                                            <span>Stock: <strong className={cn(product.stock_quantity === 0 ? "text-red-500 font-bold" : "text-slate-700")}>{product.stock_quantity}</strong></span>
+                                            <span>•</span>
+                                            <span>LKR {product.selling_price.toLocaleString()}</span>
+                                          </div>
+                                        </div>
+                                      </CommandItem>
+                                    );
+                                  })}
+                                  {filteredAvailableProducts.length > visibleProducts.length && (
+                                    <div className="px-3 py-2 text-center text-[11px] text-muted-foreground border-t">
+                                      Showing {visibleProducts.length} of {filteredAvailableProducts.length} products — type to search
+                                    </div>
+                                  )}
+                                </CommandGroup>
+                              )}
+                            </CommandList>
+                          </Command>
+                        </PopoverContent>
+                      </Popover>
+                    </div>
+
+                    {/* Qty / Free / Unit / Stock — 2 cols on mobile, 4 on md+ */}
+                    <div className="grid grid-cols-2 md:grid-cols-4 gap-3 sm:gap-4">
+                      <div className="space-y-2">
+                        <Label className="text-xs sm:text-sm">Quantity</Label>
+                        <Input
+                          ref={qtyInputRef}
+                          type="number"
+                          min="1"
+                          placeholder="Qty"
+                          value={currentItem.quantity}
+                          onChange={(e) =>
+                            setCurrentItem({ ...currentItem, quantity: e.target.value })
+                          }
+                          onKeyDown={handleKeyDown}
+                          className="text-sm"
+                        />
+                      </div>
+                      <div className="space-y-2">
+                        <Label className="text-xs sm:text-sm">Free Qty</Label>
+                        <Input
+                          type="number"
+                          min="0"
+                          placeholder="0"
+                          value={currentItem.freeQuantity}
+                          onChange={(e) =>
+                            setCurrentItem({ ...currentItem, freeQuantity: e.target.value })
+                          }
+                          onKeyDown={handleKeyDown}
+                          className="text-sm"
+                        />
+                      </div>
+                      <div className="space-y-2">
+                        <Label className="text-xs sm:text-sm">Unit</Label>
+                        <Input
+                          value={currentItem.unit || "-"}
+                          disabled
+                          className="bg-muted text-sm"
+                        />
+                      </div>
+                      <div className="space-y-2">
+                        <Label className="text-xs sm:text-sm">Stock</Label>
+                        <Input
+                          value={currentItem.productId ? currentItem.stockAvailable : "-"}
+                          disabled
+                          className={cn(
+                            "text-sm",
+                            !outOfStockOverride &&
+                              currentItem.stockAvailable > 0 &&
+                              currentItem.stockAvailable < 10
+                              ? "text-destructive font-bold bg-muted"
+                              : "bg-muted"
+                          )}
+                        />
+                      </div>
+                    </div>
+
+                    {/* MRP / Unit Price / Discount / Total — 2 cols on mobile, 4 on md+ */}
+                    <div className="grid grid-cols-2 md:grid-cols-5 gap-3 sm:gap-4">
+                      <div className="space-y-2">
+                        <Label className="text-xs sm:text-sm">MRP</Label>
+                        <Input
+                          type="number"
+                          value={currentItem.mrp || ""}
+                          onChange={(e) =>
+                            setCurrentItem({ ...currentItem, mrp: Number(e.target.value) })
+                          }
+                          onKeyDown={handleKeyDown}
+                          placeholder="0.00"
+                          className="text-sm"
+                        />
+                      </div>
+                      <div className="space-y-2">
+                        <Label className="text-xs sm:text-sm">MRP Disc %</Label>
+                        <MrpDiscountInput
+                          mrp={currentItem.mrp}
+                          unitPrice={currentItem.unitPrice}
+                          onUnitPriceChange={(price) => setCurrentItem((prev) => ({ ...prev, unitPrice: price }))}
+                          onKeyDown={handleKeyDown}
+                        />
+                      </div>
+                      <div className="space-y-2">
+                        <Label className="text-xs sm:text-sm">Unit Price</Label>
+                        <Input
+                          type="number"
+                          value={currentItem.unitPrice || ""}
+                          onChange={(e) =>
+                            setCurrentItem({ ...currentItem, unitPrice: Number(e.target.value) })
+                          }
+                          onKeyDown={handleKeyDown}
+                          placeholder="0.00"
+                          className="text-sm"
+                        />
+                      </div>
+                      <div className="space-y-2">
+                        <Label className="text-xs sm:text-sm">Disc %</Label>
+                        <Input
+                          type="number"
+                          min="0"
+                          max="100"
+                          placeholder="0"
+                          value={currentItem.discountPercent}
+                          onChange={(e) =>
+                            setCurrentItem({ ...currentItem, discountPercent: e.target.value })
+                          }
+                          onKeyDown={handleKeyDown}
+                          className="text-sm"
+                        />
+                      </div>
+                      <div className="space-y-2">
+                        <Label className="text-xs sm:text-sm">Total</Label>
+                        <Input
+                          value={currentTotal.toFixed(2)}
+                          disabled
+                          className="font-bold bg-muted text-sm"
+                        />
+                      </div>
+                    </div>
+
+                    <div className="flex gap-2">
+                      {editingItemId && (
+                        <Button
+                          type="button"
+                          variant="outline"
+                          onClick={handleCancelEdit}
+                        >
+                          Cancel
+                        </Button>
+                      )}
+                      <Button
+                        onClick={handleAddItem}
+                        className="flex-1 bg-blue-600 hover:bg-blue-700"
+                        disabled={!currentItem.productId}
+                      >
+                        {editingItemId ? (
+                          <>
+                            <Save className="w-4 h-4 mr-2" />
+                            Update Item
+                          </>
+                        ) : (
+                          <>
+                            <Plus className="w-4 h-4 mr-2" />
+                            Add to Order
+                          </>
+                        )}
+                      </Button>
+                    </div>
+                  </CardContent>
+                </Card>
+              </div>
+
+
+
+              {/* 3. Order Items */}
+              <Card className={cn("w-full min-w-0 overflow-hidden transition-all duration-500", activeTheme?.cardClass)}>
+                <CardHeader className="pb-1 sm:pb-2">
+                  <CardTitle className="text-base sm:text-lg">Order Items</CardTitle>
+                  <CardDescription className="text-xs sm:text-sm">
+                    {items.length} item(s) added
+                  </CardDescription>
+                </CardHeader>
+                <CardContent className="p-0 sm:p-6 sm:pt-0">
+
+                  {/* ── Mobile card list (hidden on sm+) ── */}
+                  <div className="sm:hidden divide-y">
+                    {items.length === 0 ? (
+                      <div className="flex flex-col items-center justify-center py-10 text-muted-foreground">
+                        <Package className="w-8 h-8 mb-2 opacity-40" />
+                        <p className="text-sm">No items added yet</p>
+                      </div>
                     ) : (
                       items.map((item, idx) => {
                         const styles = item.supplier ? getSupplierColorStyles(item.supplier) : null;
                         return (
-                          <TableRow key={item.id} className={cn(item.supplier && cn("border-l-4", styles?.borderLeft), editingItemId === item.id && "bg-blue-50/50")}>
-                            <TableCell className="text-muted-foreground">{idx + 1}</TableCell>
-                            <TableCell>
-                              <div className="flex items-center flex-wrap gap-1.5">
-                                <span className="font-medium text-slate-900">{item.productName}</span>
+                          <div key={item.id} className={cn("flex items-start gap-3 px-4 py-3", item.supplier && cn("border-l-4", styles?.borderLeft))}>
+                            <span className="text-xs text-muted-foreground pt-0.5 w-5 shrink-0">
+                              {idx + 1}
+                            </span>
+                            <div className="flex-1 min-w-0 space-y-1">
+                              <div className="flex items-center gap-1.5 flex-wrap">
+                                <p className="font-medium text-sm leading-tight truncate">
+                                  {item.productName}
+                                </p>
                                 {item.supplier && (
                                   <span className={cn(
-                                    "text-[9px] font-bold px-2 py-0.5 rounded-full border",
+                                    "text-[8px] font-bold px-1.5 py-0.5 rounded border uppercase tracking-wider",
                                     styles?.badge
                                   )}>
                                     {getSupplierCleanName(item.supplier)}
                                   </span>
                                 )}
                               </div>
-                              <div className="text-xs text-muted-foreground">{item.sku}</div>
-                            </TableCell>
-                            <TableCell className="text-center">
-                              {item.quantity} {item.unit}
-                            </TableCell>
-                            <TableCell className="text-center">
-                              {item.freeQuantity || "-"}
-                            </TableCell>
-                            <TableCell className="text-right">
-                              {item.unitPrice.toLocaleString()}
-                            </TableCell>
-                            <TableCell className="text-center">
-                              {item.discountPercent > 0
-                                ? `${item.discountPercent}%`
-                                : "-"}
-                            </TableCell>
-                            <TableCell className="text-right font-bold">
-                              {item.total.toLocaleString()}
-                            </TableCell>
-                            <TableCell>
-                              <div className="flex items-center gap-1 justify-end">
+                              <p className="text-xs text-muted-foreground">{item.sku}</p>
+                              <div className="flex flex-wrap gap-x-3 gap-y-0.5 text-xs text-muted-foreground">
+                                <span>Qty: <span className="text-foreground font-medium">{item.quantity} {item.unit}</span></span>
+                                {item.freeQuantity > 0 && (
+                                  <span>Free: <span className="text-foreground font-medium">{item.freeQuantity}</span></span>
+                                )}
+                                <span>Price: <span className="text-foreground font-medium">LKR {item.unitPrice.toLocaleString()}</span></span>
+                                {item.discountPercent > 0 && (
+                                  <span>Disc: <span className="text-foreground font-medium">{item.discountPercent}%</span></span>
+                                )}
+                              </div>
+                            </div>
+                            <div className="flex flex-col items-end gap-1 shrink-0">
+                              <span className="font-bold text-sm">
+                                LKR {item.total.toLocaleString()}
+                              </span>
+                              <div className="flex gap-1">
                                 <Button
                                   variant="ghost"
                                   size="icon"
+                                  className="h-7 w-7"
                                   disabled={editingItemId !== null}
                                   onClick={() => handleEditItem(item)}
                                 >
-                                  <Pencil className="w-4 h-4 text-blue-500" />
+                                  <Pencil className="w-3.5 h-3.5 text-blue-500" />
                                 </Button>
                                 <Button
                                   variant="ghost"
                                   size="icon"
+                                  className="h-7 w-7"
                                   disabled={editingItemId !== null}
                                   onClick={() => handleRemoveItem(item.id)}
                                 >
-                                  <Trash2 className="w-4 h-4 text-destructive" />
+                                  <Trash2 className="w-3.5 h-3.5 text-destructive" />
                                 </Button>
                               </div>
-                            </TableCell>
-                          </TableRow>
+                            </div>
+                          </div>
                         );
                       })
                     )}
-                  </TableBody>
-                </Table>
-              </div>
-            </CardContent>
-          </Card>
-
-          {/* Customer Returns Section */}
-          <Card className={cn("w-full min-w-0 overflow-hidden transition-all border-orange-200 bg-white shadow-xs rounded-xl", editingReturnId ? "border-orange-500 border-2" : "")}>
-            <CardHeader className="pb-3 border-b border-orange-100 bg-orange-50/30">
-              <CardTitle className="text-base flex items-center gap-1.5 text-orange-950 font-bold">
-                <Undo2 className="w-5 h-5 text-orange-600" />
-                {editingReturnId ? "Edit Return Item" : "Add Customer Returns"}
-              </CardTitle>
-              <CardDescription className="text-xs text-orange-600/90 font-medium">
-                Select items being returned by the customer for exchange or refund
-              </CardDescription>
-            </CardHeader>
-            <CardContent className="p-4 sm:p-6 space-y-4">
-              {/* Return Product — all products (exchange returns don't need a bill) */}
-              <div className="space-y-1.5">
-                <Label className="text-xs sm:text-sm font-bold text-slate-800">
-                  Return Product *
-                </Label>
-                <Popover
-                  open={returnProductOpen}
-                  onOpenChange={(open) => {
-                    setReturnProductOpen(open);
-                    if (!open) setReturnProductSearch("");
-                  }}
-                >
-                  <PopoverTrigger asChild>
-                    <Button
-                      variant="outline"
-                      role="combobox"
-                      aria-expanded={returnProductOpen}
-                      className="w-full justify-between bg-white text-left font-normal h-10 text-sm border-orange-200/80 hover:bg-orange-50/40"
-                      disabled={!customerId}
-                    >
-                      <span className="truncate">
-                        {currentReturnItem.productId
-                          ? returnProducts.find((p) => p.id === currentReturnItem.productId)?.name ||
-                            products.find((p) => p.id === currentReturnItem.productId)?.name ||
-                            (currentReturnItem as any).name
-                          : customerId
-                          ? "Select Product to Exchange"
-                          : "Select a customer first"}
-                      </span>
-                      <ChevronsUpDown className="ml-2 h-4 w-4 shrink-0 opacity-50 text-orange-500" />
-                    </Button>
-                  </PopoverTrigger>
-                  <PopoverContent
-                    className="w-(--radix-popover-trigger-width) min-w-[340px] p-0"
-                    align="start"
-                  >
-                    <Command shouldFilter={false}>
-                      <CommandInput
-                        placeholder="Search product name or SKU..."
-                        value={returnProductSearch}
-                        onValueChange={setReturnProductSearch}
-                      />
-                      <CommandList>
-                        {visibleReturnProducts.length === 0 ? (
-                          <div className="py-6 text-center text-sm text-muted-foreground">
-                            No product found.
-                          </div>
-                        ) : (
-                        <CommandGroup className="max-h-72 overflow-y-auto">
-                          {visibleReturnProducts.map((p) => (
-                            <CommandItem
-                              key={p.id}
-                              value={p.id}
-                              onSelect={() => {
-                                const lastPrice = customerPurchasedProducts.find(
-                                  (cp: any) => cp.productId === p.id
-                                )?.unitPrice;
-                                handleReturnProductSelect(p.id, undefined, lastPrice ?? p.selling_price, {
-                                  sku: p.sku,
-                                  unitOfMeasure: p.unit_of_measure,
-                                  category: p.supplier,
-                                  invoiceNo: "",
-                                });
-                                setReturnProductSearch("");
-                              }}
-                            >
-                              <Check
-                                className={cn(
-                                  "mr-2 h-4 w-4 shrink-0 text-orange-600",
-                                  currentReturnItem.productId === p.id ? "opacity-100" : "opacity-0"
-                                )}
-                              />
-                              <div className="flex flex-col flex-1 truncate">
-                                <div className="flex items-center justify-between">
-                                  <span className="font-semibold text-xs sm:text-sm text-slate-900 truncate">
-                                    {p.name}
-                                  </span>
-                                  <span className="text-xs font-mono font-bold text-emerald-700 ml-2">
-                                    LKR {Number(p.selling_price || 0).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
-                                  </span>
-                                </div>
-                                <span className="font-mono text-[10px] sm:text-xs text-muted-foreground">{p.sku}</span>
-                              </div>
-                            </CommandItem>
-                          ))}
-                          {returnProducts.length > visibleReturnProducts.length && (
-                            <div className="px-3 py-2 text-center text-[11px] text-muted-foreground border-t">
-                              Showing {visibleReturnProducts.length} of {returnProducts.length} products — type to search
-                            </div>
-                          )}
-                        </CommandGroup>
-                        )}
-                      </CommandList>
-                    </Command>
-                  </PopoverContent>
-                </Popover>
-              </div>
-
-              {/* Return Type, Quantity, Value (LKR), Total Return */}
-              <div className="grid grid-cols-1 sm:grid-cols-4 gap-3">
-                {/* Return Type */}
-                <div className="space-y-1.5">
-                  <Label className="text-xs font-bold text-slate-800">Return Type</Label>
-                  <Select
-                    value={currentReturnItem.returnType}
-                    onValueChange={(val: "Good" | "Damage" | "Exchange") =>
-                      setCurrentReturnItem({ ...currentReturnItem, returnType: val })
-                    }
-                    disabled={!currentReturnItem.productId}
-                  >
-                    <SelectTrigger className="w-full h-10 text-xs border-orange-200/80 bg-white">
-                      <SelectValue placeholder="Return Type" />
-                    </SelectTrigger>
-                    <SelectContent>
-                      <SelectItem value="Exchange">Exchange Return</SelectItem>
-                    </SelectContent>
-                  </Select>
-                </div>
-
-                {/* Quantity */}
-                <div className="space-y-1.5">
-                  <Label className="text-xs font-bold text-slate-800">Quantity</Label>
-                  <Input
-                    ref={returnQtyInputRef}
-                    type="number"
-                    min="0.001"
-                    placeholder="Qty"
-                    value={currentReturnItem.quantity}
-                    onChange={(e) =>
-                      setCurrentReturnItem({ ...currentReturnItem, quantity: e.target.value })
-                    }
-                    disabled={!currentReturnItem.productId}
-                    className="h-10 text-xs border-orange-200/80 bg-white"
-                  />
-                </div>
-
-                {/* Return Price / Value */}
-                <div className="space-y-1.5">
-                  <Label className="text-xs font-bold text-slate-800">Value (LKR)</Label>
-                  <Input
-                    type="number"
-                    placeholder="Price"
-                    value={currentReturnItem.price || ""}
-                    onChange={(e) =>
-                      setCurrentReturnItem({ ...currentReturnItem, price: Number(e.target.value) })
-                    }
-                    disabled={!currentReturnItem.productId}
-                    className="h-10 text-xs border-orange-200/80 bg-white"
-                  />
-                </div>
-
-                {/* Total Value Preview */}
-                <div className="space-y-1.5">
-                  <Label className="text-xs font-bold text-slate-800">Total Return</Label>
-                  <Input
-                    readOnly
-                    value={((parseFloat(currentReturnItem.quantity) || 0) * currentReturnItem.price).toFixed(2)}
-                    className="h-10 text-xs border-orange-200/80 bg-slate-50 font-bold text-slate-900"
-                  />
-                </div>
-              </div>
-
-              <div className="flex gap-2 pt-1">
-                {editingReturnId && (
-                  <Button
-                    type="button"
-                    variant="outline"
-                    onClick={handleCancelReturnEdit}
-                    className="border-orange-200 text-orange-700 hover:bg-orange-50 h-10 px-4"
-                  >
-                    Cancel
-                  </Button>
-                )}
-                <Button
-                  onClick={handleAddReturnItem}
-                  className="w-full bg-[#f97316] hover:bg-[#ea580c] text-white font-semibold h-10 rounded-lg flex items-center justify-center gap-2 text-sm shadow-xs transition-colors"
-                  disabled={!currentReturnItem.productId}
-                >
-                  {editingReturnId ? (
-                    <>
-                      <Save className="w-4 h-4 mr-2" /> Update Return
-                    </>
-                  ) : (
-                    <>
-                      <Plus className="w-4 h-4 mr-2" /> Add Return Item
-                    </>
-                  )}
-                </Button>
-              </div>
-            </CardContent>
-          </Card>
-
-          {/* 3.5 Returned Items Table */}
-          <Card className="w-full min-w-0 overflow-hidden border-orange-200 bg-orange-50/5">
-            <CardHeader className="pb-1 sm:pb-2">
-              <CardTitle className="text-base sm:text-lg font-bold text-orange-800 flex items-center gap-2">
-                <Undo2 className="w-5 h-5 text-orange-600" />
-                Customer Returned Goods
-              </CardTitle>
-              <CardDescription className="text-xs sm:text-sm text-orange-600/80">
-                {returnItems.length} item(s) being returned/exchanged
-              </CardDescription>
-            </CardHeader>
-            <CardContent className="p-0 sm:p-6 sm:pt-0">
-
-              {/* Mobile returns card list */}
-              <div className="sm:hidden divide-y divide-orange-100">
-                {returnItems.length === 0 ? (
-                  <div className="flex flex-col items-center justify-center py-8 text-muted-foreground">
-                    <Undo2 className="w-8 h-8 mb-2 opacity-30 text-orange-400" />
-                    <p className="text-sm">No returned items added yet</p>
                   </div>
-                ) : (
-                  returnItems.map((item, idx) => (
-                    <div key={item.id} className="flex items-start gap-3 px-4 py-3 bg-white">
-                      <span className="text-xs text-muted-foreground pt-0.5 w-5 shrink-0">
-                        {idx + 1}
-                      </span>
-                      <div className="flex-1 min-w-0 space-y-1">
-                        <div className="flex items-center gap-1.5 flex-wrap">
-                          <p className="font-medium text-sm leading-tight truncate">
-                            {item.productName}
-                          </p>
-                          <span className={cn(
-                            "text-[8px] font-bold px-1.5 py-0.5 rounded border uppercase tracking-wider",
-                            item.returnType === "Good"
-                              ? "bg-green-50 text-green-700 border-green-200"
-                              : item.returnType === "Exchange"
-                              ? "bg-blue-50 text-blue-700 border-blue-200"
-                              : "bg-red-50 text-red-700 border-red-200"
-                          )}>
-                            {item.returnType} Return
-                          </span>
-                        </div>
-                        <p className="text-xs text-muted-foreground">{item.sku}</p>
-                        <div className="flex flex-wrap gap-x-3 gap-y-0.5 text-xs text-muted-foreground">
-                          <span>Qty: <span className="text-foreground font-medium">{item.quantity} {item.unit}</span></span>
-                          <span>Price: <span className="text-foreground font-medium">LKR {item.price.toLocaleString()}</span></span>
-                        </div>
-                      </div>
-                      <div className="flex flex-col items-end gap-1 shrink-0">
-                        <span className="font-bold text-sm text-orange-600">
-                          LKR {item.totalValue.toLocaleString()}
-                        </span>
-                        <div className="flex gap-1">
-                          <Button
-                            variant="ghost"
-                            size="icon"
-                            className="h-7 w-7 text-orange-600 hover:bg-orange-50"
-                            disabled={editingReturnId !== null}
-                            onClick={() => handleEditReturnItem(item)}
-                          >
-                            <Pencil className="w-3.5 h-3.5" />
-                          </Button>
-                          <Button
-                            variant="ghost"
-                            size="icon"
-                            className="h-7 w-7 hover:bg-red-50 text-red-600"
-                            disabled={editingReturnId !== null}
-                            onClick={() => handleRemoveReturnItem(item.id)}
-                          >
-                            <Trash2 className="w-3.5 h-3.5" />
-                          </Button>
-                        </div>
-                      </div>
-                    </div>
-                  ))
-                )}
-              </div>
 
-              {/* Desktop returns table */}
-              <div className="hidden sm:block border border-orange-100 rounded-md overflow-x-auto bg-white">
-                <Table>
-                  <TableHeader className="bg-orange-50/50">
-                    <TableRow>
-                      <TableHead className="w-10">#</TableHead>
-                      <TableHead>Product</TableHead>
-                      <TableHead className="text-center w-28">Return Type</TableHead>
-                      <TableHead className="text-center w-24">Qty</TableHead>
-                      <TableHead className="text-right w-32">Return Value</TableHead>
-                      <TableHead className="text-right w-32">Total Worth</TableHead>
-                      <TableHead className="w-10"></TableHead>
-                    </TableRow>
-                  </TableHeader>
-                  <TableBody>
-                    {returnItems.length === 0 ? (
-                      <TableRow>
-                        <TableCell
-                          colSpan={7}
-                          className="text-center text-muted-foreground py-8"
+                  {/* ── Desktop table (hidden on mobile) ── */}
+                  <div className="hidden sm:block border rounded-md overflow-x-auto">
+                    <Table>
+                      <TableHeader>
+                        <TableRow>
+                          <TableHead className="w-10">#</TableHead>
+                          <TableHead>Product</TableHead>
+                          <TableHead className="text-center w-20">Qty</TableHead>
+                          <TableHead className="text-center w-16">Free</TableHead>
+                          <TableHead className="text-right w-24">Unit Price</TableHead>
+                          <TableHead className="text-center w-16">Disc%</TableHead>
+                          <TableHead className="text-right w-28">Total</TableHead>
+                          <TableHead className="w-10"></TableHead>
+                        </TableRow>
+                      </TableHeader>
+                      <TableBody>
+                        {items.length === 0 ? (
+                          <TableRow>
+                            <TableCell
+                              colSpan={8}
+                              className="text-center text-muted-foreground py-8"
+                            >
+                              <Package className="w-8 h-8 mx-auto mb-2 opacity-50" />
+                              No items added yet
+                            </TableCell>
+                          </TableRow>
+                        ) : (
+                          items.map((item, idx) => {
+                            const styles = item.supplier ? getSupplierColorStyles(item.supplier) : null;
+                            return (
+                              <TableRow key={item.id} className={cn(item.supplier && cn("border-l-4", styles?.borderLeft), editingItemId === item.id && "bg-blue-50/50")}>
+                                <TableCell className="text-muted-foreground">{idx + 1}</TableCell>
+                                <TableCell>
+                                  <div className="flex items-center flex-wrap gap-1.5">
+                                    <span className="font-medium text-slate-900">{item.productName}</span>
+                                    {item.supplier && (
+                                      <span className={cn(
+                                        "text-[9px] font-bold px-2 py-0.5 rounded-full border",
+                                        styles?.badge
+                                      )}>
+                                        {getSupplierCleanName(item.supplier)}
+                                      </span>
+                                    )}
+                                  </div>
+                                  <div className="text-xs text-muted-foreground">{item.sku}</div>
+                                </TableCell>
+                                <TableCell className="text-center">
+                                  {item.quantity} {item.unit}
+                                </TableCell>
+                                <TableCell className="text-center">
+                                  {item.freeQuantity || "-"}
+                                </TableCell>
+                                <TableCell className="text-right">
+                                  {item.unitPrice.toLocaleString()}
+                                </TableCell>
+                                <TableCell className="text-center">
+                                  {item.discountPercent > 0
+                                    ? `${item.discountPercent}%`
+                                    : "-"}
+                                </TableCell>
+                                <TableCell className="text-right font-bold">
+                                  {item.total.toLocaleString()}
+                                </TableCell>
+                                <TableCell>
+                                  <div className="flex items-center gap-1 justify-end">
+                                    <Button
+                                      variant="ghost"
+                                      size="icon"
+                                      disabled={editingItemId !== null}
+                                      onClick={() => handleEditItem(item)}
+                                    >
+                                      <Pencil className="w-4 h-4 text-blue-500" />
+                                    </Button>
+                                    <Button
+                                      variant="ghost"
+                                      size="icon"
+                                      disabled={editingItemId !== null}
+                                      onClick={() => handleRemoveItem(item.id)}
+                                    >
+                                      <Trash2 className="w-4 h-4 text-destructive" />
+                                    </Button>
+                                  </div>
+                                </TableCell>
+                              </TableRow>
+                            );
+                          })
+                        )}
+                      </TableBody>
+                    </Table>
+                  </div>
+                </CardContent>
+              </Card>
+
+              {/* Customer Returns Section */}
+              <Card className={cn("w-full min-w-0 overflow-hidden transition-all border-orange-200 bg-white shadow-xs rounded-xl", editingReturnId ? "border-orange-500 border-2" : "")}>
+                <CardHeader className="pb-3 border-b border-orange-100 bg-orange-50/30">
+                  <CardTitle className="text-base flex items-center gap-1.5 text-orange-950 font-bold">
+                    <Undo2 className="w-5 h-5 text-orange-600" />
+                    {editingReturnId ? "Edit Return Item" : "Add Customer Returns"}
+                  </CardTitle>
+                  <CardDescription className="text-xs text-orange-600/90 font-medium">
+                    Select items being returned by the customer for exchange or refund
+                  </CardDescription>
+                </CardHeader>
+                <CardContent className="p-4 sm:p-6 space-y-4">
+                  {/* Return Product — all products (exchange returns don't need a bill) */}
+                  <div className="space-y-1.5">
+                    <Label className="text-xs sm:text-sm font-bold text-slate-800">
+                      Return Product *
+                    </Label>
+                    <Popover
+                      open={returnProductOpen}
+                      onOpenChange={(open) => {
+                        setReturnProductOpen(open);
+                        if (!open) setReturnProductSearch("");
+                      }}
+                    >
+                      <PopoverTrigger asChild>
+                        <Button
+                          variant="outline"
+                          role="combobox"
+                          aria-expanded={returnProductOpen}
+                          className="w-full justify-between bg-white text-left font-normal h-10 text-sm border-orange-200/80 hover:bg-orange-50/40"
+                          disabled={!customerId}
                         >
-                          <Undo2 className="w-8 h-8 mx-auto mb-2 opacity-30 text-orange-400" />
-                          No returned items added yet
-                        </TableCell>
-                      </TableRow>
+                          <span className="truncate">
+                            {currentReturnItem.productId
+                              ? returnProducts.find((p) => p.id === currentReturnItem.productId)?.name ||
+                              products.find((p) => p.id === currentReturnItem.productId)?.name ||
+                              (currentReturnItem as any).name
+                              : customerId
+                                ? "Select Product to Exchange"
+                                : "Select a customer first"}
+                          </span>
+                          <ChevronsUpDown className="ml-2 h-4 w-4 shrink-0 opacity-50 text-orange-500" />
+                        </Button>
+                      </PopoverTrigger>
+                      <PopoverContent
+                        className="w-(--radix-popover-trigger-width) min-w-[340px] p-0"
+                        align="start"
+                      >
+                        <Command shouldFilter={false}>
+                          <CommandInput
+                            placeholder="Search product name or SKU..."
+                            value={returnProductSearch}
+                            onValueChange={setReturnProductSearch}
+                          />
+                          <CommandList>
+                            {visibleReturnProducts.length === 0 ? (
+                              <div className="py-6 text-center text-sm text-muted-foreground">
+                                No product found.
+                              </div>
+                            ) : (
+                              <CommandGroup className="max-h-72 overflow-y-auto">
+                                {visibleReturnProducts.map((p) => (
+                                  <CommandItem
+                                    key={p.id}
+                                    value={p.id}
+                                    onSelect={() => {
+                                      const lastPrice = customerPurchasedProducts.find(
+                                        (cp: any) => cp.productId === p.id
+                                      )?.unitPrice;
+                                      handleReturnProductSelect(p.id, undefined, lastPrice ?? p.selling_price, {
+                                        sku: p.sku,
+                                        unitOfMeasure: p.unit_of_measure,
+                                        category: p.supplier,
+                                        invoiceNo: "",
+                                      });
+                                      setReturnProductSearch("");
+                                    }}
+                                  >
+                                    <Check
+                                      className={cn(
+                                        "mr-2 h-4 w-4 shrink-0 text-orange-600",
+                                        currentReturnItem.productId === p.id ? "opacity-100" : "opacity-0"
+                                      )}
+                                    />
+                                    <div className="flex flex-col flex-1 truncate">
+                                      <div className="flex items-center justify-between">
+                                        <span className="font-semibold text-xs sm:text-sm text-slate-900 truncate">
+                                          {p.name}
+                                        </span>
+                                        <span className="text-xs font-mono font-bold text-emerald-700 ml-2">
+                                          LKR {Number(p.selling_price || 0).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                                        </span>
+                                      </div>
+                                      <span className="font-mono text-[10px] sm:text-xs text-muted-foreground">{p.sku}</span>
+                                    </div>
+                                  </CommandItem>
+                                ))}
+                                {returnProducts.length > visibleReturnProducts.length && (
+                                  <div className="px-3 py-2 text-center text-[11px] text-muted-foreground border-t">
+                                    Showing {visibleReturnProducts.length} of {returnProducts.length} products — type to search
+                                  </div>
+                                )}
+                              </CommandGroup>
+                            )}
+                          </CommandList>
+                        </Command>
+                      </PopoverContent>
+                    </Popover>
+                  </div>
+
+                  {/* Return Type, Quantity, Value (LKR), Total Return */}
+                  <div className="grid grid-cols-1 sm:grid-cols-4 gap-3">
+                    {/* Return Type */}
+                    <div className="space-y-1.5">
+                      <Label className="text-xs font-bold text-slate-800">Return Type</Label>
+                      <Select
+                        value={currentReturnItem.returnType}
+                        onValueChange={(val: "Good" | "Damage" | "Exchange") =>
+                          setCurrentReturnItem({ ...currentReturnItem, returnType: val })
+                        }
+                        disabled={!currentReturnItem.productId}
+                      >
+                        <SelectTrigger className="w-full h-10 text-xs border-orange-200/80 bg-white">
+                          <SelectValue placeholder="Return Type" />
+                        </SelectTrigger>
+                        <SelectContent>
+                          <SelectItem value="Exchange">Exchange Return</SelectItem>
+                        </SelectContent>
+                      </Select>
+                    </div>
+
+                    {/* Quantity */}
+                    <div className="space-y-1.5">
+                      <Label className="text-xs font-bold text-slate-800">Quantity</Label>
+                      <Input
+                        ref={returnQtyInputRef}
+                        type="number"
+                        min="0.001"
+                        placeholder="Qty"
+                        value={currentReturnItem.quantity}
+                        onChange={(e) =>
+                          setCurrentReturnItem({ ...currentReturnItem, quantity: e.target.value })
+                        }
+                        disabled={!currentReturnItem.productId}
+                        className="h-10 text-xs border-orange-200/80 bg-white"
+                      />
+                    </div>
+
+                    {/* Return Price / Value */}
+                    <div className="space-y-1.5">
+                      <Label className="text-xs font-bold text-slate-800">Value (LKR)</Label>
+                      <Input
+                        type="number"
+                        placeholder="Price"
+                        value={currentReturnItem.price || ""}
+                        onChange={(e) =>
+                          setCurrentReturnItem({ ...currentReturnItem, price: Number(e.target.value) })
+                        }
+                        disabled={!currentReturnItem.productId}
+                        className="h-10 text-xs border-orange-200/80 bg-white"
+                      />
+                    </div>
+
+                    {/* Total Value Preview */}
+                    <div className="space-y-1.5">
+                      <Label className="text-xs font-bold text-slate-800">Total Return</Label>
+                      <Input
+                        readOnly
+                        value={((parseFloat(currentReturnItem.quantity) || 0) * currentReturnItem.price).toFixed(2)}
+                        className="h-10 text-xs border-orange-200/80 bg-slate-50 font-bold text-slate-900"
+                      />
+                    </div>
+                  </div>
+
+                  <div className="flex gap-2 pt-1">
+                    {editingReturnId && (
+                      <Button
+                        type="button"
+                        variant="outline"
+                        onClick={handleCancelReturnEdit}
+                        className="border-orange-200 text-orange-700 hover:bg-orange-50 h-10 px-4"
+                      >
+                        Cancel
+                      </Button>
+                    )}
+                    <Button
+                      onClick={handleAddReturnItem}
+                      className="w-full bg-[#f97316] hover:bg-[#ea580c] text-white font-semibold h-10 rounded-lg flex items-center justify-center gap-2 text-sm shadow-xs transition-colors"
+                      disabled={!currentReturnItem.productId}
+                    >
+                      {editingReturnId ? (
+                        <>
+                          <Save className="w-4 h-4 mr-2" /> Update Return
+                        </>
+                      ) : (
+                        <>
+                          <Plus className="w-4 h-4 mr-2" /> Add Return Item
+                        </>
+                      )}
+                    </Button>
+                  </div>
+                </CardContent>
+              </Card>
+
+              {/* 3.5 Returned Items Table */}
+              <Card className="w-full min-w-0 overflow-hidden border-orange-200 bg-orange-50/5">
+                <CardHeader className="pb-1 sm:pb-2">
+                  <CardTitle className="text-base sm:text-lg font-bold text-orange-800 flex items-center gap-2">
+                    <Undo2 className="w-5 h-5 text-orange-600" />
+                    Customer Returned Goods
+                  </CardTitle>
+                  <CardDescription className="text-xs sm:text-sm text-orange-600/80">
+                    {returnItems.length} item(s) being returned/exchanged
+                  </CardDescription>
+                </CardHeader>
+                <CardContent className="p-0 sm:p-6 sm:pt-0">
+
+                  {/* Mobile returns card list */}
+                  <div className="sm:hidden divide-y divide-orange-100">
+                    {returnItems.length === 0 ? (
+                      <div className="flex flex-col items-center justify-center py-8 text-muted-foreground">
+                        <Undo2 className="w-8 h-8 mb-2 opacity-30 text-orange-400" />
+                        <p className="text-sm">No returned items added yet</p>
+                      </div>
                     ) : (
                       returnItems.map((item, idx) => (
-                        <TableRow key={item.id} className={cn(editingReturnId === item.id && "bg-orange-50/30")}>
-                          <TableCell className="text-muted-foreground">{idx + 1}</TableCell>
-                          <TableCell>
-                            <div className="font-medium text-slate-900">{item.productName}</div>
-                            <div className="text-xs text-muted-foreground">{item.sku}</div>
-                          </TableCell>
-                          <TableCell className="text-center">
-                            <span className={cn(
-                              "text-[10px] font-bold px-2 py-0.5 rounded-full border uppercase tracking-wider",
-                            item.returnType === "Good"
-                              ? "bg-green-50 text-green-700 border-green-200"
-                              : item.returnType === "Exchange"
-                              ? "bg-blue-50 text-blue-700 border-blue-200"
-                              : "bg-red-50 text-red-700 border-red-200"
-                            )}>
-                              {item.returnType}
+                        <div key={item.id} className="flex items-start gap-3 px-4 py-3 bg-white">
+                          <span className="text-xs text-muted-foreground pt-0.5 w-5 shrink-0">
+                            {idx + 1}
+                          </span>
+                          <div className="flex-1 min-w-0 space-y-1">
+                            <div className="flex items-center gap-1.5 flex-wrap">
+                              <p className="font-medium text-sm leading-tight truncate">
+                                {item.productName}
+                              </p>
+                              <span className={cn(
+                                "text-[8px] font-bold px-1.5 py-0.5 rounded border uppercase tracking-wider",
+                                item.returnType === "Good"
+                                  ? "bg-green-50 text-green-700 border-green-200"
+                                  : item.returnType === "Exchange"
+                                    ? "bg-blue-50 text-blue-700 border-blue-200"
+                                    : "bg-red-50 text-red-700 border-red-200"
+                              )}>
+                                {item.returnType} Return
+                              </span>
+                            </div>
+                            <p className="text-xs text-muted-foreground">{item.sku}</p>
+                            <div className="flex flex-wrap gap-x-3 gap-y-0.5 text-xs text-muted-foreground">
+                              <span>Qty: <span className="text-foreground font-medium">{item.quantity} {item.unit}</span></span>
+                              <span>Price: <span className="text-foreground font-medium">LKR {item.price.toLocaleString()}</span></span>
+                            </div>
+                          </div>
+                          <div className="flex flex-col items-end gap-1 shrink-0">
+                            <span className="font-bold text-sm text-orange-600">
+                              LKR {item.totalValue.toLocaleString()}
                             </span>
-                          </TableCell>
-                          <TableCell className="text-center font-medium">
-                            {item.quantity} {item.unit}
-                          </TableCell>
-                          <TableCell className="text-right">
-                            {item.price.toLocaleString()}
-                          </TableCell>
-                          <TableCell className="text-right font-bold text-orange-600">
-                            {item.totalValue.toLocaleString()}
-                          </TableCell>
-                          <TableCell>
-                            <div className="flex items-center gap-1 justify-end">
+                            <div className="flex gap-1">
                               <Button
                                 variant="ghost"
                                 size="icon"
-                                className="h-8 w-8 text-orange-600 hover:bg-orange-50"
+                                className="h-7 w-7 text-orange-600 hover:bg-orange-50"
                                 disabled={editingReturnId !== null}
                                 onClick={() => handleEditReturnItem(item)}
                               >
-                                <Pencil className="w-4 h-4" />
+                                <Pencil className="w-3.5 h-3.5" />
                               </Button>
                               <Button
                                 variant="ghost"
                                 size="icon"
-                                className="h-8 w-8 hover:bg-red-50 text-red-600"
+                                className="h-7 w-7 hover:bg-red-50 text-red-600"
                                 disabled={editingReturnId !== null}
                                 onClick={() => handleRemoveReturnItem(item.id)}
                               >
-                                <Trash2 className="w-4 h-4" />
+                                <Trash2 className="w-3.5 h-3.5" />
                               </Button>
                             </div>
-                          </TableCell>
-                        </TableRow>
+                          </div>
+                        </div>
                       ))
                     )}
-                  </TableBody>
-                </Table>
-              </div>
-            </CardContent>
-          </Card>
+                  </div>
+
+                  {/* Desktop returns table */}
+                  <div className="hidden sm:block border border-orange-100 rounded-md overflow-x-auto bg-white">
+                    <Table>
+                      <TableHeader className="bg-orange-50/50">
+                        <TableRow>
+                          <TableHead className="w-10">#</TableHead>
+                          <TableHead>Product</TableHead>
+                          <TableHead className="text-center w-28">Return Type</TableHead>
+                          <TableHead className="text-center w-24">Qty</TableHead>
+                          <TableHead className="text-right w-32">Return Value</TableHead>
+                          <TableHead className="text-right w-32">Total Worth</TableHead>
+                          <TableHead className="w-10"></TableHead>
+                        </TableRow>
+                      </TableHeader>
+                      <TableBody>
+                        {returnItems.length === 0 ? (
+                          <TableRow>
+                            <TableCell
+                              colSpan={7}
+                              className="text-center text-muted-foreground py-8"
+                            >
+                              <Undo2 className="w-8 h-8 mx-auto mb-2 opacity-30 text-orange-400" />
+                              No returned items added yet
+                            </TableCell>
+                          </TableRow>
+                        ) : (
+                          returnItems.map((item, idx) => (
+                            <TableRow key={item.id} className={cn(editingReturnId === item.id && "bg-orange-50/30")}>
+                              <TableCell className="text-muted-foreground">{idx + 1}</TableCell>
+                              <TableCell>
+                                <div className="font-medium text-slate-900">{item.productName}</div>
+                                <div className="text-xs text-muted-foreground">{item.sku}</div>
+                              </TableCell>
+                              <TableCell className="text-center">
+                                <span className={cn(
+                                  "text-[10px] font-bold px-2 py-0.5 rounded-full border uppercase tracking-wider",
+                                  item.returnType === "Good"
+                                    ? "bg-green-50 text-green-700 border-green-200"
+                                    : item.returnType === "Exchange"
+                                      ? "bg-blue-50 text-blue-700 border-blue-200"
+                                      : "bg-red-50 text-red-700 border-red-200"
+                                )}>
+                                  {item.returnType}
+                                </span>
+                              </TableCell>
+                              <TableCell className="text-center font-medium">
+                                {item.quantity} {item.unit}
+                              </TableCell>
+                              <TableCell className="text-right">
+                                {item.price.toLocaleString()}
+                              </TableCell>
+                              <TableCell className="text-right font-bold text-orange-600">
+                                {item.totalValue.toLocaleString()}
+                              </TableCell>
+                              <TableCell>
+                                <div className="flex items-center gap-1 justify-end">
+                                  <Button
+                                    variant="ghost"
+                                    size="icon"
+                                    className="h-8 w-8 text-orange-600 hover:bg-orange-50"
+                                    disabled={editingReturnId !== null}
+                                    onClick={() => handleEditReturnItem(item)}
+                                  >
+                                    <Pencil className="w-4 h-4" />
+                                  </Button>
+                                  <Button
+                                    variant="ghost"
+                                    size="icon"
+                                    className="h-8 w-8 hover:bg-red-50 text-red-600"
+                                    disabled={editingReturnId !== null}
+                                    onClick={() => handleRemoveReturnItem(item.id)}
+                                  >
+                                    <Trash2 className="w-4 h-4" />
+                                  </Button>
+                                </div>
+                              </TableCell>
+                            </TableRow>
+                          ))
+                        )}
+                      </TableBody>
+                    </Table>
+                  </div>
+                </CardContent>
+              </Card>
             </>
           )}
         </div>
@@ -2858,172 +2860,172 @@ export default function CreateOrderPage() {
             </Card>
           ) : (
             <Card className={cn("sticky top-6 overflow-hidden transition-all duration-500", activeTheme?.cardClass)}>
-            <CardHeader>
-              <div className="flex items-center justify-between gap-2">
-                <CardTitle>Order Summary</CardTitle>
-                {activeCategory && activeTheme && (
-                  <span className={cn("inline-flex items-center text-[10px] font-bold px-2 py-0.5 rounded-full border", activeTheme.badgeSoft)}>
-                    {activeCategory.code} Bill
-                  </span>
-                )}
-              </div>
-            </CardHeader>
-            <CardContent className="space-y-4">
-              <div className="space-y-2 text-sm">
-                <div className="flex justify-between">
-                  <span className="text-muted-foreground">Customer:</span>
-                  <span className="font-medium truncate ml-2 text-right">
-                    {customers.find((c) => c.id === customerId)?.name || "-"}
-                  </span>
+              <CardHeader>
+                <div className="flex items-center justify-between gap-2">
+                  <CardTitle>Order Summary</CardTitle>
+                  {activeCategory && activeTheme && (
+                    <span className={cn("inline-flex items-center text-[10px] font-bold px-2 py-0.5 rounded-full border", activeTheme.badgeSoft)}>
+                      {activeCategory.code} Bill
+                    </span>
+                  )}
                 </div>
-                <div className="flex justify-between">
-                  <span className="text-muted-foreground">Date:</span>
-                  <span className="font-medium">{orderDate}</span>
-                </div>
-              </div>
-
-              <div className="border-t pt-4 space-y-2">
-                <div className="flex justify-between text-sm">
-                  <span className="text-muted-foreground">Items:</span>
-                  <span>{items.length}</span>
-                </div>
-                <div className="flex justify-between text-sm">
-                  <span className="text-muted-foreground">Gross Total:</span>
-                  <span>LKR {grossTotal.toLocaleString()}</span>
-                </div>
-                <div className="flex justify-between text-sm">
-                  <span className="text-muted-foreground">Item Discounts:</span>
-                  <span className="text-destructive">
-                    - LKR {totalItemDiscount.toLocaleString()}
-                  </span>
-                </div>
-                <div className="flex justify-between text-sm font-medium">
-                  <span>Subtotal:</span>
-                  <span>LKR {subtotal.toLocaleString()}</span>
-                </div>
-              </div>
-
-
-
-              <div className="border-t pt-4 space-y-3">
-                <div className="flex justify-between text-sm">
-                  <span className="text-muted-foreground">Terms:</span>
-                  <span className="font-semibold text-blue-700">{paymentMethod}</span>
-                </div>
-
-                {activeCategory && activeTheme && (
-                  <div className={cn("rounded-lg border p-2.5 space-y-2", activeTheme.summaryBox)}>
-                    <div className="flex items-center justify-between text-[11px] font-semibold">
-                      <span>{activeCategory.name} Plan</span>
-                      <span>
-                        {activeTierDiscount > 0
-                          ? isAppliedFromCustomerHistory && subtotal < (activeTierDiscount === activeCategory.tier2Percent ? activeCategory.tier2Min : activeCategory.tier1Min)
-                            ? `${activeTierDiscount}% Unlocked`
-                            : `${activeTierDiscount}% Auto Tier`
-                          : activeCategory.tier1Min > 0
-                          ? `0% (< ${(activeCategory.tier1Min / 1000).toFixed(0)}k)`
-                          : "Active"}
-                      </span>
-                    </div>
-                    {activeCashDiscountPercent > 0 && (
-                      <button
-                        type="button"
-                        onClick={handleToggleCategoryCashDiscount}
-                        className={cn(
-                          "w-full flex items-center justify-between rounded-md border px-2.5 py-1.5 text-xs font-semibold transition-all cursor-pointer",
-                          categoryCashDiscountActive
-                            ? "bg-emerald-600 text-white border-emerald-600"
-                            : "bg-white text-slate-800 border-slate-200 hover:bg-slate-50"
-                        )}
-                      >
-                        <span className="flex items-center gap-1.5">
-                          <Percent className="h-3.5 w-3.5" />
-                          {activeCategory.code} Cash Discount ({activeCashDiscountPercent}%)
-                        </span>
-                        <span>{categoryCashDiscountActive ? "Applied ✓" : "Apply"}</span>
-                      </button>
-                    )}
+              </CardHeader>
+              <CardContent className="space-y-4">
+                <div className="space-y-2 text-sm">
+                  <div className="flex justify-between">
+                    <span className="text-muted-foreground">Customer:</span>
+                    <span className="font-medium truncate ml-2 text-right">
+                      {customers.find((c) => c.id === customerId)?.name || "-"}
+                    </span>
                   </div>
-                )}
+                  <div className="flex justify-between">
+                    <span className="text-muted-foreground">Date:</span>
+                    <span className="font-medium">{orderDate}</span>
+                  </div>
+                </div>
 
-                <div className={cn("grid gap-2", paymentMethod === "Cash & Discount" ? "grid-cols-2" : "grid-cols-1")}>
-                  <div className="space-y-1">
-                    <div className="flex items-center justify-between">
-                      <Label className="text-xs">Extra Disc %</Label>
-                      {activeCategory && activeTierDiscount > 0 && (
-                        <span className="text-[10px] font-semibold text-sky-600">
-                          Auto {activeTierDiscount}%
+                <div className="border-t pt-4 space-y-2">
+                  <div className="flex justify-between text-sm">
+                    <span className="text-muted-foreground">Items:</span>
+                    <span>{items.length}</span>
+                  </div>
+                  <div className="flex justify-between text-sm">
+                    <span className="text-muted-foreground">Gross Total:</span>
+                    <span>LKR {grossTotal.toLocaleString()}</span>
+                  </div>
+                  <div className="flex justify-between text-sm">
+                    <span className="text-muted-foreground">Item Discounts:</span>
+                    <span className="text-destructive">
+                      - LKR {totalItemDiscount.toLocaleString()}
+                    </span>
+                  </div>
+                  <div className="flex justify-between text-sm font-medium">
+                    <span>Subtotal:</span>
+                    <span>LKR {subtotal.toLocaleString()}</span>
+                  </div>
+                </div>
+
+
+
+                <div className="border-t pt-4 space-y-3">
+                  <div className="flex justify-between text-sm">
+                    <span className="text-muted-foreground">Terms:</span>
+                    <span className="font-semibold text-blue-700">{paymentMethod}</span>
+                  </div>
+
+                  {activeCategory && activeTheme && (
+                    <div className={cn("rounded-lg border p-2.5 space-y-2", activeTheme.summaryBox)}>
+                      <div className="flex items-center justify-between text-[11px] font-semibold">
+                        <span>{activeCategory.name} Plan</span>
+                        <span>
+                          {activeTierDiscount > 0
+                            ? isAppliedFromCustomerHistory && subtotal < (activeTierDiscount === activeCategory.tier2Percent ? activeCategory.tier2Min : activeCategory.tier1Min)
+                              ? `${activeTierDiscount}% Unlocked`
+                              : `${activeTierDiscount}% Auto Tier`
+                            : activeCategory.tier1Min > 0
+                              ? `0% (< ${(activeCategory.tier1Min / 1000).toFixed(0)}k)`
+                              : "Active"}
                         </span>
+                      </div>
+                      {activeCashDiscountPercent > 0 && (
+                        <button
+                          type="button"
+                          onClick={handleToggleCategoryCashDiscount}
+                          className={cn(
+                            "w-full flex items-center justify-between rounded-md border px-2.5 py-1.5 text-xs font-semibold transition-all cursor-pointer",
+                            categoryCashDiscountActive
+                              ? "bg-emerald-600 text-white border-emerald-600"
+                              : "bg-white text-slate-800 border-slate-200 hover:bg-slate-50"
+                          )}
+                        >
+                          <span className="flex items-center gap-1.5">
+                            <Percent className="h-3.5 w-3.5" />
+                            {activeCategory.code} Cash Discount ({activeCashDiscountPercent}%)
+                          </span>
+                          <span>{categoryCashDiscountActive ? "Applied ✓" : "Apply"}</span>
+                        </button>
                       )}
                     </div>
-                    <Input
-                      type="number"
-                      min="0"
-                      max="100"
-                      placeholder="0%"
-                      value={extraDiscount}
-                      onChange={(e) => setExtraDiscount(e.target.value)}
-                    />
-                  </div>
-                  {paymentMethod === "Cash & Discount" && (
+                  )}
+
+                  <div className={cn("grid gap-2", paymentMethod === "Cash & Discount" ? "grid-cols-2" : "grid-cols-1")}>
                     <div className="space-y-1">
-                      <Label className="text-xs text-emerald-700 font-semibold">Cash Disc %</Label>
+                      <div className="flex items-center justify-between">
+                        <Label className="text-xs">Extra Disc %</Label>
+                        {activeCategory && activeTierDiscount > 0 && (
+                          <span className="text-[10px] font-semibold text-sky-600">
+                            Auto {activeTierDiscount}%
+                          </span>
+                        )}
+                      </div>
                       <Input
                         type="number"
                         min="0"
                         max="100"
                         placeholder="0%"
-                        value={cashDiscount}
-                        onChange={(e) => {
-                          setCashDiscount(e.target.value);
-                          if (parseFloat(e.target.value) !== activeCashDiscountPercent) {
-                            autoCashRef.current = null;
-                          }
-                        }}
-                        className="border-emerald-300 focus:border-emerald-500"
+                        value={extraDiscount}
+                        onChange={(e) => setExtraDiscount(e.target.value)}
                       />
+                    </div>
+                    {paymentMethod === "Cash & Discount" && (
+                      <div className="space-y-1">
+                        <Label className="text-xs text-emerald-700 font-semibold">Cash Disc %</Label>
+                        <Input
+                          type="number"
+                          min="0"
+                          max="100"
+                          placeholder="0%"
+                          value={cashDiscount}
+                          onChange={(e) => {
+                            setCashDiscount(e.target.value);
+                            if (parseFloat(e.target.value) !== activeCashDiscountPercent) {
+                              autoCashRef.current = null;
+                            }
+                          }}
+                          className="border-emerald-300 focus:border-emerald-500"
+                        />
+                      </div>
+                    )}
+                  </div>
+
+                  {extraDiscountAmount > 0 && (
+                    <div className="flex justify-between text-sm">
+                      <span className="text-muted-foreground">Extra Discount:</span>
+                      <span className="text-destructive">
+                        - LKR {extraDiscountAmount.toLocaleString()}
+                      </span>
+                    </div>
+                  )}
+
+                  {cashDiscountAmount > 0 && (
+                    <div className="flex justify-between text-sm">
+                      <span className="text-muted-foreground">Cash Discount:</span>
+                      <span className="text-destructive">
+                        - LKR {cashDiscountAmount.toLocaleString()}
+                      </span>
                     </div>
                   )}
                 </div>
 
-                {extraDiscountAmount > 0 && (
-                  <div className="flex justify-between text-sm">
-                    <span className="text-muted-foreground">Extra Discount:</span>
-                    <span className="text-destructive">
-                      - LKR {extraDiscountAmount.toLocaleString()}
+                <div className="border-t pt-4">
+                  <div className="flex justify-between items-center">
+                    <span className="text-lg font-bold">Grand Total:</span>
+                    <span className="text-2xl font-bold text-primary">
+                      LKR {grandTotal.toLocaleString()}
                     </span>
                   </div>
-                )}
-
-                {cashDiscountAmount > 0 && (
-                  <div className="flex justify-between text-sm">
-                    <span className="text-muted-foreground">Cash Discount:</span>
-                    <span className="text-destructive">
-                      - LKR {cashDiscountAmount.toLocaleString()}
-                    </span>
-                  </div>
-                )}
-              </div>
-
-              <div className="border-t pt-4">
-                <div className="flex justify-between items-center">
-                  <span className="text-lg font-bold">Grand Total:</span>
-                  <span className="text-2xl font-bold text-primary">
-                    LKR {grandTotal.toLocaleString()}
-                  </span>
                 </div>
-              </div>
 
-              <Button
-                onClick={handleSaveOrder}
-                disabled={items.length === 0 || submitting}
-                className="w-full bg-black hover:bg-gray-800 text-white mt-2"
-              >
-                <Save className="w-4 h-4 mr-2" />
-                Place Order
-              </Button>
-            </CardContent>
-          </Card>
+                <Button
+                  onClick={handleSaveOrder}
+                  disabled={items.length === 0 || submitting}
+                  className="w-full bg-black hover:bg-gray-800 text-white mt-2"
+                >
+                  <Save className="w-4 h-4 mr-2" />
+                  Place Order
+                </Button>
+              </CardContent>
+            </Card>
           )}
         </div>
       </div>
