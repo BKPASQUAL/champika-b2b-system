@@ -16,7 +16,7 @@ export const dynamic = "force-dynamic";
 
 const dayInputSchema = z.object({
   planDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Invalid date format"),
-  dayType: z.enum(["Working", "Off", "Leave", "Holiday"]),
+  dayType: z.enum(["Unset", "Working", "Off", "Leave", "Holiday"]),
   routeArea: z.string().max(300).optional().default(""),
   notes: z.string().max(500).optional().default(""),
 });
@@ -222,7 +222,9 @@ export async function GET(request: NextRequest) {
         const savedDays = daysByItinId.get(row.id) || [];
         const fullDays = buildFullMonthDays(month, savedDays);
         const workingDaysCount = fullDays.filter((d) => d.dayType === "Working").length;
-        const offDaysCount = fullDays.length - workingDaysCount;
+        const offDaysCount = fullDays.filter(
+          (d) => d.dayType === "Off" || d.dayType === "Leave" || d.dayType === "Holiday"
+        ).length;
         const plannedRoutesCount = fullDays.filter(
           (d) => d.dayType === "Working" && d.routeArea.trim().length > 0
         ).length;
@@ -403,7 +405,7 @@ export async function POST(request: NextRequest) {
     let reviewNote = existing?.review_note || null;
 
     if (action === "save_draft") {
-      nextStatus = "Draft";
+      nextStatus = existing?.status === "Submitted" ? "Submitted" : "Draft";
     } else if (action === "submit") {
       nextStatus = "Submitted";
       submittedAt = nowIso;
@@ -458,22 +460,39 @@ export async function POST(request: NextRequest) {
       itineraryId = created.id;
     }
 
-    // Upsert all days for this itinerary
+    // Upsert selected days and remove any days cleared back to Unset
     if (days.length > 0) {
-      const dayPayloads = days.map((d) => ({
-        itinerary_id: itineraryId,
-        plan_date: d.planDate,
-        day_type: d.dayType,
-        route_area: d.dayType === "Working" ? d.routeArea.trim() : "",
-        notes: (d.notes || "").trim(),
-        updated_at: nowIso,
-      }));
+      const selectedDays = days.filter((d) => d.dayType !== "Unset");
+      const unsetDates = days
+        .filter((d) => d.dayType === "Unset")
+        .map((d) => d.planDate);
 
-      const { error: daysErr } = await supabaseAdmin
-        .from("rep_itinerary_days")
-        .upsert(dayPayloads, { onConflict: "itinerary_id,plan_date" });
+      if (selectedDays.length > 0) {
+        const dayPayloads = selectedDays.map((d) => ({
+          itinerary_id: itineraryId,
+          plan_date: d.planDate,
+          day_type: d.dayType,
+          route_area: d.dayType === "Working" ? d.routeArea.trim() : "",
+          notes: (d.notes || "").trim(),
+          updated_at: nowIso,
+        }));
 
-      if (daysErr) throw daysErr;
+        const { error: daysErr } = await supabaseAdmin
+          .from("rep_itinerary_days")
+          .upsert(dayPayloads, { onConflict: "itinerary_id,plan_date" });
+
+        if (daysErr) throw daysErr;
+      }
+
+      if (unsetDates.length > 0) {
+        const { error: delErr } = await supabaseAdmin
+          .from("rep_itinerary_days")
+          .delete()
+          .eq("itinerary_id", itineraryId)
+          .in("plan_date", unsetDates);
+
+        if (delErr) throw delErr;
+      }
     }
 
     return NextResponse.json({

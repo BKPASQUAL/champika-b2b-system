@@ -1,11 +1,13 @@
 "use client";
 
-import React, { useEffect, useMemo, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
 import {
   CalendarDays,
+  Check,
   CheckCircle2,
-  Clock,
+  CloudUpload,
+  Eraser,
   FileEdit,
   List,
   Loader2,
@@ -65,29 +67,41 @@ interface ItineraryMonthEditorProps {
 
 const DAY_TYPE_STYLES: Record<
   ItineraryDayType,
-  { badge: string; cell: string; label: string }
+  { badge: string; cell: string; label: string; shortLabel: string }
 > = {
+  Unset: {
+    badge: "bg-gray-50 text-gray-400 border-gray-200",
+    cell: "bg-gray-50/40 border-dashed border-gray-200 hover:border-gray-400 hover:bg-white",
+    label: "Not Set",
+    shortLabel: "—",
+  },
   Working: {
     badge: "bg-emerald-100 text-emerald-800 border-emerald-200",
-    cell: "bg-white hover:border-emerald-400",
+    cell: "bg-white border-emerald-200 hover:border-emerald-400",
     label: "Working",
+    shortLabel: "Work",
   },
   Off: {
     badge: "bg-slate-100 text-slate-600 border-slate-200",
-    cell: "bg-slate-50/90 hover:border-slate-300",
+    cell: "bg-slate-50/90 border-slate-200 hover:border-slate-300",
     label: "Off",
+    shortLabel: "Off",
   },
   Leave: {
     badge: "bg-amber-100 text-amber-800 border-amber-200",
-    cell: "bg-amber-50/60 hover:border-amber-300",
+    cell: "bg-amber-50/60 border-amber-200 hover:border-amber-300",
     label: "Leave",
+    shortLabel: "Lv",
   },
   Holiday: {
     badge: "bg-rose-100 text-rose-700 border-rose-200",
-    cell: "bg-rose-50/60 hover:border-rose-300",
+    cell: "bg-rose-50/60 border-rose-200 hover:border-rose-300",
     label: "Holiday",
+    shortLabel: "Hol",
   },
 };
+
+const ONE_LETTER_WEEKDAYS = ["S", "M", "T", "W", "T", "F", "S"] as const;
 
 export function getStatusBadgeClass(status: ItineraryStatus | "Not Created") {
   switch (status) {
@@ -124,6 +138,14 @@ export function ItineraryMonthEditor({
   const [savingAction, setSavingAction] = useState<string | null>(null);
   const [hasUnsavedChanges, setHasUnsavedChanges] = useState(false);
 
+  // Auto-save state for Rep mode
+  const [autoSaveState, setAutoSaveState] = useState<"idle" | "saving" | "saved" | "error">("idle");
+  const [localStatus, setLocalStatus] = useState<ItineraryStatus | "Not Created">(
+    itinerary?.status || "Not Created"
+  );
+  const autoSaveTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const latestDaysRef = useRef<ItineraryDayRecord[]>(days);
+
   // Day edit modal (for Calendar Grid click)
   const [editingDate, setEditingDate] = useState<string | null>(null);
 
@@ -132,12 +154,28 @@ export function ItineraryMonthEditor({
   const [rejectNote, setRejectNote] = useState("");
 
   useEffect(() => {
-    setDays(buildFullMonthDays(month, itinerary?.days || []));
+    const initial = buildFullMonthDays(month, itinerary?.days || []);
+    setDays(initial);
+    latestDaysRef.current = initial;
+    setLocalStatus(itinerary?.status || "Not Created");
     setHasUnsavedChanges(false);
+    setAutoSaveState("idle");
     setEditingDate(null);
+    if (autoSaveTimerRef.current) {
+      clearTimeout(autoSaveTimerRef.current);
+      autoSaveTimerRef.current = null;
+    }
   }, [month, repId, itinerary?.id, itinerary?.updatedAt]);
 
-  const status: ItineraryStatus | "Not Created" = itinerary?.status || "Not Created";
+  useEffect(() => {
+    return () => {
+      if (autoSaveTimerRef.current) {
+        clearTimeout(autoSaveTimerRef.current);
+      }
+    };
+  }, []);
+
+  const status: ItineraryStatus | "Not Created" = localStatus;
   const isLockedForRep = mode === "rep" && status === "Approved";
   const todayStr = getSriLankaToday();
 
@@ -147,6 +185,7 @@ export function ItineraryMonthEditor({
     const off = days.filter((d) => d.dayType === "Off").length;
     const leave = days.filter((d) => d.dayType === "Leave").length;
     const holiday = days.filter((d) => d.dayType === "Holiday").length;
+    const unset = days.filter((d) => d.dayType === "Unset").length;
     return {
       total: days.length,
       working: working.length,
@@ -155,33 +194,112 @@ export function ItineraryMonthEditor({
       off,
       leave,
       holiday,
+      unset,
     };
   }, [days]);
 
+  const performAutoSaveDraft = useCallback(
+    async (daysToSave: ItineraryDayRecord[]) => {
+      if (mode !== "rep" || isLockedForRep) return;
+      setAutoSaveState("saving");
+      try {
+        const res = await fetch("/api/itineraries", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            repId,
+            month,
+            action: "save_draft",
+            actorId: actorId || null,
+            approveOnSave: false,
+            days: daysToSave,
+          }),
+        });
+        const data = await res.json();
+        if (!res.ok) {
+          setAutoSaveState("error");
+          toast.error(data.error || "Auto-save failed");
+          return;
+        }
+        if (data.status) {
+          setLocalStatus(data.status as ItineraryStatus);
+        }
+        setHasUnsavedChanges(false);
+        setAutoSaveState("saved");
+      } catch {
+        setAutoSaveState("error");
+      }
+    },
+    [mode, isLockedForRep, repId, month, actorId]
+  );
+
+  const scheduleAutoSave = useCallback(
+    (nextDays: ItineraryDayRecord[]) => {
+      if (mode !== "rep" || isLockedForRep) return;
+      if (autoSaveTimerRef.current) {
+        clearTimeout(autoSaveTimerRef.current);
+      }
+      setAutoSaveState("saving");
+      autoSaveTimerRef.current = setTimeout(() => {
+        autoSaveTimerRef.current = null;
+        performAutoSaveDraft(nextDays);
+      }, 650);
+    },
+    [mode, isLockedForRep, performAutoSaveDraft]
+  );
+
+  const flushAutoSaveNow = useCallback(() => {
+    if (mode !== "rep" || isLockedForRep) return;
+    if (autoSaveTimerRef.current) {
+      clearTimeout(autoSaveTimerRef.current);
+      autoSaveTimerRef.current = null;
+      performAutoSaveDraft(latestDaysRef.current);
+    }
+  }, [mode, isLockedForRep, performAutoSaveDraft]);
+
   const updateDay = (planDate: string, patch: Partial<ItineraryDayRecord>) => {
     if (isLockedForRep) return;
-    setDays((prev) =>
-      prev.map((d) => {
+    setDays((prev) => {
+      const nextDays = prev.map((d) => {
         if (d.planDate !== planDate) return d;
         const next = { ...d, ...patch };
+        // Auto-select Working if user enters a route/area on an Unset day
+        if (
+          d.dayType === "Unset" &&
+          !patch.dayType &&
+          patch.routeArea !== undefined &&
+          patch.routeArea.trim().length > 0
+        ) {
+          next.dayType = "Working";
+        }
         if (patch.dayType && patch.dayType !== "Working") {
           next.routeArea = "";
         }
+        if (patch.dayType === "Unset") {
+          next.routeArea = "";
+          next.notes = "";
+        }
         return next;
-      })
-    );
+      });
+      latestDaysRef.current = nextDays;
+      scheduleAutoSave(nextDays);
+      return nextDays;
+    });
     setHasUnsavedChanges(true);
   };
 
   const handleMarkSundaysOff = () => {
     if (isLockedForRep) return;
-    setDays((prev) =>
-      prev.map((d) =>
+    setDays((prev) => {
+      const nextDays = prev.map((d) =>
         getDayOfWeek(d.planDate) === 0
-          ? { ...d, dayType: "Off", routeArea: "" }
+          ? { ...d, dayType: "Off" as ItineraryDayType, routeArea: "" }
           : d
-      )
-    );
+      );
+      latestDaysRef.current = nextDays;
+      scheduleAutoSave(nextDays);
+      return nextDays;
+    });
     setHasUnsavedChanges(true);
     toast.success("Marked all Sundays as Off");
   };
@@ -190,6 +308,10 @@ export function ItineraryMonthEditor({
     action: "save_draft" | "submit" | "admin_save",
     approveOnSave = false
   ) => {
+    if (autoSaveTimerRef.current) {
+      clearTimeout(autoSaveTimerRef.current);
+      autoSaveTimerRef.current = null;
+    }
     setSavingAction(approveOnSave ? "approve_save" : action);
     try {
       const res = await fetch("/api/itineraries", {
@@ -201,7 +323,7 @@ export function ItineraryMonthEditor({
           action,
           actorId: actorId || null,
           approveOnSave,
-          days,
+          days: latestDaysRef.current,
         }),
       });
       const data = await res.json();
@@ -210,6 +332,10 @@ export function ItineraryMonthEditor({
         return;
       }
       setHasUnsavedChanges(false);
+      setAutoSaveState("saved");
+      if (data.status) {
+        setLocalStatus(data.status as ItineraryStatus);
+      }
       if (action === "submit") {
         toast.success("Itinerary submitted for approval!");
       } else if (approveOnSave) {
@@ -286,56 +412,74 @@ export function ItineraryMonthEditor({
       )}
 
       {/* Summary KPI Strip */}
-      <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+      <div className="grid grid-cols-2 lg:grid-cols-4 gap-2.5 sm:gap-3">
         <Card className="shadow-none">
-          <CardContent className="p-3.5">
+          <CardContent className="p-3 sm:p-3.5">
             <p className="text-xs text-muted-foreground font-medium">Working Days</p>
-            <p className="text-2xl font-bold text-emerald-700 mt-0.5">{stats.working}</p>
+            <p className="text-xl sm:text-2xl font-bold text-emerald-700 mt-0.5">
+              {stats.working}
+            </p>
             <p className="text-[11px] text-muted-foreground">
-              of {stats.total} days in month
+              {stats.unset > 0
+                ? `${stats.unset} day(s) not set yet`
+                : `of ${stats.total} days`}
             </p>
           </CardContent>
         </Card>
         <Card className="shadow-none">
-          <CardContent className="p-3.5">
+          <CardContent className="p-3 sm:p-3.5">
             <p className="text-xs text-muted-foreground font-medium">Routes Planned</p>
-            <p className="text-2xl font-bold text-blue-700 mt-0.5">
+            <p className="text-xl sm:text-2xl font-bold text-blue-700 mt-0.5">
               {stats.planned}
               <span className="text-sm font-normal text-muted-foreground">
                 /{stats.working}
               </span>
             </p>
             <p className="text-[11px] text-muted-foreground">
-              {stats.unplannedWorking > 0
-                ? `${stats.unplannedWorking} working day(s) missing route`
+              {stats.working === 0
+                ? "Tap days to select"
+                : stats.unplannedWorking > 0
+                ? `${stats.unplannedWorking} missing route`
                 : "All working days covered"}
             </p>
           </CardContent>
         </Card>
         <Card className="shadow-none">
-          <CardContent className="p-3.5">
-            <p className="text-xs text-muted-foreground font-medium">Off / Leave / Holiday</p>
-            <p className="text-2xl font-bold text-slate-700 mt-0.5">
+          <CardContent className="p-3 sm:p-3.5">
+            <p className="text-xs text-muted-foreground font-medium">Off / Leave / Hol</p>
+            <p className="text-xl sm:text-2xl font-bold text-slate-700 mt-0.5">
               {stats.off + stats.leave + stats.holiday}
             </p>
             <p className="text-[11px] text-muted-foreground">
-              {stats.off} Off · {stats.leave} Leave · {stats.holiday} Holiday
+              {stats.off} Off · {stats.leave} Lv · {stats.holiday} Hol
             </p>
           </CardContent>
         </Card>
         <Card className="shadow-none">
-          <CardContent className="p-3.5">
+          <CardContent className="p-3 sm:p-3.5">
             <p className="text-xs text-muted-foreground font-medium">Status</p>
-            <div className="mt-1.5 flex items-center gap-2 flex-wrap">
+            <div className="mt-1 flex items-center gap-1.5 flex-wrap">
               <Badge
                 variant="outline"
-                className={cn("font-semibold", getStatusBadgeClass(status))}
+                className={cn("font-semibold text-xs", getStatusBadgeClass(status))}
               >
                 {status}
               </Badge>
-              {hasUnsavedChanges && (
+              {mode === "rep" && !isLockedForRep && autoSaveState === "saving" && (
+                <span className="text-[11px] font-medium text-blue-600 inline-flex items-center gap-1">
+                  <Loader2 className="h-3 w-3 animate-spin" />
+                  Saving...
+                </span>
+              )}
+              {mode === "rep" && !isLockedForRep && autoSaveState === "saved" && (
+                <span className="text-[11px] font-medium text-emerald-600 inline-flex items-center gap-1">
+                  <Check className="h-3 w-3" />
+                  Draft saved
+                </span>
+              )}
+              {mode === "manager" && hasUnsavedChanges && (
                 <span className="text-[11px] font-medium text-amber-600">
-                  Unsaved changes
+                  Unsaved
                 </span>
               )}
             </div>
@@ -347,24 +491,24 @@ export function ItineraryMonthEditor({
       </div>
 
       {/* Toolbar: View Switch + Action Buttons */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 bg-white border rounded-lg p-3">
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 bg-white border rounded-lg p-2.5 sm:p-3">
         <div className="flex items-center gap-2 flex-wrap">
           <div className="inline-flex rounded-md border bg-muted/40 p-0.5">
             <Button
               type="button"
               size="sm"
               variant={viewMode === "calendar" ? "default" : "ghost"}
-              className="h-8 gap-1.5 text-xs"
+              className="h-8 gap-1.5 text-xs px-2.5"
               onClick={() => setViewMode("calendar")}
             >
               <CalendarDays className="h-3.5 w-3.5" />
-              Calendar Grid
+              Calendar
             </Button>
             <Button
               type="button"
               size="sm"
               variant={viewMode === "list" ? "default" : "ghost"}
-              className="h-8 gap-1.5 text-xs"
+              className="h-8 gap-1.5 text-xs px-2.5"
               onClick={() => setViewMode("list")}
             >
               <List className="h-3.5 w-3.5" />
@@ -377,7 +521,7 @@ export function ItineraryMonthEditor({
               type="button"
               size="sm"
               variant="outline"
-              className="h-8 text-xs"
+              className="h-8 text-xs px-2.5"
               onClick={handleMarkSundaysOff}
             >
               Mark Sundays Off
@@ -389,18 +533,22 @@ export function ItineraryMonthEditor({
         <div className="flex items-center gap-2 flex-wrap">
           {mode === "rep" && !isLockedForRep && (
             <>
+              <span className="text-[11px] text-muted-foreground hidden sm:inline-flex items-center gap-1 mr-1">
+                <CloudUpload className="h-3.5 w-3.5 text-emerald-600" />
+                Auto-saves draft
+              </span>
               <Button
                 type="button"
                 size="sm"
                 variant="outline"
                 disabled={savingAction !== null}
                 onClick={() => handleSave("save_draft")}
-                className="gap-1.5"
+                className="gap-1.5 h-8 text-xs"
               >
                 {savingAction === "save_draft" ? (
-                  <Loader2 className="h-4 w-4 animate-spin" />
+                  <Loader2 className="h-3.5 w-3.5 animate-spin" />
                 ) : (
-                  <Save className="h-4 w-4" />
+                  <Save className="h-3.5 w-3.5" />
                 )}
                 Save Draft
               </Button>
@@ -409,12 +557,12 @@ export function ItineraryMonthEditor({
                 size="sm"
                 disabled={savingAction !== null}
                 onClick={() => handleSave("submit")}
-                className="bg-green-600 hover:bg-green-700 text-white gap-1.5"
+                className="bg-green-600 hover:bg-green-700 text-white gap-1.5 h-8 text-xs"
               >
                 {savingAction === "submit" ? (
-                  <Loader2 className="h-4 w-4 animate-spin" />
+                  <Loader2 className="h-3.5 w-3.5 animate-spin" />
                 ) : (
-                  <Send className="h-4 w-4" />
+                  <Send className="h-3.5 w-3.5" />
                 )}
                 {status === "Submitted" ? "Update Submission" : "Submit for Approval"}
               </Button>
@@ -429,12 +577,12 @@ export function ItineraryMonthEditor({
                 variant="outline"
                 disabled={savingAction !== null}
                 onClick={() => handleSave("admin_save", false)}
-                className="gap-1.5"
+                className="gap-1.5 h-8 text-xs"
               >
                 {savingAction === "admin_save" ? (
-                  <Loader2 className="h-4 w-4 animate-spin" />
+                  <Loader2 className="h-3.5 w-3.5 animate-spin" />
                 ) : (
-                  <Save className="h-4 w-4" />
+                  <Save className="h-3.5 w-3.5" />
                 )}
                 Save Changes
               </Button>
@@ -456,12 +604,12 @@ export function ItineraryMonthEditor({
                       }
                     }
                   }}
-                  className="bg-emerald-600 hover:bg-emerald-700 text-white gap-1.5"
+                  className="bg-emerald-600 hover:bg-emerald-700 text-white gap-1.5 h-8 text-xs"
                 >
                   {savingAction === "approve" || savingAction === "approve_save" ? (
-                    <Loader2 className="h-4 w-4 animate-spin" />
+                    <Loader2 className="h-3.5 w-3.5 animate-spin" />
                   ) : (
-                    <CheckCircle2 className="h-4 w-4" />
+                    <CheckCircle2 className="h-3.5 w-3.5" />
                   )}
                   {hasUnsavedChanges || !itinerary ? "Save & Approve" : "Approve"}
                 </Button>
@@ -477,9 +625,9 @@ export function ItineraryMonthEditor({
                     setRejectNote(itinerary.reviewNote || "");
                     setRejectOpen(true);
                   }}
-                  className="gap-1.5"
+                  className="gap-1.5 h-8 text-xs"
                 >
-                  <XCircle className="h-4 w-4" />
+                  <XCircle className="h-3.5 w-3.5" />
                   Reject
                 </Button>
               )}
@@ -498,12 +646,12 @@ export function ItineraryMonthEditor({
                       setSavingAction(null);
                     }
                   }}
-                  className="gap-1.5"
+                  className="gap-1.5 h-8 text-xs"
                 >
                   {savingAction === "reopen" ? (
-                    <Loader2 className="h-4 w-4 animate-spin" />
+                    <Loader2 className="h-3.5 w-3.5 animate-spin" />
                   ) : (
-                    <RotateCcw className="h-4 w-4" />
+                    <RotateCcw className="h-3.5 w-3.5" />
                   )}
                   Reopen for Rep
                 </Button>
@@ -513,126 +661,225 @@ export function ItineraryMonthEditor({
         </div>
       </div>
 
-      {/* VIEW 1: CALENDAR GRID */}
+      {/* VIEW 1: RESPONSIVE CALENDAR GRID (Fits phones, mini tablets, and desktops without horizontal scrolling) */}
       {viewMode === "calendar" && (
         <Card className="shadow-none overflow-hidden">
-          <CardHeader className="py-3 px-4 border-b bg-muted/20">
-            <CardTitle className="text-sm font-semibold flex items-center justify-between">
-              <span>{formatMonthLabel(month)} — Monthly Calendar</span>
-              <span className="text-xs font-normal text-muted-foreground">
-                {isLockedForRep ? "Read-only" : "Click any day to set status & route"}
+          <CardHeader className="py-2.5 px-3 sm:px-4 border-b bg-muted/20">
+            <CardTitle className="text-xs sm:text-sm font-semibold flex items-center justify-between gap-2">
+              <span>{formatMonthLabel(month)}</span>
+              <span className="text-[11px] sm:text-xs font-normal text-muted-foreground">
+                {isLockedForRep ? "Read-only" : "Tap any day to select & auto-save"}
               </span>
             </CardTitle>
           </CardHeader>
-          <CardContent className="p-2 sm:p-3 overflow-x-auto">
-            <div className="min-w-[640px]">
-              {/* Weekday headers */}
-              <div className="grid grid-cols-7 gap-1.5 mb-1.5">
-                {SHORT_WEEKDAYS.map((wd, idx) => (
-                  <div
-                    key={wd}
+          <CardContent className="p-1.5 sm:p-2.5 md:p-3">
+            {/* Weekday headers */}
+            <div className="grid grid-cols-7 gap-1 sm:gap-1.5 mb-1 sm:mb-1.5">
+              {SHORT_WEEKDAYS.map((wd, idx) => (
+                <div
+                  key={wd}
+                  className={cn(
+                    "text-center text-[11px] sm:text-xs font-semibold py-1 rounded bg-muted/40",
+                    idx === 0 ? "text-rose-600" : "text-muted-foreground"
+                  )}
+                >
+                  <span className="sm:hidden">{ONE_LETTER_WEEKDAYS[idx]}</span>
+                  <span className="hidden sm:inline">{wd}</span>
+                </div>
+              ))}
+            </div>
+
+            {/* Day cells */}
+            <div className="grid grid-cols-7 gap-1 sm:gap-1.5">
+              {calendarCells.map((day, idx) => {
+                if (!day) {
+                  return (
+                    <div
+                      key={`blank-${idx}`}
+                      className="min-h-[62px] sm:min-h-[80px] md:min-h-[96px] rounded-md sm:rounded-lg bg-muted/15 border border-dashed border-muted"
+                    />
+                  );
+                }
+                const dayNum = Number(day.planDate.slice(8, 10));
+                const isToday = day.planDate === todayStr;
+                const style = DAY_TYPE_STYLES[day.dayType];
+
+                return (
+                  <button
+                    key={day.planDate}
+                    type="button"
+                    onClick={() => setEditingDate(day.planDate)}
                     className={cn(
-                      "text-center text-xs font-semibold py-1.5 rounded bg-muted/40",
-                      idx === 0 ? "text-rose-600" : "text-muted-foreground"
+                      "min-h-[62px] sm:min-h-[80px] md:min-h-[96px] p-1 sm:p-1.5 md:p-2 rounded-md sm:rounded-lg border text-left flex flex-col justify-between transition-all cursor-pointer overflow-hidden",
+                      style.cell,
+                      isToday && "ring-2 ring-blue-500 border-blue-400"
                     )}
                   >
-                    {wd}
-                  </div>
-                ))}
-              </div>
+                    <div className="flex items-center justify-between gap-0.5 w-full">
+                      <span
+                        className={cn(
+                          "text-[11px] sm:text-xs font-bold leading-none",
+                          isToday
+                            ? "bg-blue-600 text-white px-1 py-0.5 rounded"
+                            : getDayOfWeek(day.planDate) === 0
+                            ? "text-rose-600"
+                            : "text-gray-700"
+                        )}
+                      >
+                        {dayNum}
+                      </span>
 
-              {/* Day cells */}
-              <div className="grid grid-cols-7 gap-1.5">
-                {calendarCells.map((day, idx) => {
-                  if (!day) {
-                    return (
-                      <div
-                        key={`blank-${idx}`}
-                        className="min-h-[96px] rounded-lg bg-muted/15 border border-dashed border-muted"
-                      />
-                    );
-                  }
-                  const dayNum = Number(day.planDate.slice(8, 10));
-                  const isToday = day.planDate === todayStr;
-                  const style = DAY_TYPE_STYLES[day.dayType];
-
-                  return (
-                    <button
-                      key={day.planDate}
-                      type="button"
-                      onClick={() => setEditingDate(day.planDate)}
-                      className={cn(
-                        "min-h-[96px] p-2 rounded-lg border text-left flex flex-col justify-between transition-all cursor-pointer",
-                        style.cell,
-                        isToday && "ring-2 ring-blue-500 border-blue-400"
-                      )}
-                    >
-                      <div className="flex items-center justify-between gap-1 w-full">
+                      {day.dayType !== "Unset" && (
                         <span
                           className={cn(
-                            "text-xs font-bold",
-                            isToday
-                              ? "bg-blue-600 text-white px-1.5 py-0.5 rounded"
-                              : getDayOfWeek(day.planDate) === 0
-                              ? "text-rose-600"
-                              : "text-gray-700"
-                          )}
-                        >
-                          {dayNum}
-                        </span>
-                        <span
-                          className={cn(
-                            "text-[10px] font-medium px-1.5 py-0.5 rounded border",
+                            "text-[9px] sm:text-[10px] font-medium px-1 sm:px-1.5 py-0.5 rounded border leading-none truncate",
                             style.badge
                           )}
                         >
-                          {style.label}
+                          <span className="md:hidden">{style.shortLabel}</span>
+                          <span className="hidden md:inline">{style.label}</span>
                         </span>
-                      </div>
+                      )}
+                    </div>
 
-                      <div className="mt-1.5 w-full">
-                        {day.dayType === "Working" ? (
-                          day.routeArea.trim() ? (
-                            <p className="text-xs font-medium text-gray-800 line-clamp-2 leading-snug flex items-start gap-1">
-                              <MapPin className="h-3 w-3 text-emerald-600 shrink-0 mt-0.5" />
-                              <span className="truncate">{day.routeArea}</span>
-                            </p>
-                          ) : (
-                            <p className="text-[11px] text-amber-600 italic">
-                              + Add route/area
-                            </p>
-                          )
-                        ) : day.notes.trim() ? (
-                          <p className="text-[11px] text-muted-foreground truncate">
-                            {day.notes}
+                    <div className="mt-1 w-full min-w-0">
+                      {day.dayType === "Unset" ? (
+                        <p className="text-[10px] text-gray-400 truncate">
+                          <span className="hidden sm:inline">Tap to set</span>
+                          <span className="sm:hidden">+</span>
+                        </p>
+                      ) : day.dayType === "Working" ? (
+                        day.routeArea.trim() ? (
+                          <p className="text-[10px] sm:text-xs font-medium text-gray-800 line-clamp-2 leading-tight break-words">
+                            <MapPin className="h-2.5 w-2.5 sm:h-3 sm:w-3 text-emerald-600 inline mr-0.5 -mt-0.5" />
+                            {day.routeArea}
                           </p>
                         ) : (
-                          <p className="text-[11px] text-muted-foreground/60">—</p>
-                        )}
-                      </div>
-                    </button>
-                  );
-                })}
-              </div>
+                          <p className="text-[10px] sm:text-[11px] text-amber-600 italic truncate">
+                            + Route
+                          </p>
+                        )
+                      ) : day.notes.trim() ? (
+                        <p className="text-[10px] sm:text-[11px] text-muted-foreground truncate">
+                          {day.notes}
+                        </p>
+                      ) : (
+                        <p className="text-[10px] text-muted-foreground/50">—</p>
+                      )}
+                    </div>
+                  </button>
+                );
+              })}
             </div>
           </CardContent>
         </Card>
       )}
 
-      {/* VIEW 2: FULL DAY LIST / SCHEDULE TABLE */}
+      {/* VIEW 2: FULL DAY LIST (Cards on Mobile / Mini Tablets, Table on Desktop) */}
       {viewMode === "list" && (
         <Card className="shadow-none overflow-hidden">
-          <CardHeader className="py-3 px-4 border-b bg-muted/20">
-            <CardTitle className="text-sm font-semibold">
+          <CardHeader className="py-2.5 px-3 sm:px-4 border-b bg-muted/20">
+            <CardTitle className="text-xs sm:text-sm font-semibold">
               {formatMonthLabel(month)} — Daily Route Schedule
             </CardTitle>
           </CardHeader>
-          <CardContent className="p-0 overflow-x-auto">
+
+          {/* Mobile & Mini-Tablet Card List (< md) */}
+          <CardContent className="p-2.5 space-y-2 md:hidden">
+            {days.map((day) => {
+              const dow = getDayOfWeek(day.planDate);
+              const isToday = day.planDate === todayStr;
+
+              return (
+                <div
+                  key={day.planDate}
+                  className={cn(
+                    "rounded-lg border p-2.5 space-y-2",
+                    isToday
+                      ? "bg-blue-50/50 border-blue-300"
+                      : day.dayType === "Unset"
+                      ? "bg-gray-50/40 border-dashed"
+                      : "bg-white"
+                  )}
+                >
+                  <div className="flex items-center justify-between gap-2">
+                    <div className="flex items-center gap-1.5">
+                      <span className="font-mono text-xs font-bold text-gray-800">
+                        {day.planDate}
+                      </span>
+                      <span
+                        className={cn(
+                          "text-[10px] font-medium px-1.5 py-0.5 rounded",
+                          dow === 0
+                            ? "bg-rose-100 text-rose-700"
+                            : "bg-gray-100 text-gray-600"
+                        )}
+                      >
+                        {SHORT_WEEKDAYS[dow]}
+                      </span>
+                      {isToday && (
+                        <span className="text-[10px] font-bold bg-blue-600 text-white px-1.5 py-0.5 rounded">
+                          Today
+                        </span>
+                      )}
+                    </div>
+
+                    <Select
+                      disabled={isLockedForRep}
+                      value={day.dayType}
+                      onValueChange={(val) =>
+                        updateDay(day.planDate, {
+                          dayType: val as ItineraryDayType,
+                        })
+                      }
+                    >
+                      <SelectTrigger className="h-7 text-xs w-[115px]">
+                        <SelectValue />
+                      </SelectTrigger>
+                      <SelectContent>
+                        <SelectItem value="Unset">Not Selected</SelectItem>
+                        <SelectItem value="Working">Working</SelectItem>
+                        <SelectItem value="Off">Off</SelectItem>
+                        <SelectItem value="Leave">Leave</SelectItem>
+                        <SelectItem value="Holiday">Holiday</SelectItem>
+                      </SelectContent>
+                    </Select>
+                  </div>
+
+                  {(day.dayType === "Working" || day.dayType === "Unset") && (
+                    <Input
+                      list={datalistId}
+                      disabled={isLockedForRep}
+                      value={day.routeArea}
+                      onChange={(e) =>
+                        updateDay(day.planDate, { routeArea: e.target.value })
+                      }
+                      placeholder="Enter route / area (auto-sets Working)..."
+                      className="h-8 text-xs"
+                    />
+                  )}
+
+                  <Input
+                    disabled={isLockedForRep}
+                    value={day.notes}
+                    onChange={(e) =>
+                      updateDay(day.planDate, { notes: e.target.value })
+                    }
+                    placeholder="Optional note..."
+                    className="h-8 text-xs"
+                  />
+                </div>
+              );
+            })}
+          </CardContent>
+
+          {/* Desktop Table (md:+) */}
+          <CardContent className="p-0 overflow-x-auto hidden md:block">
             <table className="w-full text-sm">
               <thead>
                 <tr className="border-b bg-muted/30 text-left text-xs text-muted-foreground">
-                  <th className="py-2.5 px-3 font-semibold w-[130px]">Date</th>
-                  <th className="py-2.5 px-3 font-semibold w-[140px]">Day Type</th>
+                  <th className="py-2.5 px-3 font-semibold w-[140px]">Date</th>
+                  <th className="py-2.5 px-3 font-semibold w-[150px]">Day Type</th>
                   <th className="py-2.5 px-3 font-semibold min-w-[220px]">
                     Route / Area
                   </th>
@@ -645,14 +892,13 @@ export function ItineraryMonthEditor({
                 {days.map((day) => {
                   const dow = getDayOfWeek(day.planDate);
                   const isToday = day.planDate === todayStr;
-                  const isNonWorking = day.dayType !== "Working";
 
                   return (
                     <tr
                       key={day.planDate}
                       className={cn(
                         isToday && "bg-blue-50/50",
-                        isNonWorking && !isToday && "bg-slate-50/60"
+                        day.dayType === "Unset" && !isToday && "bg-gray-50/30"
                       )}
                     >
                       <td className="py-2 px-3 whitespace-nowrap">
@@ -687,10 +933,11 @@ export function ItineraryMonthEditor({
                             })
                           }
                         >
-                          <SelectTrigger className="h-8 text-xs w-[120px]">
+                          <SelectTrigger className="h-8 text-xs w-[130px]">
                             <SelectValue />
                           </SelectTrigger>
                           <SelectContent>
+                            <SelectItem value="Unset">Not Selected</SelectItem>
                             <SelectItem value="Working">Working</SelectItem>
                             <SelectItem value="Off">Off</SelectItem>
                             <SelectItem value="Leave">Leave</SelectItem>
@@ -699,7 +946,7 @@ export function ItineraryMonthEditor({
                         </Select>
                       </td>
                       <td className="py-2 px-3">
-                        {day.dayType === "Working" ? (
+                        {day.dayType === "Working" || day.dayType === "Unset" ? (
                           <Input
                             list={datalistId}
                             disabled={isLockedForRep}
@@ -740,28 +987,49 @@ export function ItineraryMonthEditor({
       <Dialog
         open={Boolean(editingDay)}
         onOpenChange={(open) => {
-          if (!open) setEditingDate(null);
+          if (!open) {
+            flushAutoSaveNow();
+            setEditingDate(null);
+          }
         }}
       >
-        <DialogContent className="sm:max-w-md">
+        <DialogContent className="sm:max-w-md max-h-[90vh] overflow-y-auto">
           {editingDay && (
             <>
               <DialogHeader>
-                <DialogTitle className="flex items-center gap-2">
+                <DialogTitle className="flex items-center gap-2 text-base">
                   <FileEdit className="h-4 w-4 text-primary" />
                   {editingDay.planDate} ({SHORT_WEEKDAYS[getDayOfWeek(editingDay.planDate)]})
                 </DialogTitle>
-                <DialogDescription>
+                <DialogDescription className="text-xs">
                   {isLockedForRep
                     ? "Approved day plan (read-only)."
-                    : "Choose whether this is a Working day or Off/Leave/Holiday, and set the route/area."}
+                    : mode === "rep"
+                    ? "Select day type and route/area. Changes auto-save as draft."
+                    : "Choose Working or Off/Leave/Holiday, and set the route/area."}
                 </DialogDescription>
               </DialogHeader>
 
               <div className="space-y-4 py-2">
                 <div className="space-y-1.5">
-                  <Label className="text-xs font-semibold">Day Type</Label>
-                  <div className="grid grid-cols-4 gap-2">
+                  <div className="flex items-center justify-between">
+                    <Label className="text-xs font-semibold">Day Type</Label>
+                    {!isLockedForRep && editingDay.dayType !== "Unset" && (
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        size="sm"
+                        className="h-6 px-2 text-[11px] text-muted-foreground hover:text-rose-600 gap-1"
+                        onClick={() =>
+                          updateDay(editingDay.planDate, { dayType: "Unset" })
+                        }
+                      >
+                        <Eraser className="h-3 w-3" />
+                        Clear
+                      </Button>
+                    )}
+                  </div>
+                  <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
                     {(["Working", "Off", "Leave", "Holiday"] as ItineraryDayType[]).map(
                       (type) => (
                         <Button
@@ -770,7 +1038,7 @@ export function ItineraryMonthEditor({
                           size="sm"
                           disabled={isLockedForRep}
                           variant={editingDay.dayType === type ? "default" : "outline"}
-                          className="text-xs h-8"
+                          className="text-xs h-9"
                           onClick={() =>
                             updateDay(editingDay.planDate, { dayType: type })
                           }
@@ -782,7 +1050,7 @@ export function ItineraryMonthEditor({
                   </div>
                 </div>
 
-                {editingDay.dayType === "Working" && (
+                {(editingDay.dayType === "Working" || editingDay.dayType === "Unset") && (
                   <div className="space-y-1.5">
                     <Label className="text-xs font-semibold">Route / Area</Label>
                     <Input
@@ -801,7 +1069,7 @@ export function ItineraryMonthEditor({
                         <p className="text-[11px] text-muted-foreground mb-1.5">
                           Quick pick routes:
                         </p>
-                        <div className="flex flex-wrap gap-1 max-h-28 overflow-y-auto">
+                        <div className="flex flex-wrap gap-1.5 max-h-32 overflow-y-auto">
                           {routeSuggestions.slice(0, 24).map((route) => {
                             const active = editingDay.routeArea
                               .split(",")
@@ -828,7 +1096,7 @@ export function ItineraryMonthEditor({
                                   });
                                 }}
                                 className={cn(
-                                  "text-[11px] px-2 py-0.5 rounded-full border transition-colors cursor-pointer",
+                                  "text-xs px-2.5 py-1 rounded-full border transition-colors cursor-pointer",
                                   active
                                     ? "bg-emerald-600 text-white border-emerald-600"
                                     : "bg-muted/40 hover:bg-muted text-gray-700 border-gray-200"
@@ -858,8 +1126,28 @@ export function ItineraryMonthEditor({
                 </div>
               </div>
 
-              <DialogFooter>
-                <Button type="button" onClick={() => setEditingDate(null)}>
+              <DialogFooter className="flex-row items-center justify-between sm:justify-between gap-2">
+                <div className="text-[11px] text-muted-foreground">
+                  {mode === "rep" && !isLockedForRep && autoSaveState === "saving" && (
+                    <span className="inline-flex items-center gap-1 text-blue-600">
+                      <Loader2 className="h-3 w-3 animate-spin" />
+                      Saving draft...
+                    </span>
+                  )}
+                  {mode === "rep" && !isLockedForRep && autoSaveState === "saved" && (
+                    <span className="inline-flex items-center gap-1 text-emerald-600">
+                      <Check className="h-3 w-3" />
+                      Draft saved
+                    </span>
+                  )}
+                </div>
+                <Button
+                  type="button"
+                  onClick={() => {
+                    flushAutoSaveNow();
+                    setEditingDate(null);
+                  }}
+                >
                   Done
                 </Button>
               </DialogFooter>

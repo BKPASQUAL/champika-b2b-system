@@ -1,5 +1,5 @@
 export type ItineraryStatus = "Draft" | "Submitted" | "Approved" | "Rejected";
-export type ItineraryDayType = "Working" | "Off" | "Leave" | "Holiday";
+export type ItineraryDayType = "Unset" | "Working" | "Off" | "Leave" | "Holiday";
 
 export interface ItineraryDayRecord {
   id?: string;
@@ -112,7 +112,7 @@ export function shiftMonth(month: string, delta: number): string {
 
 /**
  * Build a full list of days for a month, merging saved rows with defaults.
- * Sundays default to "Off", Mon-Sat default to "Working" (rep can change any day).
+ * Days not yet configured default to "Unset" (not selected initially).
  */
 export function buildFullMonthDays(
   month: string,
@@ -125,10 +125,9 @@ export function buildFullMonthDays(
   return getDatesInMonth(month).map((planDate) => {
     const saved = byDate.get(planDate);
     if (saved) return saved;
-    const dow = getDayOfWeek(planDate);
     return {
       planDate,
-      dayType: dow === 0 ? "Off" : "Working",
+      dayType: "Unset",
       routeArea: "",
       notes: "",
     };

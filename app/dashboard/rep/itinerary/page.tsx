@@ -88,7 +88,7 @@ export default function RepItineraryPage() {
   }, [fetchMyItinerary]);
 
   return (
-    <div className="space-y-5 max-w-6xl mx-auto">
+    <div className="space-y-5 w-full">
       {/* Header */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
         <div>
@@ -163,7 +163,9 @@ export default function RepItineraryPage() {
                 <p className="text-base font-bold text-gray-900 mt-0.5">
                   {todayPlan.dayType === "Working"
                     ? todayPlan.routeArea.trim() || "No route planned for today yet"
-                    : `Marked as ${todayPlan.dayType}`}
+                    : todayPlan.dayType === "Unplanned" || todayPlan.dayType === "Unset"
+                      ? "Not selected yet — tap today on the calendar to set"
+                      : `Marked as ${todayPlan.dayType}`}
                 </p>
                 {todayPlan.notes && (
                   <p className="text-xs text-gray-600 mt-0.5">{todayPlan.notes}</p>
