@@ -419,8 +419,8 @@ export function ItineraryMonthEditor({
               {mode === "rep"
                 ? "Your itinerary has been approved. Contact Admin or Office Distribution if you need any changes."
                 : itinerary?.reviewedByName
-                  ? `Approved by ${itinerary.reviewedByName}. You can still edit and save changes if needed.`
-                  : "This itinerary is approved. You can still edit and save changes if needed."}
+                ? `Approved by ${itinerary.reviewedByName}. You can still edit and save changes if needed.`
+                : "This itinerary is approved. You can still edit and save changes if needed."}
             </p>
           </div>
         </div>
@@ -454,8 +454,8 @@ export function ItineraryMonthEditor({
               {stats.working === 0
                 ? "Tap days to select"
                 : stats.unplannedWorking > 0
-                  ? `${stats.unplannedWorking} missing route`
-                  : "All working days covered"}
+                ? `${stats.unplannedWorking} missing route`
+                : "All working days covered"}
             </p>
           </CardContent>
         </Card>
@@ -768,8 +768,8 @@ export function ItineraryMonthEditor({
                         slHoliday.isPoya
                           ? "bg-amber-50/40 border-amber-200"
                           : slHoliday.isMercantile
-                            ? "bg-purple-50/40 border-purple-200"
-                            : "bg-rose-50/35 border-rose-200"
+                          ? "bg-purple-50/40 border-purple-200"
+                          : "bg-rose-50/35 border-rose-200"
                       ),
                       isToday && "ring-2 ring-blue-500 border-blue-400"
                     )}
@@ -782,8 +782,8 @@ export function ItineraryMonthEditor({
                             isToday
                               ? "bg-blue-600 text-white px-1 py-0.5 rounded"
                               : getDayOfWeek(day.planDate) === 0 || slHoliday
-                                ? "text-rose-600"
-                                : "text-gray-700"
+                              ? "text-rose-600"
+                              : "text-gray-700"
                           )}
                         >
                           {dayNum}
@@ -874,8 +874,8 @@ export function ItineraryMonthEditor({
                     isToday
                       ? "bg-blue-50/50 border-blue-300"
                       : day.dayType === "Unset"
-                        ? "bg-gray-50/40 border-dashed"
-                        : "bg-white"
+                      ? "bg-gray-50/40 border-dashed"
+                      : "bg-white"
                   )}
                 >
                   <div className="flex items-center justify-between gap-2">
@@ -1116,8 +1116,8 @@ export function ItineraryMonthEditor({
                   {isLockedForRep
                     ? "Approved day plan (read-only)."
                     : mode === "rep"
-                      ? "Select day type and route/area. Changes auto-save as draft."
-                      : "Choose Working or Off/Leave/Holiday, and set the route/area."}
+                    ? "Select day type and route/area. Changes auto-save as draft."
+                    : "Choose Working or Off/Leave/Holiday, and set the route/area."}
                 </DialogDescription>
               </DialogHeader>
 
