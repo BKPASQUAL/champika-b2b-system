@@ -12,6 +12,7 @@ import {
   List,
   Loader2,
   MapPin,
+  Moon,
   RotateCcw,
   Save,
   Send,
@@ -50,6 +51,12 @@ import {
   type ItineraryStatus,
   type RepItineraryRecord,
 } from "@/lib/itinerary";
+import {
+  getHolidayTags,
+  getSriLankaHoliday,
+  getSriLankaHolidaysForMonth,
+  type SriLankaHoliday,
+} from "@/lib/sri-lanka-holidays";
 
 interface ItineraryMonthEditorProps {
   mode: "rep" | "manager";
@@ -366,6 +373,14 @@ export function ItineraryMonthEditor({
     [editingDate, days]
   );
 
+  const monthHolidays = useMemo(() => getSriLankaHolidaysForMonth(month), [month]);
+
+  const getHolidayPillStyle = (h: SriLankaHoliday) => {
+    if (h.isPoya) return "bg-amber-100/90 text-amber-900 border-amber-300";
+    if (h.isMercantile) return "bg-purple-100/90 text-purple-900 border-purple-300";
+    return "bg-rose-100/90 text-rose-800 border-rose-200";
+  };
+
   const datalistId = `route-suggestions-${repId}`;
 
   return (
@@ -404,8 +419,8 @@ export function ItineraryMonthEditor({
               {mode === "rep"
                 ? "Your itinerary has been approved. Contact Admin or Office Distribution if you need any changes."
                 : itinerary?.reviewedByName
-                ? `Approved by ${itinerary.reviewedByName}. You can still edit and save changes if needed.`
-                : "This itinerary is approved. You can still edit and save changes if needed."}
+                  ? `Approved by ${itinerary.reviewedByName}. You can still edit and save changes if needed.`
+                  : "This itinerary is approved. You can still edit and save changes if needed."}
             </p>
           </div>
         </div>
@@ -439,8 +454,8 @@ export function ItineraryMonthEditor({
               {stats.working === 0
                 ? "Tap days to select"
                 : stats.unplannedWorking > 0
-                ? `${stats.unplannedWorking} missing route`
-                : "All working days covered"}
+                  ? `${stats.unplannedWorking} missing route`
+                  : "All working days covered"}
             </p>
           </CardContent>
         </Card>
@@ -664,13 +679,44 @@ export function ItineraryMonthEditor({
       {/* VIEW 1: RESPONSIVE CALENDAR GRID (Fits phones, mini tablets, and desktops without horizontal scrolling) */}
       {viewMode === "calendar" && (
         <Card className="shadow-none overflow-hidden">
-          <CardHeader className="py-2.5 px-3 sm:px-4 border-b bg-muted/20">
+          <CardHeader className="py-2.5 px-3 sm:px-4 border-b bg-muted/20 space-y-2">
             <CardTitle className="text-xs sm:text-sm font-semibold flex items-center justify-between gap-2">
               <span>{formatMonthLabel(month)}</span>
               <span className="text-[11px] sm:text-xs font-normal text-muted-foreground">
                 {isLockedForRep ? "Read-only" : "Tap any day to select & auto-save"}
               </span>
             </CardTitle>
+
+            {monthHolidays.length > 0 && (
+              <div className="flex flex-wrap items-center gap-1.5 pt-0.5">
+                <span className="text-[10px] font-semibold uppercase tracking-wide text-muted-foreground mr-0.5">
+                  SL Holidays:
+                </span>
+                {monthHolidays.map((h) => (
+                  <button
+                    key={h.date}
+                    type="button"
+                    onClick={() => setEditingDate(h.date)}
+                    title={`${h.name} (${getHolidayTags(h).join(" / ")})`}
+                    className={cn(
+                      "inline-flex items-center gap-1 text-[10px] sm:text-[11px] font-medium px-1.5 py-0.5 rounded border cursor-pointer hover:opacity-85 transition-opacity",
+                      getHolidayPillStyle(h)
+                    )}
+                  >
+                    {h.isPoya && (
+                      <Moon className="h-2.5 w-2.5 shrink-0 fill-amber-500 text-amber-600" />
+                    )}
+                    <span className="font-bold">{Number(h.date.slice(8, 10))}</span>
+                    <span>{h.shortName}</span>
+                    {h.isMercantile && (
+                      <span className="text-[9px] px-1 rounded bg-purple-200/80 text-purple-900 font-bold">
+                        M
+                      </span>
+                    )}
+                  </button>
+                ))}
+              </div>
+            )}
           </CardHeader>
           <CardContent className="p-1.5 sm:p-2.5 md:p-3">
             {/* Weekday headers */}
@@ -703,42 +749,71 @@ export function ItineraryMonthEditor({
                 const dayNum = Number(day.planDate.slice(8, 10));
                 const isToday = day.planDate === todayStr;
                 const style = DAY_TYPE_STYLES[day.dayType];
+                const slHoliday = getSriLankaHoliday(day.planDate);
 
                 return (
                   <button
                     key={day.planDate}
                     type="button"
                     onClick={() => setEditingDate(day.planDate)}
+                    title={
+                      slHoliday
+                        ? `${slHoliday.name} (${getHolidayTags(slHoliday).join(" / ")})`
+                        : undefined
+                    }
                     className={cn(
-                      "min-h-[62px] sm:min-h-[80px] md:min-h-[96px] p-1 sm:p-1.5 md:p-2 rounded-md sm:rounded-lg border text-left flex flex-col justify-between transition-all cursor-pointer overflow-hidden",
+                      "min-h-[68px] sm:min-h-[86px] md:min-h-[104px] p-1 sm:p-1.5 md:p-2 rounded-md sm:rounded-lg border text-left flex flex-col justify-between transition-all cursor-pointer overflow-hidden",
                       style.cell,
+                      slHoliday && day.dayType === "Unset" && (
+                        slHoliday.isPoya
+                          ? "bg-amber-50/40 border-amber-200"
+                          : slHoliday.isMercantile
+                            ? "bg-purple-50/40 border-purple-200"
+                            : "bg-rose-50/35 border-rose-200"
+                      ),
                       isToday && "ring-2 ring-blue-500 border-blue-400"
                     )}
                   >
-                    <div className="flex items-center justify-between gap-0.5 w-full">
-                      <span
-                        className={cn(
-                          "text-[11px] sm:text-xs font-bold leading-none",
-                          isToday
-                            ? "bg-blue-600 text-white px-1 py-0.5 rounded"
-                            : getDayOfWeek(day.planDate) === 0
-                            ? "text-rose-600"
-                            : "text-gray-700"
-                        )}
-                      >
-                        {dayNum}
-                      </span>
-
-                      {day.dayType !== "Unset" && (
+                    <div className="space-y-1 w-full min-w-0">
+                      <div className="flex items-center justify-between gap-0.5 w-full">
                         <span
                           className={cn(
-                            "text-[9px] sm:text-[10px] font-medium px-1 sm:px-1.5 py-0.5 rounded border leading-none truncate",
-                            style.badge
+                            "text-[11px] sm:text-xs font-bold leading-none",
+                            isToday
+                              ? "bg-blue-600 text-white px-1 py-0.5 rounded"
+                              : getDayOfWeek(day.planDate) === 0 || slHoliday
+                                ? "text-rose-600"
+                                : "text-gray-700"
                           )}
                         >
-                          <span className="md:hidden">{style.shortLabel}</span>
-                          <span className="hidden md:inline">{style.label}</span>
+                          {dayNum}
                         </span>
+
+                        {day.dayType !== "Unset" && (
+                          <span
+                            className={cn(
+                              "text-[9px] sm:text-[10px] font-medium px-1 sm:px-1.5 py-0.5 rounded border leading-none truncate",
+                              style.badge
+                            )}
+                          >
+                            <span className="md:hidden">{style.shortLabel}</span>
+                            <span className="hidden md:inline">{style.label}</span>
+                          </span>
+                        )}
+                      </div>
+
+                      {slHoliday && (
+                        <div
+                          className={cn(
+                            "inline-flex items-center gap-0.5 max-w-full text-[9px] sm:text-[10px] font-semibold px-1 py-0.5 rounded border leading-tight",
+                            getHolidayPillStyle(slHoliday)
+                          )}
+                        >
+                          {slHoliday.isPoya && (
+                            <Moon className="h-2.5 w-2.5 shrink-0 fill-amber-500 text-amber-600" />
+                          )}
+                          <span className="truncate">{slHoliday.shortName}</span>
+                        </div>
                       )}
                     </div>
 
@@ -789,6 +864,7 @@ export function ItineraryMonthEditor({
             {days.map((day) => {
               const dow = getDayOfWeek(day.planDate);
               const isToday = day.planDate === todayStr;
+              const slHoliday = getSriLankaHoliday(day.planDate);
 
               return (
                 <div
@@ -798,12 +874,12 @@ export function ItineraryMonthEditor({
                     isToday
                       ? "bg-blue-50/50 border-blue-300"
                       : day.dayType === "Unset"
-                      ? "bg-gray-50/40 border-dashed"
-                      : "bg-white"
+                        ? "bg-gray-50/40 border-dashed"
+                        : "bg-white"
                   )}
                 >
                   <div className="flex items-center justify-between gap-2">
-                    <div className="flex items-center gap-1.5">
+                    <div className="flex items-center gap-1.5 flex-wrap">
                       <span className="font-mono text-xs font-bold text-gray-800">
                         {day.planDate}
                       </span>
@@ -820,6 +896,19 @@ export function ItineraryMonthEditor({
                       {isToday && (
                         <span className="text-[10px] font-bold bg-blue-600 text-white px-1.5 py-0.5 rounded">
                           Today
+                        </span>
+                      )}
+                      {slHoliday && (
+                        <span
+                          className={cn(
+                            "inline-flex items-center gap-1 text-[10px] font-semibold px-1.5 py-0.5 rounded border",
+                            getHolidayPillStyle(slHoliday)
+                          )}
+                        >
+                          {slHoliday.isPoya && (
+                            <Moon className="h-2.5 w-2.5 fill-amber-500 text-amber-600" />
+                          )}
+                          {slHoliday.shortName}
                         </span>
                       )}
                     </div>
@@ -892,6 +981,7 @@ export function ItineraryMonthEditor({
                 {days.map((day) => {
                   const dow = getDayOfWeek(day.planDate);
                   const isToday = day.planDate === todayStr;
+                  const slHoliday = getSriLankaHoliday(day.planDate);
 
                   return (
                     <tr
@@ -902,24 +992,45 @@ export function ItineraryMonthEditor({
                       )}
                     >
                       <td className="py-2 px-3 whitespace-nowrap">
-                        <div className="flex items-center gap-2">
-                          <span className="font-mono text-xs font-semibold text-gray-800">
-                            {day.planDate}
-                          </span>
-                          <span
-                            className={cn(
-                              "text-[11px] font-medium px-1.5 py-0.5 rounded",
-                              dow === 0
-                                ? "bg-rose-100 text-rose-700"
-                                : "bg-gray-100 text-gray-600"
-                            )}
-                          >
-                            {SHORT_WEEKDAYS[dow]}
-                          </span>
-                          {isToday && (
-                            <span className="text-[10px] font-bold bg-blue-600 text-white px-1.5 py-0.5 rounded">
-                              Today
+                        <div className="space-y-1">
+                          <div className="flex items-center gap-2">
+                            <span className="font-mono text-xs font-semibold text-gray-800">
+                              {day.planDate}
                             </span>
+                            <span
+                              className={cn(
+                                "text-[11px] font-medium px-1.5 py-0.5 rounded",
+                                dow === 0
+                                  ? "bg-rose-100 text-rose-700"
+                                  : "bg-gray-100 text-gray-600"
+                              )}
+                            >
+                              {SHORT_WEEKDAYS[dow]}
+                            </span>
+                            {isToday && (
+                              <span className="text-[10px] font-bold bg-blue-600 text-white px-1.5 py-0.5 rounded">
+                                Today
+                              </span>
+                            )}
+                          </div>
+                          {slHoliday && (
+                            <div
+                              className={cn(
+                                "inline-flex items-center gap-1 text-[10px] font-semibold px-1.5 py-0.5 rounded border",
+                                getHolidayPillStyle(slHoliday)
+                              )}
+                              title={`${slHoliday.name} (${getHolidayTags(slHoliday).join(" / ")})`}
+                            >
+                              {slHoliday.isPoya && (
+                                <Moon className="h-2.5 w-2.5 fill-amber-500 text-amber-600" />
+                              )}
+                              <span>{slHoliday.shortName}</span>
+                              {slHoliday.isMercantile && (
+                                <span className="text-[9px] px-1 rounded bg-purple-200/80 text-purple-900 font-bold">
+                                  M
+                                </span>
+                              )}
+                            </div>
                           )}
                         </div>
                       </td>
@@ -1005,12 +1116,35 @@ export function ItineraryMonthEditor({
                   {isLockedForRep
                     ? "Approved day plan (read-only)."
                     : mode === "rep"
-                    ? "Select day type and route/area. Changes auto-save as draft."
-                    : "Choose Working or Off/Leave/Holiday, and set the route/area."}
+                      ? "Select day type and route/area. Changes auto-save as draft."
+                      : "Choose Working or Off/Leave/Holiday, and set the route/area."}
                 </DialogDescription>
               </DialogHeader>
 
               <div className="space-y-4 py-2">
+                {(() => {
+                  const slHoliday = getSriLankaHoliday(editingDay.planDate);
+                  if (!slHoliday) return null;
+                  return (
+                    <div
+                      className={cn(
+                        "rounded-lg border p-2.5 text-xs flex items-start gap-2",
+                        getHolidayPillStyle(slHoliday)
+                      )}
+                    >
+                      {slHoliday.isPoya && (
+                        <Moon className="h-4 w-4 shrink-0 mt-0.5 fill-amber-500 text-amber-600" />
+                      )}
+                      <div>
+                        <p className="font-semibold">{slHoliday.name}</p>
+                        <p className="text-[11px] opacity-85 mt-0.5">
+                          Sri Lanka Holiday: {getHolidayTags(slHoliday).join(" · ")}
+                        </p>
+                      </div>
+                    </div>
+                  );
+                })()}
+
                 <div className="space-y-1.5">
                   <div className="flex items-center justify-between">
                     <Label className="text-xs font-semibold">Day Type</Label>
