@@ -164,8 +164,8 @@ export default function RepItineraryPage() {
                   {todayPlan.dayType === "Working"
                     ? todayPlan.routeArea.trim() || "No route planned for today yet"
                     : todayPlan.dayType === "Unplanned" || todayPlan.dayType === "Unset"
-                      ? "Not selected yet — tap today on the calendar to set"
-                      : `Marked as ${todayPlan.dayType}`}
+                    ? "Not selected yet — tap today on the calendar to set"
+                    : `Marked as ${todayPlan.dayType}`}
                 </p>
                 {todayPlan.notes && (
                   <p className="text-xs text-gray-600 mt-0.5">{todayPlan.notes}</p>
