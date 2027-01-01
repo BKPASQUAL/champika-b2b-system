@@ -8,7 +8,26 @@ import {
   Loader2,
   AlertCircle,
   X,
+  Moon,
 } from "lucide-react";
+import {
+  getHolidayTags,
+  getSriLankaHoliday,
+  getSriLankaHolidaysForMonth,
+  type SriLankaHoliday,
+} from "@/lib/sri-lanka-holidays";
+
+function getHolidayStyle(h: SriLankaHoliday) {
+  if (h.isPoya) return "bg-amber-100/90 text-amber-900 border-amber-300";
+  if (h.isMercantile) return "bg-purple-100/90 text-purple-900 border-purple-300";
+  return "bg-rose-100/90 text-rose-800 border-rose-200";
+}
+
+function getHolidayDotColor(h: SriLankaHoliday) {
+  if (h.isPoya) return "bg-amber-500";
+  if (h.isMercantile) return "bg-purple-500";
+  return "bg-rose-500";
+}
 
 // ─── Types ─────────────────────────────────────────────────────────────────────
 export type ChequeEventType = "customer" | "supplier";
@@ -250,6 +269,7 @@ function DesktopDayPopover({
     return () => window.removeEventListener("keydown", h);
   }, [onClose]);
   const isToday = toDateKey(date) === toDateKey(new Date());
+  const slHoliday = getSriLankaHoliday(toDateKey(date));
   const totalAmount = events.reduce((s, e) => s + e.amount, 0);
   return (
     <div
@@ -266,9 +286,8 @@ function DesktopDayPopover({
         <div className={`px-5 pt-4 pb-3 border-b ${isToday ? "bg-blue-50" : "bg-gray-50"}`}>
           <div className="flex items-center justify-between">
             <div className="flex items-center gap-3">
-              <div className={`w-10 h-10 rounded-full flex items-center justify-center text-lg font-bold ${
-                isToday ? "bg-blue-600 text-white" : "bg-gray-200 text-gray-700"
-              }`}>
+              <div className={`w-10 h-10 rounded-full flex items-center justify-center text-lg font-bold ${isToday ? "bg-blue-600 text-white" : "bg-gray-200 text-gray-700"
+                }`}>
                 {date.getDate()}
               </div>
               <div>
@@ -284,6 +303,13 @@ function DesktopDayPopover({
               <X className="h-4 w-4" />
             </button>
           </div>
+          {slHoliday && (
+            <div className={`mt-2.5 inline-flex items-center gap-1.5 text-xs font-semibold px-2.5 py-1 rounded-lg border ${getHolidayStyle(slHoliday)}`}>
+              {slHoliday.isPoya && <Moon className="h-3.5 w-3.5 shrink-0 fill-amber-500 text-amber-600" />}
+              <span>{slHoliday.name}</span>
+              <span className="text-[10px] opacity-80">({getHolidayTags(slHoliday).join(" · ")})</span>
+            </div>
+          )}
         </div>
         {/* Events list */}
         <div className="max-h-96 overflow-y-auto p-3 space-y-2">
@@ -294,9 +320,8 @@ function DesktopDayPopover({
               <button
                 key={ev.id}
                 onClick={() => { onEventClick(ev); }}
-                className={`w-full text-left flex items-center gap-3 rounded-xl border px-4 py-3 transition-colors hover:shadow-sm ${
-                  isCustomer ? "border-blue-100 bg-blue-50 hover:bg-blue-100" : "border-orange-100 bg-orange-50 hover:bg-orange-100"
-                }`}
+                className={`w-full text-left flex items-center gap-3 rounded-xl border px-4 py-3 transition-colors hover:shadow-sm ${isCustomer ? "border-blue-100 bg-blue-50 hover:bg-blue-100" : "border-orange-100 bg-orange-50 hover:bg-orange-100"
+                  }`}
               >
                 <div className={`w-1 self-stretch rounded-full shrink-0 ${isCustomer ? "bg-blue-500" : "bg-orange-500"}`} />
                 <div className="flex-1 min-w-0">
@@ -367,8 +392,8 @@ function EventRow({
       onMouseMove={(ev) => onHover(event, ev.clientX, ev.clientY)}
       onMouseLeave={onHoverEnd}
       className={`w-full text-left flex items-center gap-3 rounded-xl border px-4 py-3 cursor-pointer active:scale-[0.99] transition-transform ${isCustomer
-          ? "border-blue-100 bg-blue-50 active:bg-blue-100"
-          : "border-orange-100 bg-orange-50 active:bg-orange-100"
+        ? "border-blue-100 bg-blue-50 active:bg-blue-100"
+        : "border-orange-100 bg-orange-50 active:bg-orange-100"
         }`}
     >
       <div className={`w-1 self-stretch rounded-full shrink-0 ${isCustomer ? "bg-blue-500" : "bg-orange-500"}`} />
@@ -403,21 +428,40 @@ function EventsPanel({
 }) {
   const customerEvents = events.filter((e) => e.type === "customer");
   const supplierEvents = events.filter((e) => e.type === "supplier");
+  const slHoliday = getSriLankaHoliday(toDateKey(date));
+
+  const holidayBanner = slHoliday ? (
+    <div className={`rounded-xl border px-3.5 py-2.5 text-xs flex items-center gap-2 ${getHolidayStyle(slHoliday)}`}>
+      {slHoliday.isPoya && (
+        <Moon className="h-4 w-4 shrink-0 fill-amber-500 text-amber-600" />
+      )}
+      <div className="min-w-0">
+        <p className="font-semibold leading-snug">{slHoliday.name}</p>
+        <p className="text-[11px] opacity-80">
+          Sri Lanka Holiday · {getHolidayTags(slHoliday).join(" · ")}
+        </p>
+      </div>
+    </div>
+  ) : null;
 
   if (events.length === 0) {
     return (
-      <div className="flex flex-col items-center justify-center py-16 text-muted-foreground">
-        <CalendarDays className="h-10 w-10 mb-3 opacity-20" />
-        <p className="text-sm font-medium">No cheques</p>
-        <p className="text-xs opacity-60 mt-1">
-          {DAY_FULL[date.getDay()]}, {MONTH_NAMES[date.getMonth()]} {date.getDate()}
-        </p>
+      <div className="p-4">
+        {holidayBanner}
+        <div className="flex flex-col items-center justify-center py-14 text-muted-foreground">
+          <CalendarDays className="h-10 w-10 mb-3 opacity-20" />
+          <p className="text-sm font-medium">No cheques</p>
+          <p className="text-xs opacity-60 mt-1">
+            {DAY_FULL[date.getDay()]}, {MONTH_NAMES[date.getMonth()]} {date.getDate()}
+          </p>
+        </div>
       </div>
     );
   }
 
   return (
     <div className="space-y-4 p-4">
+      {holidayBanner}
       {customerEvents.length > 0 && (
         <div>
           <div className="flex items-center gap-2 mb-2">
@@ -510,33 +554,38 @@ function DayStrip({
         const evs = eventsByDate.get(key) || [];
         const hasCustomer = evs.some((e) => e.type === "customer");
         const hasSupplier = evs.some((e) => e.type === "supplier");
+        const slHoliday = getSriLankaHoliday(key);
 
         return (
           <button
             key={key}
             onClick={() => onSelect(d)}
+            title={slHoliday ? `${slHoliday.name} (${getHolidayTags(slHoliday).join(" / ")})` : undefined}
             className="flex flex-col items-center pt-2 pb-2 gap-1 focus:outline-none"
           >
             {/* Day name */}
-            <span className={`text-[10px] sm:text-xs font-semibold uppercase tracking-wide ${isToday ? "text-blue-500" : "text-muted-foreground"
+            <span className={`text-[10px] sm:text-xs font-semibold uppercase tracking-wide ${isToday ? "text-blue-500" : slHoliday || d.getDay() === 0 ? "text-rose-500" : "text-muted-foreground"
               }`}>
               {DAY_SHORT[d.getDay()]}
             </span>
 
             {/* Date number */}
             <span className={`w-8 h-8 sm:w-9 sm:h-9 flex items-center justify-center rounded-full text-sm sm:text-base font-bold transition-colors ${isSelected && isToday
-                ? "bg-blue-600 text-white"
-                : isSelected
-                  ? "bg-gray-800 text-white"
-                  : isToday
-                    ? "text-blue-600"
+              ? "bg-blue-600 text-white"
+              : isSelected
+                ? "bg-gray-800 text-white"
+                : isToday
+                  ? "text-blue-600"
+                  : slHoliday
+                    ? "text-rose-600"
                     : "text-gray-700"
               }`}>
               {d.getDate()}
             </span>
 
-            {/* Event dots */}
-            <div className="flex gap-0.5 h-1.5">
+            {/* Event & holiday dots */}
+            <div className="flex gap-0.5 h-1.5 items-center">
+              {slHoliday && <span className={`w-1.5 h-1.5 rounded-full ${getHolidayDotColor(slHoliday)}`} />}
               {hasCustomer && <span className="w-1.5 h-1.5 rounded-full bg-blue-500" />}
               {hasSupplier && <span className="w-1.5 h-1.5 rounded-full bg-orange-500" />}
             </div>
@@ -647,6 +696,8 @@ function MonthView({
   const firstDay = new Date(year, month, 1).getDay();
   const daysInMonth = new Date(year, month + 1, 0).getDate();
   const daysInPrev = new Date(year, month, 0).getDate();
+  const monthKey = `${year}-${String(month + 1).padStart(2, "0")}`;
+  const monthHolidays = getSriLankaHolidaysForMonth(monthKey);
 
   const cells: { date: Date; inMonth: boolean }[] = [];
   for (let i = firstDay - 1; i >= 0; i--)
@@ -658,10 +709,42 @@ function MonthView({
 
   return (
     <div className="flex flex-col flex-1 min-h-0">
+      {/* Month Sri Lanka Holidays Strip */}
+      {monthHolidays.length > 0 && (
+        <div className="flex flex-wrap items-center gap-1.5 px-3 py-2 border-b bg-gray-50/70">
+          <span className="text-[10px] font-semibold uppercase tracking-wide text-muted-foreground mr-0.5">
+            SL Holidays:
+          </span>
+          {monthHolidays.map((h) => (
+            <button
+              key={h.date}
+              type="button"
+              onClick={() => {
+                const [y, m, d] = h.date.split("-").map(Number);
+                onDayClick(new Date(y, m - 1, d));
+              }}
+              title={`${h.name} (${getHolidayTags(h).join(" / ")})`}
+              className={`inline-flex items-center gap-1 text-[10px] sm:text-[11px] font-medium px-1.5 py-0.5 rounded border cursor-pointer hover:opacity-85 transition-opacity ${getHolidayStyle(h)}`}
+            >
+              {h.isPoya && (
+                <Moon className="h-2.5 w-2.5 shrink-0 fill-amber-500 text-amber-600" />
+              )}
+              <span className="font-bold">{Number(h.date.slice(8, 10))}</span>
+              <span>{h.shortName}</span>
+              {h.isMercantile && (
+                <span className="text-[9px] px-1 rounded bg-purple-200/80 text-purple-900 font-bold">
+                  M
+                </span>
+              )}
+            </button>
+          ))}
+        </div>
+      )}
+
       {/* Day header */}
       <div className="grid grid-cols-7 border-b">
-        {DAY_SHORT.map((d) => (
-          <div key={d} className="text-center text-[10px] sm:text-xs font-semibold text-muted-foreground py-1.5 sm:py-2">
+        {DAY_SHORT.map((d, i) => (
+          <div key={d} className={`text-center text-[10px] sm:text-xs font-semibold py-1.5 sm:py-2 ${i === 0 ? "text-rose-500" : "text-muted-foreground"}`}>
             {d}
           </div>
         ))}
@@ -675,30 +758,60 @@ function MonthView({
           const isToday = key === today;
           const hasCustomer = events.some((e) => e.type === "customer");
           const hasSupplier = events.some((e) => e.type === "supplier");
+          const slHoliday = getSriLankaHoliday(key);
 
           return (
             <div
               key={idx}
-              className={`min-h-14 sm:min-h-[90px] p-0.5 sm:p-1 flex flex-col gap-0.5 ${!inMonth ? "bg-gray-50" : ""}`}
+              title={slHoliday ? `${slHoliday.name} (${getHolidayTags(slHoliday).join(" / ")})` : undefined}
+              className={`relative min-h-14 sm:min-h-[96px] p-0.5 sm:p-1 flex flex-col gap-0.5 ${!inMonth
+                  ? "bg-gray-50"
+                  : slHoliday
+                    ? slHoliday.isPoya
+                      ? "bg-amber-50/35"
+                      : slHoliday.isMercantile
+                        ? "bg-purple-50/35"
+                        : "bg-rose-50/30"
+                    : ""
+                }`}
             >
               {/* Date number */}
               <div className="flex items-center justify-between px-0.5 mb-0.5">
                 <button
                   onClick={() => onDayClick(date)}
-                  className={`text-xs font-semibold w-5 h-5 sm:w-6 sm:h-6 flex items-center justify-center rounded-full ${isToday ? "bg-blue-600 text-white" : inMonth ? "text-gray-700" : "text-gray-400"
+                  className={`text-xs font-semibold w-5 h-5 sm:w-6 sm:h-6 flex items-center justify-center rounded-full ${isToday
+                      ? "bg-blue-600 text-white"
+                      : inMonth
+                        ? slHoliday || date.getDay() === 0
+                          ? "text-rose-600"
+                          : "text-gray-700"
+                        : "text-gray-400"
                     }`}
                 >
                   {date.getDate()}
                 </button>
 
                 {/* Mobile: dots instead of pills */}
-                {events.length > 0 && (
-                  <div className="flex gap-0.5 sm:hidden">
+                {(events.length > 0 || slHoliday) && (
+                  <div className="flex gap-0.5 sm:hidden items-center">
+                    {slHoliday && <span className={`w-1.5 h-1.5 rounded-full ${getHolidayDotColor(slHoliday)}`} />}
                     {hasCustomer && <span className="w-1.5 h-1.5 rounded-full bg-blue-500" />}
                     {hasSupplier && <span className="w-1.5 h-1.5 rounded-full bg-orange-500" />}
                   </div>
                 )}
               </div>
+
+              {/* Holiday pill */}
+              {slHoliday && (
+                <div
+                  className={`inline-flex items-center gap-0.5 max-w-full text-[9px] sm:text-[10px] font-semibold px-1 py-0.5 rounded border leading-tight ${getHolidayStyle(slHoliday)}`}
+                >
+                  {slHoliday.isPoya && (
+                    <Moon className="h-2.5 w-2.5 shrink-0 fill-amber-500 text-amber-600" />
+                  )}
+                  <span className="truncate">{slHoliday.shortName}</span>
+                </div>
+              )}
 
               {/* Desktop: event pills */}
               <div className="hidden sm:flex flex-col gap-0.5 overflow-hidden">
@@ -715,8 +828,8 @@ function MonthView({
                 )}
               </div>
 
-              {/* Mobile: tap anywhere on cell to see events */}
-              {events.length > 0 && (
+              {/* Mobile: tap anywhere on cell to see events/holiday */}
+              {(events.length > 0 || slHoliday) && (
                 <button
                   onClick={() => onDayClick(date)}
                   className="sm:hidden absolute inset-0 w-full h-full opacity-0"
