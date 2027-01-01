@@ -126,6 +126,7 @@ interface OrderItem {
   unit: string;
   mrp: number;
   unitPrice: number;
+  defaultUnitPrice?: number;
   discountPercent: number;
   discountAmount: number;
   total: number;
@@ -857,6 +858,7 @@ export default function CreateOrderPage() {
       freeQuantity: free,
       mrp: currentItem.mrp,
       unitPrice: currentItem.unitPrice,
+      defaultUnitPrice: product.selling_price,
       discountPercent: discPerc,
       discountAmount: discountAmount,
       total: netTotal,
@@ -1018,18 +1020,45 @@ export default function CreateOrderPage() {
     [activeCategoriesList, products]
   );
 
+  // Check whether any item in the bill has a modified unit price, item discount %, or free qty.
+  // In CH / category bills, any of these disqualifies the bill from category & cash discounts (switches to Normal Bill).
+  const isItemPriceModified = React.useCallback(
+    (item: OrderItem) => {
+      const standardPrice =
+        item.defaultUnitPrice ??
+        products.find((p) => p.id === item.productId)?.selling_price;
+      const priceChanged =
+        standardPrice !== undefined &&
+        standardPrice !== null &&
+        Math.abs(Number(item.unitPrice) - Number(standardPrice)) > 0.009;
+      const hasItemDisc = (Number(item.discountPercent) || 0) > 0;
+      const hasFreeQty = (Number(item.freeQuantity) || 0) > 0;
+      return priceChanged || hasItemDisc || hasFreeQty;
+    },
+    [products]
+  );
+
+  const hasModifiedUnitPrice = React.useMemo(
+    () => items.some((it) => isItemPriceModified(it)),
+    [items, isItemPriceModified]
+  );
+
   // Categories that can be enabled for the current bill (when no items yet, all available;
-  // when items exist, only categories that ALL current items belong to)
+  // when items exist, only categories that ALL current items belong to AND no item has a modified unit price)
   const eligibleBillCategories = React.useMemo(() => {
+    if (hasModifiedUnitPrice) return [];
     if (items.length === 0) return availableBillCategories;
     return availableBillCategories.filter((cat) =>
       items.every((it) => doesProductMatchCategory(it, cat))
     );
-  }, [availableBillCategories, items]);
+  }, [availableBillCategories, items, hasModifiedUnitPrice]);
 
   const activeCategory = React.useMemo(
-    () => detectBillCategory(items, billCategories, lockedCategoryId),
-    [items, billCategories, lockedCategoryId]
+    () =>
+      hasModifiedUnitPrice
+        ? null
+        : detectBillCategory(items, billCategories, lockedCategoryId),
+    [items, billCategories, lockedCategoryId, hasModifiedUnitPrice]
   );
 
   const lockedCategory = React.useMemo(
@@ -1078,17 +1107,31 @@ export default function CreateOrderPage() {
 
     if (!activeCategory) {
       if (prevCatId !== null) {
-        if (autoExtraRef.current !== null && extraDiscount === autoExtraRef.current) {
+        if (
+          hasModifiedUnitPrice ||
+          (autoExtraRef.current !== null && extraDiscount === autoExtraRef.current)
+        ) {
           setExtraDiscount("");
         }
         autoExtraRef.current = null;
 
-        if (autoCashRef.current !== null && parseFloat(cashDiscount) === autoCashRef.current) {
+        if (
+          hasModifiedUnitPrice ||
+          (autoCashRef.current !== null && parseFloat(cashDiscount) === autoCashRef.current)
+        ) {
           setCashDiscount("");
           autoCashRef.current = null;
+          if (hasModifiedUnitPrice && paymentMethod === "Cash & Discount") {
+            setPaymentMethod("");
+          }
         }
+        setCashConfirmOpen(false);
         if (hasItems) {
-          toast.info("Mixed supplier/category item added — switched to standard bill");
+          toast.info(
+            hasModifiedUnitPrice
+              ? "Custom price, item disc %, or free qty applied — CH/category & cash discounts removed (Normal Bill)"
+              : "Mixed supplier/category item added — switched to standard bill"
+          );
         }
       }
       prevActiveCatIdRef.current = null;
@@ -1130,11 +1173,16 @@ export default function CreateOrderPage() {
     extraDiscount,
     paymentMethod,
     cashDiscount,
+    hasModifiedUnitPrice,
   ]);
 
   const handleToggleCategoryMode = (cat: BillDiscountCategory) => {
     if (lockedCategoryId === cat.id) {
       setLockedCategoryId(null);
+      return;
+    }
+    if (hasModifiedUnitPrice) {
+      toast.error(`Remove modified unit prices, item disc %, and free qty first to enable ${cat.name}`);
       return;
     }
     if (items.length > 0 && !items.every((it) => doesProductMatchCategory(it, cat))) {
@@ -2177,6 +2225,11 @@ export default function CreateOrderPage() {
                           onKeyDown={handleKeyDown}
                           className="text-sm"
                         />
+                        {activeCategory && (parseFloat(currentItem.freeQuantity) || 0) > 0 && (
+                          <p className="text-[11px] text-amber-600 font-medium leading-tight">
+                            Adding free qty switches to Normal Bill &amp; removes {activeCategory.code} / cash discounts
+                          </p>
+                        )}
                       </div>
                       <div className="space-y-2">
                         <Label className="text-xs sm:text-sm">Unit</Label>
@@ -2239,6 +2292,19 @@ export default function CreateOrderPage() {
                           placeholder="0.00"
                           className="text-sm"
                         />
+                        {(() => {
+                          if (!currentItem.productId || !activeCategory) return null;
+                          const prod = products.find((p) => p.id === currentItem.productId);
+                          if (!prod) return null;
+                          const isChanged =
+                            Math.abs(Number(currentItem.unitPrice) - Number(prod.selling_price)) > 0.009;
+                          if (!isChanged) return null;
+                          return (
+                            <p className="text-[11px] text-amber-600 font-medium leading-tight">
+                              Price changed (default LKR {prod.selling_price.toLocaleString()}) — switches to Normal Bill &amp; removes {activeCategory.code} / cash discounts
+                            </p>
+                          );
+                        })()}
                       </div>
                       <div className="space-y-2">
                         <Label className="text-xs sm:text-sm">Disc %</Label>
@@ -2254,6 +2320,11 @@ export default function CreateOrderPage() {
                           onKeyDown={handleKeyDown}
                           className="text-sm"
                         />
+                        {activeCategory && (parseFloat(currentItem.discountPercent) || 0) > 0 && (
+                          <p className="text-[11px] text-amber-600 font-medium leading-tight">
+                            Adding item disc % switches to Normal Bill &amp; removes {activeCategory.code} / cash discounts
+                          </p>
+                        )}
                       </div>
                       <div className="space-y-2">
                         <Label className="text-xs sm:text-sm">Total</Label>
